@@ -7,15 +7,15 @@
 //   src/canvas/canvas.ts               THE CANVAS (studio, Design step, for every form drawn in the smart-form layout)
 
 import {
-  PAD, H, W, headerButtons, PAGE_ROOM, BAND, COLUMN_GAP, LABEL, M, SECTION_GAP, TEXT, HEADER_SIZE, headerSizes, isFixed, layout, noteLead, ruleY,
-  titleDrop, titleLead, safe, width, wrap, type Box, type Laid, type RGB, type Widget,
+  PAD, H, W, headerButtons, PAGE_ROOM, BAND, COLUMN_GAP, M, TEXT, HEADER_SIZE, headerSizes, isFixed, layout, noteLead, ruleY,
+  titleDrop, titleLead, safe, width, wrap, STYLE_DEFAULT, STYLE_RANGE, styleOf, type Box, type Laid, type RGB, type Widget,
 } from "./layout";
 import {
   BUTTONS, FORMATS, KINDS, hasOptions, locate, allFields, rulesOf, dependents, wouldCycle, uniqueId, moveField, renameField, removeField, uniqueBlockId, removeBlock,
   cloneFields, cloneSections, lineRun, type Field, type Block, type Rule, type Section, type Template, type ButtonName, type Check,
   type HeaderSizes, type Kind, type Values,
 } from "./model";
-import { imageUrl, putImage, storeStatus, LISTS, CAPTION_MAX, cleanButtons, cleanRule, cleanSizes } from "./storage";
+import { imageUrl, putImage, storeStatus, LISTS, CAPTION_MAX, cleanButtons, cleanRule, cleanSizes, readStyle } from "./storage";
 import { h, NS } from "./dom";
 import { codePane, markLine, showCode, formFile, formFileName, readFormFile } from "./form-file";
 import {
@@ -357,6 +357,8 @@ const shortcuts = new Map<string, () => void>(); // single-letter keys of the Ad
 
 const t = () => host.form();
 /** In Base or a country version the edits go into a changes file, which cannot hold everything: what it cannot hold is switched off, with the reason, instead of offered and then undone. */
+/** The height of a section's heading band (the design's 18 pt, taller for a larger heading size). */
+const headBand = () => Math.max(BAND, styleOf(t()).section + 10.5);
 const recorded = () => !!host.country?.();
 const whyNot = () => `This can't be changed here (${host.country?.()?.code}): change it in lc-form's form file.`;
 /** Whether a control is switched off: in Base or a country, when canRecord (countries/merge.ts, the one list the record path is tested against) says the file cannot hold the edit. */
@@ -1154,7 +1156,7 @@ function drawPages() {
     const ov = h("div", { className: "cv-ov" });
     for (const s of laid!.sections.filter(s => s.page === p)) {
       const box = hit("cv-sec", s.x, s.y, s.w, s.h, { "data-si": String(s.si), "aria-label": t().sections[s.si]?.title ?? "" });
-      const band = hit("cv-band", s.x, s.y + s.h - BAND, s.w, BAND, { "data-si": String(s.si), "aria-label": `Section ${s.si + 1}: drag to move, double-click to rename` });
+      const band = hit("cv-band", s.x, s.y + s.h - headBand(), s.w, headBand(), { "data-si": String(s.si), "aria-label": `Section ${s.si + 1}: drag to move, double-click to rename` });
       if (locked.has(sLock(s.si))) { box.classList.add("locked"); band.classList.add("locked"); }
       box.onpointerdown = e => { if (e.target === box) { e.stopPropagation(); if (isFixed(t())) startDrag(e, box, { kind: "section", si: s.si }, t().sections[s.si].title, () => select({ si: s.si })); else select({ si: s.si }); } };
       band.ondblclick = () => !off("section-title") && inlineEdit(ov, { x: s.x, top: s.y + s.h, right: s.x + s.w, section: s.si }, t().sections[s.si]?.title ?? "", v => { const sec = t().sections[s.si]; if (sec && v !== sec.title) renameSection(sec, v); });
@@ -1366,9 +1368,9 @@ const hit = (cls: string, x: number, y: number, w: number, hh: number, props: Re
 /** A question's two parts (PDF points): its wording (a strip at the left of the answer box, or over it) and its answer box, if it has one. */
 function partRects(q: { id: string; page: number; x: number; y: number; w: number; h: number }, f: Field) {
   const a = hasBox(f) ? answerRect(f.id, q.page) : undefined, top = q.y + q.h;
-  const label = safe(f.label), numberW = width(num(f.id), LABEL, true) + 4;
+  const label = safe(f.label), numberW = width(num(f.id), styleOf(t()).label, true) + 4;
   if (a && top - (a.y + a.h) < 5) return { lb: { x: q.x, y: a.y, w: Math.max(8, a.x - 2 - q.x), h: a.h }, box: a }; // the wording is beside the box
-  const text = f.kind === "check" ? 14 + numberW + width(label, TEXT) : numberW + width(`${label}:`, LABEL) + (f.required ? 8 : 0);
+  const text = f.kind === "check" ? 14 + numberW + width(label, TEXT) : numberW + width(`${label}:`, styleOf(t()).label) + (f.required ? 8 : 0);
   return { lb: { x: q.x, y: top - 11, w: Math.max(8, Math.min(q.w, text + 4)), h: 11 }, box: a };
 }
 
@@ -1726,7 +1728,7 @@ function resize(e: PointerEvent, el: HTMLElement, edge: Edge) {
   const row = f && laid!.rows.find(r => r.ids.includes(f.id));
   const sec = laid!.sections.find(x => x.si === sel!.si && x.page === box.page)!;
   const rowLeft = row ? laid!.questions.find(q => q.id === row.ids[0] && q.page === box.page)?.x ?? box.x : box.x;
-  const of = row?.of ?? 12, colW = (sec.x + sec.w - PAD - rowLeft - (of - 1) * COLUMN_GAP) / of;
+  const of = row?.of ?? 12, colW = (sec.x + sec.w - styleOf(t(), t().sections[sel!.si]).pad - rowLeft - (of - 1) * COLUMN_GAP) / of;
   if (f && (edge === "e" || edge === "w")) ov.append(...Array.from({ length: of }, (_, i) => hit("cv-col", rowLeft + i * (colW + COLUMN_GAP), sec.y, colW, sec.h, {})));
   const contentH = () => contentHeight(sel!.si) ?? box.h;
   const cellN = row ? row.cols[row.ids.indexOf(f!.id)] : of;
@@ -1772,11 +1774,11 @@ function resize(e: PointerEvent, el: HTMLElement, edge: Edge) {
       result = () => edit(() => { if (hh === 50) delete f.height; else f.height = hh; });
     } else {
       // a section: its edge snaps to the 12-column grid of the page (a signature block stays full width)
-      const pitch = (W - 2 * M + SECTION_GAP) / 12, sign = edge === "e" ? 1 : -1;
-      const n = s.signoff ? 12 : Math.max(3, Math.min(12, Math.round((box.w + sign * dx + SECTION_GAP) / pitch)));
-      const left = edge === "e" ? box.x : box.x + box.w - (n * pitch - SECTION_GAP);
-      place(n === 12 ? M : left, box.y, n * pitch - SECTION_GAP, box.h, n === 12 ? sectionWidthSay("full") : sectionWidthSay(undefined, n));
-      lines(Array.from({ length: 13 }, (_, i) => M + i * pitch - (i ? SECTION_GAP : 0)), []);
+      const pitch = (W - 2 * M + styleOf(t()).gap) / 12, sign = edge === "e" ? 1 : -1;
+      const n = s.signoff ? 12 : Math.max(3, Math.min(12, Math.round((box.w + sign * dx + styleOf(t()).gap) / pitch)));
+      const left = edge === "e" ? box.x : box.x + box.w - (n * pitch - styleOf(t()).gap);
+      place(n === 12 ? M : left, box.y, n * pitch - styleOf(t()).gap, box.h, n === 12 ? sectionWidthSay("full") : sectionWidthSay(undefined, n));
+      lines(Array.from({ length: 13 }, (_, i) => M + i * pitch - (i ? styleOf(t()).gap : 0)), []);
       result = () => edit(() => setSecSpan(s, n));
     }
   }, ok => {
@@ -1955,7 +1957,7 @@ function inlineEdit(ov: HTMLElement, at: { x: number; top: number; right: number
   const section = at.section;
   const fx = at.fixed; // the page header: its size and place are known (a note has lines: a text box with the note's line height)
   const look = fx ? { size: fx.size, bold: fx.bold, x: at.x, base: fx.base } : section !== undefined
-    ? drawnText(ov, top, top + BAND, (s, bold) => bold && /\D/.test(s)) // the heading's words (the chip beside them holds only the number)
+    ? drawnText(ov, top, top + headBand(), (s, bold) => bold && /\D/.test(s)) // the heading's words (the chip beside them holds only the number)
     : drawnText(ov, top - 1, top + 14, (s, bold) => !bold && !!s.replace(/:$/, "").trim() && safe(value).startsWith(s.replace(/:$/, "")));
   const size = look?.size ?? 7.5, base = look?.base ?? top + 8;
   const x = look?.x ?? at.x;
@@ -1983,10 +1985,10 @@ function editLabel(id: string) {
   if (!q || !ov || ov.querySelector(".cv-inline-edit")) return;
   const label = locate(t(), id)?.field.label ?? "";
   // a label that wraps (layout.ts draws its lines 9 pt apart) opens as a box of that many lines, so no line shows through
-  const shapes = laid!.pages[q.page].flatMap(x => (x.t === "text" && x.size === LABEL && !x.bold && x.y >= q.y && x.y <= q.y + q.h ? [x] : []));
+  const shapes = laid!.pages[q.page].flatMap(x => (x.t === "text" && x.size === styleOf(t()).label && !x.bold && x.y >= q.y && x.y <= q.y + q.h ? [x] : []));
   const first = shapes.find(x => safe(label).startsWith(x.s.replace(/:$/, "")));
   const lines = first ? shapes.filter(x => x.x === first.x && x.y <= first.y && (first.y - x.y) % 9 === 0 && x.y > q.y).length : 0;
-  inlineEdit(ov, { x: first && lines > 1 ? first.x : q.x, top: q.y + q.h, right: q.x + q.w, ...(first && lines > 1 && { fixed: { size: LABEL, bold: false, base: H - first.y, lines, lead: 9 } }) }, label, v => setLabel(id, v));
+  inlineEdit(ov, { x: first && lines > 1 ? first.x : q.x, top: q.y + q.h, right: q.x + q.w, ...(first && lines > 1 && { fixed: { size: styleOf(t()).label, bold: false, base: H - first.y, lines, lead: 9 } }) }, label, v => setLabel(id, v));
 }
 /** A question's new wording (its key follows while it is still the automatic one; its lock goes with it). */
 function setLabel(id: string, label: string) {
@@ -2425,7 +2427,7 @@ const moveNumber = (label: string, value: number | undefined, set: (n: number) =
 function headPanel(part: HeadPart): Node[] {
   if (isMovable(part)) return movablePanel(part);
   const card = headCard(glyph("Heading"), HEAD_NAMES[part], "page header · page 1");
-  return [card, ...designCountry(`head:${part}`, HEAD_NAMES[part].toLowerCase()), ...designCountry("head:sizes", "header font sizes"), h("p", { className: "cv-lead" }, "Click the text on the page again, or double-click it, to type over it."), sizeGroup(part), formGroup()];
+  return [card, ...designCountry(`head:${part}`, HEAD_NAMES[part].toLowerCase()), ...designCountry("head:sizes", "header font sizes"), h("p", { className: "cv-lead" }, "Click the text on the page again, or double-click it, to type over it."), sizeGroup(part), formGroup(), styleGroup()];
 }
 /** Sets the font size of a page-1 header text (kept in its range; the default size is stored as nothing). */
 function setSize(part: keyof HeaderSizes, n: number) {
@@ -2476,6 +2478,7 @@ function formPanel(): Node[] {
       ...cv.hidden.map(q => h("div", { className: "cv-inline" }, h("small", {}, `Hidden: ${q.label}`), backButton(q.id, "Show again"))))] : []),
     h("p", { className: "cv-lead" }, "Nothing selected: these are the form's own settings. Click a question or a section heading on the page to change it."),
     formGroup(),
+    styleGroup(),
     group("Header logo", ...logoControls()),
     ...(off("form-settings") ? [] : [group("Checks across answers", ...checksEditor())]), // (checks are part of lc-form's form file)
   ];
@@ -2516,6 +2519,55 @@ const numberBox = (label: string, value: number | undefined, placeholder: string
     onchange: (e: Event) => { const raw = (e.target as HTMLInputElement).value; set(raw === "" || !Number.isFinite(Number(raw)) ? undefined : Math.round(Math.min(max, Math.max(min, Number(raw))))); } }), hint ? h("small", {}, hint) : "");
 const picture = (img: string, alt: string) => { const url = imageUrl(img); return url ? h("img", { className: "cv-thumbimg", src: url, alt }) : h("p", { className: "cv-lead cv-warn" }, "Image not found in this browser: replace or remove it."); };
 const ALIGN3: [string, "left" | "center" | "right"][] = [["Left", "left"], ["Center", "center"], ["Right", "right"]];
+
+// ---- Style: sizes, spacing and colours of the form (si undefined) or of one section (its header colours and spacing)
+let styleNote: string | undefined; // what the last colour or number refused
+const STYLE_NUM: Record<string, string> = { sectionSize: "Section heading size", labelSize: "Question label size", textSize: "Answer text size", sectionGap: "Between sections", questionGap: "Between questions", sectionPad: "Section padding" };
+const STYLE_COL: Record<string, [string, string]> = { textColor: ["Text colour", "#000000"], bandColor: ["Section heading band", "#e0e0e0"], bandText: ["Section heading text", "#000000"], borderColor: ["Box borders", "#000000"] };
+const styleOfWho = (si?: number) => (si === undefined ? t().style : t().sections[si]?.style) as Record<string, number | string> | undefined;
+/** Sets (value) or clears (undefined) one style key of the form or a section, checked the way a file is (clamped, #RRGGBB only, not near the mandatory red); a refusal is said under the controls. */
+function setStyle(si: number | undefined, key: string, value: number | string | undefined) {
+  const cur = styleOfWho(si) ?? {}, merged: Record<string, unknown> = { ...cur };
+  if (value === undefined) delete merged[key]; else merged[key] = value;
+  const r = readStyle(merged, si !== undefined);
+  styleNote = r.notes.join(" ") || undefined;
+  if (JSON.stringify(r.style ?? {}) === JSON.stringify(cur)) { refreshPanel(); return; } // nothing to change (a refused colour)
+  edit(f => { const o = si === undefined ? f : f.sections[si]; if (r.style) o.style = r.style; else delete o.style; });
+}
+function styleNum(si: number | undefined, key: string) {
+  const [lo, hi] = STYLE_RANGE[key as keyof typeof STYLE_RANGE], now = styleOfWho(si)?.[key], lock = off("style");
+  return h("label", { className: "cv-field" }, h("span", {}, `${STYLE_NUM[key]} (${lo} to ${hi} pt)`), h("input", { type: "number", min: String(lo), max: String(hi), step: "0.5", value: now ?? "", placeholder: `${STYLE_DEFAULT[key as keyof typeof STYLE_DEFAULT]}`, disabled: lock, "aria-label": STYLE_NUM[key],
+    onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); setStyle(si, key, v === "" ? undefined : Number(v)); } }));
+}
+function styleCol(si: number | undefined, key: string) {
+  const [label, dflt] = STYLE_COL[key], now = styleOfWho(si)?.[key] as string | undefined, lock = off("style");
+  const hex = h("input", { type: "text", value: now ?? "", placeholder: "default", maxLength: 7, spellcheck: false, disabled: lock, "aria-label": `${label} as #RRGGBB`, className: "mono",
+    onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); setStyle(si, key, v === "" ? undefined : v); } });
+  const pick = h("input", { type: "color", value: now ?? dflt, disabled: lock, "aria-label": `${label}: pick a colour`, onchange: (e: Event) => setStyle(si, key, (e.target as HTMLInputElement).value) });
+  return h("label", { className: "cv-field" }, h("span", {}, label), h("div", { className: "cv-inline" }, pick, hex));
+}
+/** The Style group: sizes, spacing and colours, each with its own reset. For a section (si): only its heading colours and spacing. */
+function styleGroup(si?: number): Node {
+  const own = si !== undefined, lock = off("style");
+  const part = (title: string, keys: string[], col: boolean) => h("div", { className: "cv-sub", "data-style": title },
+    h("p", { className: "cv-lead" }, title),
+    ...keys.map(k => (col ? styleCol(si, k) : styleNum(si, k))),
+    h("button", { type: "button", className: "cv-small", disabled: lock || !keys.some(k => styleOfWho(si)?.[k] !== undefined), onclick: () => {
+      styleNote = undefined;
+      const next: Record<string, unknown> = { ...styleOfWho(si) }; keys.forEach(k => delete next[k]);
+      const r = readStyle(next, own);
+      edit(f => { const o = own ? f.sections[si!] : f; if (r.style) o.style = r.style; else delete o.style; });
+    } }, `Reset ${title.toLowerCase()} to default`));
+  return group("Style",
+    ...(own ? [] : [h("p", { className: "cv-lead" }, "Sizes, spacing and colours for the whole form. Arial throughout. Blank = the design's own value. A text or border colour near the mandatory red is refused: red keeps its meaning."),
+      part("Sizes", ["sectionSize", "labelSize", "textSize"], false),
+      h("label", { className: "cv-field" }, h("span", {}, `Form title size (${HEADER_SIZE.title.min} to ${HEADER_SIZE.title.max} pt)`), h("input", { type: "number", id: "cvStyleTitle", min: String(HEADER_SIZE.title.min), max: String(HEADER_SIZE.title.max), step: "0.5", value: t().sizes?.title ?? "", placeholder: String(HEADER_SIZE.title.dflt), disabled: off("form-header"), "aria-label": "Form title size",
+        onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); setSize("title", v === "" ? HEADER_SIZE.title.dflt : Number(v)); } }))]),
+    part("Spacing", own ? ["questionGap", "sectionPad"] : ["sectionGap", "questionGap", "sectionPad"], false),
+    part("Colours", own ? ["bandColor", "bandText"] : ["textColor", "bandColor", "bandText", "borderColor"], true),
+    ...(styleNote ? [h("p", { className: "cv-lead cv-warn", role: "alert", id: "cvStyleNote" }, styleNote)] : []),
+    ...(own ? [h("small", {}, "Only for this section; blank = the form's.")] : []));
+}
 
 /** The Header logo controls (the form's properties, and the panel of a selected logo). */
 function logoControls(): Node[] {
@@ -2591,6 +2643,7 @@ function sectionPanel(s: Section, si: number): Node[] {
     ),
     ...(host.country?.()?.changedSections.has(si) ? [scopeGroup(cvTitle(host.country!()!), h("p", { className: "cv-lead" }, "This section's width or minimum height differs from the form it is built on."),
       h("button", { type: "button", className: "cv-small", onclick: () => backSection(si) }, host.country!()!.base ? "Back to lc-form" : "Back to All"))] : []),
+    styleGroup(si),
     isFixed(t()) ? placeGroup() : group("Position and size",
       ...(isLocked({ si }) ? [h("p", { className: "cv-locknote" }, "Locked: unlock it (outline or toolbar) to change its width, height or place.")] : []),
       segmented("Width", SPANS, secSpan(s), v => edit(() => setSecSpan(s, v)),

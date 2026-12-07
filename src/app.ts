@@ -866,7 +866,7 @@ function record() {
   t.formCode = expected.formCode; // the version follows the changes (a form with none keeps the base's); not something to undo
   if (canon(expected) === canon(t)) return;
   replace(expected);
-  const kinds = "hide, move and add questions, change a question's wording, required, most characters, options, width, answer box length, label beside the box and paragraph height, a question's 'mandatory when' and 'locked until' rules, a section's title, note, width and minimum height, add, duplicate, move and delete whole sections (questions, bank use, signature), the header logo, the design blocks, the form's title, instructions, issuer and form code, and the header's Check form / Reset form buttons and rule";
+  const kinds = "hide, move and add questions, change a question's wording, required, most characters, options, width, answer box length, label beside the box and paragraph height, a question's 'mandatory when' and 'locked until' rules, a section's title, note, width and minimum height, add, duplicate, move and delete whole sections (questions, bank use, signature), the header logo, the design blocks, the form's title, instructions, issuer and form code, and the header's Check form / Reset form buttons and rule, and the form's and sections' look (sizes, spacing, colours)";
   infoBox(`This can't be changed ${country ? (scope.length > 1 ? "in the country versions" : "in a country version") : "here"} - change it in lc-form's form file.`,
     `${country ? "A country version" : "All"} can ${kinds}. Everything else is changed in lc-form's form files.`);
 }

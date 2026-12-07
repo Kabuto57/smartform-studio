@@ -5,9 +5,9 @@
 //   src/canvas/version-diff.ts         Plain-words differences between a saved version's form and the working copy, for the Versi
 //   src/canvas/versions-panel.ts       The Versions tab (left panel, beside Pages): this form's saved versions in the selected sc
 
-import { cleanBlock, cleanButtons, cleanField, cleanLogo, cleanRule, cleanSizes, isHash, LISTS, versionsOf, defaultOf, saveVersion, makeDefault, renameVersion, deleteVersion, NAME_MAX, problem, type SmartForm, type Version } from "./storage";
+import { cleanBlock, cleanButtons, cleanField, cleanLogo, cleanRule, cleanSizes, cleanStyle, readStyle, isHash, LISTS, versionsOf, defaultOf, saveVersion, makeDefault, renameVersion, deleteVersion, NAME_MAX, problem, type SmartForm, type Version } from "./storage";
 import {
-  KINDS, hasOptions, slug, allFields, locate, removeBlock, removeField, wouldCycle, LINES_MAX, validLines, type Block, type Field, type HeaderButtons, type HeaderSizes, type Kind, type Logo, type Rule, type RuleEdit, type Section,
+  KINDS, hasOptions, slug, allFields, locate, removeBlock, removeField, wouldCycle, LINES_MAX, validLines, type Block, type Field, type HeaderButtons, type HeaderSizes, type Kind, type Logo, type Rule, type RuleEdit, type Section, type Style,
   type Template,
 } from "./model";
 import { PAGE_ROOM } from "./layout";
@@ -59,6 +59,10 @@ import COUNTRIES_JSON from "../countries.json";
 //     "form":   { "buttons": { "check": { "caption": "Check", "dx": -20 } }, "rule": { "w": 2 } }
 // "sizes" is the page-1 header texts' font sizes in points: { "title": 18, "issuer": 11, "note": 8, "code": 8 } (title 10 to 28, the others 7 to 14, kept in range;
 // a size equal to the default 14 / 9 / 7 / 7 is dropped, other keys are dropped). It replaces the whole entry underneath; {} puts the defaults back.
+// "style" is the form's look: { "sectionSize": 8, "labelSize": 7, "textSize": 9 } (points, 6 to 36), { "sectionGap": 8, "questionGap": 9, "sectionPad": 8 } (points, 0 to 60) and
+// { "textColor": "#222222", "bandColor": "#dde6f5", "bandText": "#000000", "borderColor": "#444444" } (#RRGGBB only; a text or border colour near the mandatory red is ignored). A section's
+// own "style" (in "sections" and "newSections") holds only "bandColor", "bandText", "sectionPad" and "questionGap". Out-of-range numbers are kept in range and anything else wrong is
+// ignored with a note in the Review list. A style replaces the whole entry underneath; {} puts the defaults back.
 // Sections (smart forms): "newSections" are whole sections this version added (or a duplicate of one): { "key": "new_tax_id" (any text not used by another new section; the
 // studio makes it from the first question's key), "after": the key of the section before it ("" first; a section's key is its title, "Title #2" for the second of that title,
 // or the "key" of another new section), "kind": "questions" | "bank" | "signature", "title", "note", "width" ("half" | "full"), "span" (3 to 12), "min_height", "fields": [ questions, each as in "add"
@@ -87,10 +91,10 @@ export const RULES_MAX = { rules: 20, values: 50, chars: 200 } as const;
 /** A design block put into a section (see the header): the block itself, the section key it goes in, and its index among that section's blocks. */
 export type BlockChange = Block & { section: string; at: number };
 const spanOk = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 3 && v <= 12;
-export interface SectionChange { width?: "auto" | "half" | "full"; span?: number | null; min_height?: number | null; title?: string; note?: string; hide?: true }
+export interface SectionChange { width?: "auto" | "half" | "full"; span?: number | null; min_height?: number | null; title?: string; note?: string; hide?: true; style?: Style }
 export type NewSectionKind = "questions" | "bank" | "signature";
 /** A whole section this version added: where it goes (after the section with key `after`, "" first), what it is, and its questions and design blocks. */
-export interface NewSection { key: string; after: string; kind: NewSectionKind; title: string; note?: string; width?: "half" | "full"; span?: number; min_height?: number; fields: Field[]; blocks?: Block[] }
+export interface NewSection { key: string; after: string; kind: NewSectionKind; title: string; note?: string; width?: "half" | "full"; span?: number; min_height?: number; fields: Field[]; blocks?: Block[]; style?: Style }
 /** The most new sections a file holds, the most questions and blocks in each, and the longest key. */
 export const NEW_SECTION_MAX = { sections: 50, fields: 200, blocks: 50, key: 200 } as const;
 /** Longest section title and note under its heading a changes file holds (what the canvas boxes allow too). */
@@ -98,7 +102,7 @@ export const SECTION_MAX = { title: 120, note: 500 } as const;
 export interface Move { id: string; after?: string; section?: string }  // just after a question, or at the start of a section (by its key)
 export interface AddedQuestion { after?: string; question: Field }  // no "after": at the start of the form
 /** The form's header texts (see the header). `code` is without the country's suffix. */
-export interface FormHeader { title?: string; note?: string; issuer?: string; code?: string; buttons?: HeaderButtons; rule?: RuleEdit; sizes?: HeaderSizes }
+export interface FormHeader { title?: string; note?: string; issuer?: string; code?: string; buttons?: HeaderButtons; rule?: RuleEdit; sizes?: HeaderSizes; style?: Style }
 export const HEADER_MAX = { title: 200, note: 2000, issuer: 100, code: 100 } as const;
 /** "Form LC-01 · v1.0-HK" -> "Form LC-01 · v1.0": the base part of a form code. */
 export const baseCode = (code: string | undefined) => code?.replace(/(v\d+(?:\.\d+)*)-[A-Z]{2}(?![\d.])/, "$1");
@@ -185,7 +189,8 @@ function readNewQuestion(q: unknown, w: string): Field {
 /** A new section from a file: the shape and the caps (whether its questions' keys are free is checked when the section is put in). */
 function readNewSection(x: unknown, w: string): NewSection {
   if (!obj(x)) throw new Error(`${w} must be an object`);
-  only(w, x, ["key", "after", "kind", "title", "note", "width", "span", "min_height", "fields", "blocks"]);
+  only(w, x, ["key", "after", "kind", "title", "note", "width", "span", "min_height", "fields", "blocks", "style"]);
+  if (x.style !== undefined && !obj(x.style)) throw new Error(`${w}.style must be an object`);
   if (typeof x.key !== "string" || !x.key || x.key.length > NEW_SECTION_MAX.key) throw new Error(`${w}.key must be text of 1 to ${NEW_SECTION_MAX.key} characters`);
   if (typeof x.after !== "string" || x.after.length > NEW_SECTION_MAX.key) throw new Error(`${w}.after must be the key of the section before it ("" for first)`);
   if (!(x.kind === "questions" || x.kind === "bank" || x.kind === "signature")) throw new Error(`${w}.kind must be "questions", "bank" or "signature"`);
@@ -200,6 +205,7 @@ function readNewSection(x: unknown, w: string): NewSection {
   if (x.width !== undefined) out.width = x.width as "half" | "full";
   if (x.span !== undefined) out.span = x.span as number;
   if (x.min_height !== undefined) out.min_height = x.min_height;
+  if (x.style !== undefined) out.style = x.style as Style; // (cleaned, and noted, when applied)
   if (x.blocks !== undefined) {
     if (!Array.isArray(x.blocks) || x.blocks.length > NEW_SECTION_MAX.blocks) throw new Error(`${w}.blocks must be a list of up to ${NEW_SECTION_MAX.blocks} design blocks`);
     out.blocks = x.blocks.map((b, i) => {
@@ -238,7 +244,8 @@ export function readCountry(raw: unknown, base = false): CountryFile {
     if (ch.form !== undefined) {
       const w = `${at}.form`;
       if (!obj(ch.form)) throw new Error(`${w} must be { "title": ..., "note": ..., "issuer": ..., "code": ... }`);
-      only(w, ch.form, ["title", "note", "issuer", "code", "buttons", "rule", "sizes"]);
+      only(w, ch.form, ["title", "note", "issuer", "code", "buttons", "rule", "sizes", "style"]);
+      if (ch.form.style !== undefined && !obj(ch.form.style)) throw new Error(`${w}.style must be an object`); // (what is wrong inside it is dropped when applied, and listed in Review)
       for (const [k, clean] of [["buttons", cleanButtons], ["rule", cleanRule], ["sizes", cleanSizes]] as const) { // read leniently: caps, clamps to the page, unknown keys dropped ({} = back to the form underneath)
         if (ch.form[k] === undefined) continue;
         if (!obj(ch.form[k])) throw new Error(`${w}.${k} must be an object`);
@@ -277,7 +284,8 @@ export function readCountry(raw: unknown, base = false): CountryFile {
     for (const [key, c] of Object.entries(ch.sections ?? {})) {
       const w = `${at}.sections[${JSON.stringify(key)}]`;
       if (!obj(c)) throw new Error(`${w} must be an object`);
-      only(w, c, ["width", "span", "min_height", "title", "note", "hide"]);
+      only(w, c, ["width", "span", "min_height", "title", "note", "hide", "style"]);
+      if (c.style !== undefined && !obj(c.style)) throw new Error(`${w}.style must be an object`);
       if (c.hide !== undefined && c.hide !== true) throw new Error(`${w}.hide must be true`);
       for (const [k, max] of Object.entries(SECTION_MAX)) {
         const v = c[k];
@@ -395,7 +403,8 @@ export function applyChanges(base: Template, ch: FormChanges, where = "the form"
     if (f.requiredIf?.length) delete f.required; // a condition replaces plain "required"
   }
   if (ch.form) { // the header's texts (an empty issuer or code removes it)
-    const { title, note, issuer, code, buttons, rule, sizes } = ch.form;
+    const { title, note, issuer, code, buttons, rule, sizes, style } = ch.form;
+    if (style !== undefined) { const r = readStyle(style); stale.push(...r.notes.map(n => `${where}: form style: ${n}`)); if (r.style) form.style = r.style; else delete form.style; }
     if (buttons !== undefined) { const b = cleanButtons(buttons); if (b) form.buttons = b; else delete form.buttons; }
     if (rule !== undefined) { const r = cleanRule(rule); if (r) form.rule = r; else delete form.rule; }
     if (sizes !== undefined) { const z = cleanSizes(sizes); if (z) form.sizes = z; else delete form.sizes; }
@@ -424,6 +433,7 @@ export function applyChanges(base: Template, ch: FormChanges, where = "the form"
     if (!s) continue; // (already reported above)
     if (c.title !== undefined) s.title = c.title;
     if (c.note !== undefined) { if (c.note) s.note = c.note; else delete s.note; }
+    if (c.style !== undefined) { const r = readStyle(c.style, true); stale.push(...r.notes.map(n => `${where}: section "${key}" style: ${n}`)); if (r.style) s.style = r.style; else delete s.style; }
   }
   return { form, stale };
 }
@@ -454,6 +464,7 @@ function putSections(form: Template, ch: FormChanges, keys: Map<string, number>,
     if (n.width && !(n.width === "half" && sec.signoff)) sec.width = n.width;
     if (n.span && !sec.signoff && n.span < 12) sec.span = n.span;
     if (n.min_height) sec.min_height = n.min_height;
+    if (n.style !== undefined) { const r = readStyle(n.style, true); stale.push(...r.notes.map(m => `${where}: new section "${n.title}" style: ${m}`)); if (r.style) sec.style = r.style; }
     for (const q of n.fields) {
       if (taken.has(q.id)) { stale.push(`${where}: the question "${q.id}" of the new section "${n.title}" is already on the form`); continue; }
       taken.add(q.id);
@@ -598,6 +609,7 @@ export function diffForm(base: Template, edited: Template): FormChanges {
       if (s.min_height !== b.min_height) c.min_height = s.min_height ?? null;
       if (s.title !== b.title) c.title = s.title.slice(0, SECTION_MAX.title);
       if ((s.note ?? "") !== (b.note ?? "")) c.note = (s.note ?? "").slice(0, SECTION_MAX.note);
+      if (canon(cleanStyle(s.style, true)) !== canon(cleanStyle(b.style, true))) c.style = cleanStyle(s.style, true) ?? {};
     }
     if (Object.keys(c).length) (out.sections ??= {})[key] = c;
   });
@@ -633,6 +645,7 @@ export function diffForm(base: Template, edited: Template): FormChanges {
     if (s.width) n.width = s.width;
     if (s.span) n.span = s.span;
     if (s.min_height) n.min_height = s.min_height;
+    { const st = cleanStyle(s.style, true); if (st) n.style = st; }
     if (s.blocks?.length) n.blocks = structuredClone(s.blocks);
     (out.newSections ??= []).push(n);
   });
@@ -650,6 +663,7 @@ export function diffForm(base: Template, edited: Template): FormChanges {
   if (canon(edited.buttons) !== canon(base.buttons)) header.buttons = edited.buttons ?? {};
   if (canon(edited.rule) !== canon(base.rule)) header.rule = edited.rule ?? {};
   if (canon(edited.sizes) !== canon(base.sizes)) header.sizes = edited.sizes ?? {};
+  if (canon(cleanStyle(edited.style)) !== canon(cleanStyle(base.style))) header.style = cleanStyle(edited.style) ?? {};
   if (Object.keys(header).length) out.form = header;
   if (base.logo || edited.logo || [base, edited].some(t => t.sections.some(s => s.blocks?.length))) { // design: the logo and the blocks, against the form as the changes so far make it
     const pre = applyChanges(base, { ...out, sections: out.sections && Object.fromEntries(Object.entries(out.sections).map(([k, { title: _t, note: _n, ...c }]) => [k, c])) }).form; // (without the renames: a block names its section by the title underneath)
@@ -703,6 +717,7 @@ export type Control =
   | "question-type" | "question-key" | "question-format"
   | "question-condition" // a "mandatory when" or "locked until" rule (adding, changing, removing); always held
   | "form-settings"      // checks across answers (the form's header texts are "form-header")
+  | "style"              // sizes, spacing and colours (the form's, or a section's)
   | "form-header"        // the form's title, instructions under it, issuer and form code
   | "design-block"       // an image, heading, divider or spacer in a section (adding, changing, moving, removing)
   | "logo"               // the header logo (setting, changing, removing)
@@ -724,7 +739,7 @@ export function canRecord(control: Control, to: Target = {}): boolean {
     case "section-half": return !to.signoff;
     case "section-new": case "section-delete": case "section-order": return true;
     case "section-kind": return !!to.added; // a section this version added carries its kind in the file; a base section's stays lc-form's
-    case "design-block": case "logo": case "beside": case "form-header": case "section-title": case "section-note": case "question-lines": return true;
+    case "style": case "design-block": case "logo": case "beside": case "form-header": case "section-title": case "section-note": case "question-lines": return true;
     case "question-condition": return true;
     case "question-type": case "question-key": case "question-format": return !!to.added;
     default: return false;
@@ -953,7 +968,7 @@ export const baseText = (c: CountryFile) => { const { country: _none, name: _nam
 // what it would record to turn the version into the working copy is read out as a list.
 
 const KEYS: Record<string, string> = { label: "wording", required: "mandatory", max: "most characters", options: "options", cols: "width", box: "answer box length", height: "paragraph height", beside: "label beside the box" };
-const HEAD: Record<string, string> = { title: "form title", note: "instructions", issuer: "issuer", code: "form code", buttons: "header buttons", rule: "header rule" };
+const HEAD: Record<string, string> = { title: "form title", note: "instructions", issuer: "issuer", code: "form code", buttons: "header buttons", rule: "header rule", style: "look (sizes, spacing, colours)" };
 
 /** What differs in the working copy compared with the version's form (empty: nothing). */
 export function compareForms(version: Template, working: Template): string[] {

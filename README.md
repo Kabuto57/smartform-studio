@@ -80,6 +80,9 @@ Notes on the diagram, checked against the code:
 - `src/smartforms.json`: the built-in smart forms (14 forms and the shared lists).
 - `local/`: forms for the dev server only. `local/sg-lc.json` (the Local LC form) is tracked and included; any other file you put in `local/` stays private (git-ignored). See the last section.
 
+### Look: sizes, spacing and colours
+The form's `style` (Properties, nothing selected: the Style group) holds section heading, label and answer text sizes (6 to 36 pt), the space between sections, between questions and inside a section (0 to 60 pt), and the text, heading band, heading text and border colours (`#RRGGBB` only). A section's own `style` overrides only its heading colours and spacing. One source: `styleOf()` in `src/layout.ts`, so the canvas, the Fill preview and the PDF agree; no style set means the same output as before. The mandatory red is not a style: a text or border colour near it is refused. Values are checked by `readStyle()` in `src/storage.ts` wherever they come in (the Style controls, form files via `cleanForm`, country files in `src/countries.ts`); a bad one is ignored and listed in Review. The form title size is the existing header font size. Not styled yet: the colour of the answer boxes (border and fill) and of answers, because lc-form's Acrobat scripts repaint every box black and white as the rules run (changing that means changing those scripts). The lc-form Python file does not carry the look (it is saved in the changes files and in this browser).
+
 ## File map
 
 
@@ -180,7 +183,7 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 | `editor.ts` | 217.5 | The Design editor: add/outline/pages panels, drag and resize, inspector, modes; draws the laid-out form as SVG pages; snap guides; the draggable column divider. (The in-place edits to a form and the one-box-with-lines helpers are in model.ts.) | Yes |
 | `fill.ts` | 19.0 | The Fill step's engine: a stand-in for Acrobat's document (doc), the runner of one form's own Acrobat scripts (engine), and the engine for an edited smart form (edited). The scripts are src/fill/gen/*.ts. | Yes |
 | `form-file.ts` | 23.2 | Writes a form as an lc-form Python form file, reads one back (so editing the code changes the canvas), and the code pane beside the pages. | Yes |
-| `layout.ts` | 80.5 | The layout engine: where every section, question and box goes on the pages. | Yes |
+| `layout.ts` | 80.5 | The layout engine: where every section, question and box goes on the pages, and the form's look (sizes, spacing, colours). | Yes |
 | `lists.ts` | 4.5 | Standard drop-down lists: currency codes and country names. | Yes |
 | `metrics.json` | 25.9 | Helvetica/Arial character widths, used by layout.ts to measure text. | Yes |
 | `model.ts` | 25.8 | The form model: question, rule, section, template, answer formats, text helpers, "is this question required / does it apply right now?", and the in-place edits to a form (find, move, rename, remove, copy) with the one-box-with-lines helpers. No PDF code, no drawing. | Yes |

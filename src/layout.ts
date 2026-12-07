@@ -5,7 +5,7 @@
 // Shapes are kept as objects (not PDF drawing commands), and it also records where each section and question was
 // drawn (`sections`, `questions`), for the canvas to select and drag.
 import METRICS from "./metrics.json";
-import { BUTTONS, LINES_MAX, validLines, activeRules, isActive, isRequired, type Block, type Field, type Frame, type HeaderButtons, type HeaderSizes, type Logo, type MoveRule, type Rule, type RuleEdit, type Section, type Template, type Values } from "./model";
+import { BUTTONS, LINES_MAX, validLines, activeRules, isActive, isRequired, type Block, type Field, type Frame, type HeaderButtons, type HeaderSizes, type Logo, type MoveRule, type Rule, type RuleEdit, type Section, type Style, type Template, type Values } from "./model";
 
 // ---- 1. Settings (layout.py section 1)
 export const W = 595.28, H = 841.89, M = 42;
@@ -93,7 +93,6 @@ const sizeOk = (pw: unknown, ph: unknown) => typeof pw === "number" && typeof ph
 
 // ---- 3. The compact design (compact-design-spec.md, rules 1-16). Everything below is measured with Helvetica metrics.
 const LINE_RE = /\s*\((line )?\d+\)\s*$/i;
-const LH = 7.8;                                   // a label line (6.5 pt at 1.2)
 const GAP_X = 9, GAP_Y = 2;                       // inside a row of choices
 const SEP_GAP = 7;                                // a divider and the room around it
 const LIGHT: RGB = [0.89, 0.89, 0.89], DARK: RGB = [0.5, 0.5, 0.5], HINT: RGB = [0.6, 0.6, 0.6];
@@ -118,6 +117,7 @@ const todayText = () => { const t = new Date(); return `${String(t.getDate()).pa
 function layOnce(form: Template, given: Values): Laid {
   // a fixed copy's starting answers: `default` (the word "today" on a date is the day the form is made), unless the answers already say
   const answers: Values = { ...Object.fromEntries(form.sections.flatMap(s => s.fields).filter(q => q.default !== undefined && !(q.id in given)).map(q => [q.id, q.default === "today" ? todayText() : q.default!])), ...given };
+  const ST = styleOf(form), SECTION_GAP = ST.gap, LABEL = ST.label, TEXT = ST.text, BOX = Math.max(13, TEXT + 4.5), LH = Math.round(LABEL * 12) / 10, LB = LABEL === 6.5 ? 6.2 : LABEL * 0.95; // the form's look (the module's constants when nothing is set); a taller answer text makes the boxes taller
   const out: Laid = { pages: [], fields: [], links: [], sections: [], texts: [], questions: [], blocks: [], rows: [], leaders: {}, qrExtra: [], lastQuestionPage: 0, spare: 0, headerShift: 0, qr: { page: 0, slots: [], button: [0, 0] } };
   const questions = form.sections.flatMap(s => s.fields);
   const byId = new Map(questions.map(q => [q.id, q]));
@@ -138,7 +138,7 @@ function layOnce(form: Template, given: Values): Laid {
   let page = -1, top = 0, curSi = 0;
 
   // drawing primitives
-  const txt = (s: string, x: number, y: number, size: number, bold = false, color: RGB = INK, p = page) => { out.pages[p].push({ t: "text", s, x, y, size, bold, color }); };
+  const txt = (s: string, x: number, y: number, size: number, bold = false, color: RGB = ST.color ?? INK, p = page) => { out.pages[p].push({ t: "text", s, x, y, size, bold, color }); };
   const ln = (x1: number, y1: number, x2: number, y2: number, w: number, color: RGB, p = page) => { out.pages[p].push({ t: "line", x1, y1, x2, y2, w, color }); };
   const rc = (x: number, y: number, w: number, h: number, o: { fill?: RGB; border?: RGB; bw?: number; dash?: boolean }) => { out.pages[page].push({ t: "rect", x, y, w, h, ...o }); };
   const reg = (id: string, x: number, y: number, w: number, h: number) => { out.questions.push({ id, si: curSi, page, x, y, w, h }); };
@@ -216,8 +216,8 @@ function layOnce(form: Template, given: Values): Laid {
   }
   const labH = (lines: string[]) => (lines.length ? lines.length * LH + 1.2 : 0);
   function drawLabel(lines: string[], x: number, y: number, star: boolean) {
-    lines.forEach((l, i) => txt(l, x, y - 6.2 - i * LH, LABEL));
-    if (star && lines.length) txt("*", x + width(lines[lines.length - 1], LABEL) + 1.5, y - 6.2 - (lines.length - 1) * LH, 7.5, true, RED);
+    lines.forEach((l, i) => txt(l, x, y - LB - i * LH, LABEL));
+    if (star && lines.length) txt("*", x + width(lines[lines.length - 1], LABEL) + 1.5, y - LB - (lines.length - 1) * LH, 7.5, true, RED);
   }
 
   // ---- a question as a cell: label above, then its box
@@ -685,46 +685,51 @@ function layOnce(form: Template, given: Values): Laid {
   }
 
   // ---- one section
-  const HEAD = BAND, TOP_PAD = 4, BOT_PAD = 5;
+  const TOP_PAD = 4, BOT_PAD = 5;
+  // a section's look: its heading size (the band grows with it), letter spacing and line height, and the form's / its own spacing and colours
+  const SS = ST.section, HEAD = Math.max(BAND, SS + 10.5), SLEAD = SS === 7.5 ? 8.6 : Math.round(SS * 11.5) / 10, SLS = SS === 7.5 ? 0.45 : 0.06 * SS, SBASE = SS === 7.5 ? 7.2 : SS * 0.96;
+  const look = (s: Section) => styleOf(form, s);
   const titleOf = (s: Section) => safe(s.title.toUpperCase() + (s.bankOnly && !/bank/i.test(s.title) ? "  (to be completed by the Bank)" : ""));
   /** A heading's words, letter-spaced, wrapped to the room beside the number chip (a narrow section's title takes two lines, as in the mockups). */
-  const headWords = (t: string, w: number) => {
+  const headWords = (t: string, w: number, pad: number) => {
     const lines: string[] = [];
     let line = "";
-    for (const word of t.split(" ")) { const next = line ? `${line} ${word}` : word; if (line && width(next, 7.5, true) + 0.45 * next.length > w - 16 - 2 * PAD) { lines.push(line); line = word; } else line = next; }
+    for (const word of t.split(" ")) { const next = line ? `${line} ${word}` : word; if (line && width(next, SS, true) + SLS * next.length > w - 16 - 2 * pad) { lines.push(line); line = word; } else line = next; }
     return [...lines, line];
   };
-  const headH = (t: string, w: number) => { const n = headWords(t, w).length; return n > 1 ? 7 + n * 8.6 : HEAD; };
+  const headH = (t: string, w: number, pad: number) => { const n = headWords(t, w, pad).length; return n > 1 ? 7 + n * SLEAD : HEAD; };
   const noteOf = (s: Section, w: number) => (s.note ? wrap(s.note, 7, w) : []);
   const extrasH = (s: Section) => (s.buttons?.length ? BUTTON_ROW : 0) + (s.signoff ? SIGN_OFF : 0);
-  const gapOf = (p: Part, first: boolean) => (first ? 0 : p.sep === "none" ? 0 : SEP_GAP);
-  const bodyH = (parts: Part[]) => parts.reduce((a, p, i) => a + p.h + gapOf(p, i === 0), 0);
+  const gapOf = (p: Part, first: boolean, sg = SEP_GAP) => (first ? 0 : p.sep === "none" ? 0 : sg);
+  const bodyH = (parts: Part[], sg: number) => parts.reduce((a, p, i) => a + p.h + gapOf(p, i === 0, sg), 0);
   const sectionHeight = (s: Section, w: number, frac: number, minLab = 0) => {
-    const note = noteOf(s, w - 2 * PAD), parts = sectionParts(s, w - 2 * PAD, frac, minLab);
-    return Math.max(headH(titleOf(s), w) + TOP_PAD + (note.length ? note.length * 9 + 4 : 0) + bodyH(parts) + extrasH(s) + BOT_PAD, s.min_height ?? 0);
+    const { pad, question } = look(s), note = noteOf(s, w - 2 * pad), parts = sectionParts(s, w - 2 * pad, frac, minLab);
+    return Math.max(headH(titleOf(s), w, pad) + TOP_PAD + (note.length ? note.length * 9 + 4 : 0) + bodyH(parts, question) + extrasH(s) + BOT_PAD, s.min_height ?? 0);
   };
 
   function drawSection(s: Section, index: number, no: number, area: { x: number; w: number }, frac: number, mayBreak: boolean, bottom?: number, minLab = 0) {
     curSi = index;
-    const inner = { x: area.x + PAD, w: area.w - 2 * PAD }, parts = sectionParts(s, inner.w, frac, minLab), note = noteOf(s, inner.w);
+    const L = look(s), PAD = L.pad, inner = { x: area.x + PAD, w: area.w - 2 * PAD }, parts = sectionParts(s, inner.w, frac, minLab), note = noteOf(s, inner.w);
     const noteH = note.length ? note.length * 9 + 4 : 0, keep = !mayBreak || !!s.signoff || !!s.bankOnly || !!s.min_height;
-    const whole = sectionHeight(s, area.w, frac, minLab), startH = headH(titleOf(s), area.w) + TOP_PAD + noteH + (parts[0]?.h ?? 0) + (parts[1] ? parts[1].h + SEP_GAP : 0) + BOT_PAD;
+    const whole = sectionHeight(s, area.w, frac, minLab), startH = headH(titleOf(s), area.w, PAD) + TOP_PAD + noteH + (parts[0]?.h ?? 0) + (parts[1] ? parts[1].h + L.question : 0) + BOT_PAD;
     if (mayBreak && top - (keep ? whole : Math.min(whole, startH)) < BOTTOM) newPage();
     let boxTop = top;
     const firstPage = page;
     const title = titleOf(s);
+    const BORDER = L.border ?? INK, chip = L.bandText ?? INK; // the heading's band (a filled strip when set), its words and number chip, the section's border
     const drawHead = (cont: boolean) => {
-      const t = cont ? `${title} (CONTINUED)` : title, tx = area.x + PAD + 16, lines = headWords(t, area.w), hh = lines.length > 1 ? 7 + lines.length * 8.6 : HEAD;
-      rc(area.x + PAD, top - (hh - 11) / 2 - 11, 11, 11, { fill: INK });
+      const t = cont ? `${title} (CONTINUED)` : title, tx = area.x + PAD + 16, lines = headWords(t, area.w, PAD), hh = lines.length > 1 ? 7 + lines.length * SLEAD : HEAD;
+      if (L.band) rc(area.x, top - hh, area.w, hh, { fill: L.band });
+      rc(area.x + PAD, top - (hh - 11) / 2 - 11, 11, 11, { fill: chip });
       const ns = String(no);
-      txt(ns, area.x + PAD + (11 - width(ns, 7, true)) / 2, top - (hh - 11) / 2 - 8.4, 7, true, WHITE);
-      const hs = Math.min(7.5, (7.5 * (area.w - 2 * PAD - 16)) / Math.max(...lines.map(l => width(l, 7.5, true) + 0.45 * l.length))); // letter-spaced, as in the mockups
-      lines.forEach((l, k) => out.pages[page].push({ t: "text", s: l, x: tx, y: top - (hh - lines.length * 8.6) / 2 - 7.2 - k * 8.6, size: hs, bold: true, color: INK, ls: 0.06 * hs }));
-      ln(area.x, top - hh, area.x + area.w, top - hh, 0.5, INK);
+      txt(ns, area.x + PAD + (11 - width(ns, 7, true)) / 2, top - (hh - 11) / 2 - 8.4, 7, true, L.band ?? (lum(chip) < 0.55 ? WHITE : INK));
+      const hs = Math.min(SS, (SS * (area.w - 2 * PAD - 16)) / Math.max(...lines.map(l => width(l, SS, true) + SLS * l.length))); // letter-spaced, as in the mockups
+      lines.forEach((l, k) => out.pages[page].push({ t: "text", s: l, x: tx, y: top - (hh - lines.length * SLEAD) / 2 - SBASE - k * SLEAD, size: hs, bold: true, color: chip, ls: 0.06 * hs }));
+      ln(area.x, top - hh, area.x + area.w, top - hh, 0.5, BORDER);
       top -= hh + TOP_PAD;
     };
     const outline = () => {
-      rc(area.x, top, area.w, boxTop - top, { border: INK, bw: 0.75 });
+      rc(area.x, top, area.w, boxTop - top, { border: BORDER, bw: 0.75 });
       out.sections.push({ si: index, page, x: area.x, y: top, w: area.w, h: boxTop - top });
     };
     if (s.bankOnly) rc(area.x, boxTop - (bottom !== undefined ? Math.max(whole, boxTop - bottom) : whole), area.w, bottom !== undefined ? Math.max(whole, boxTop - bottom) : whole, { fill: BANK_SHADE });
@@ -734,7 +739,7 @@ function layOnce(form: Template, given: Values): Laid {
 
     let first = true;
     for (const p of parts) {
-      const gap = gapOf(p, first);
+      const gap = gapOf(p, first, L.question);
       if (mayBreak && !keep && top - gap - p.h - BOT_PAD < BOTTOM) {
         outline();
         newPage();
@@ -742,8 +747,8 @@ function layOnce(form: Template, given: Values): Laid {
         drawHead(true);
         first = true;
       }
-      const g = gapOf(p, first);
-      if (g) ln(inner.x, top - 3, inner.x + inner.w, top - 3, p.sep === "dark" ? 0.75 : 0.5, p.sep === "dark" ? DARK : LIGHT);
+      const g = gapOf(p, first, L.question);
+      if (g >= 6) ln(inner.x, top - 3, inner.x + inner.w, top - 3, p.sep === "dark" ? 0.75 : 0.5, p.sep === "dark" ? DARK : LIGHT);
       top -= g;
       p.paint(inner.x, top, inner.w);
       out.rows.push({ si: index, ids: p.ids ?? [], cols: p.cols ?? (p.ids ?? []).map(() => Math.max(1, Math.round(12 / Math.max(1, (p.ids ?? []).length)))), max: p.max, of: 12 });
@@ -828,7 +833,7 @@ function layOnce(form: Template, given: Values): Laid {
       if (pairLong || pairSmall) {
         const wa = weight(a.s), wb = weight(b.s), fa = pairLong ? 6 : wa * 2 <= wb ? 4 : wb * 2 <= wa ? 8 : 6;
         const avail = W - 2 * M - SECTION_GAP, wL = (avail * fa) / 12, wR = avail - wL;
-        const ml = pairLong ? Math.max(...[a, b].map(x => Math.max(0, ...x.s.fields.filter(q => q !== dateQ).map(q => labelLines(q.label, starred(q), (x === a ? wL : wR) - 2 * PAD).length)))) * LH + 1.2 : 0;
+        const ml = pairLong ? Math.max(...[a, b].map(x => Math.max(0, ...x.s.fields.filter(q => q !== dateQ).map(q => labelLines(q.label, starred(q), (x === a ? wL : wR) - 2 * look(x.s).pad).length)))) * LH + 1.2 : 0;
         const ha = sectionHeight(a.s, wL, fa, ml), hb = sectionHeight(b.s, wR, 12 - fa, ml), both = Math.max(ha, hb);
         if (top - both < BOTTOM) newPage();
         const start = top, bottom = start - both;
@@ -953,10 +958,10 @@ function layOnce(form: Template, given: Values): Laid {
       if (s.bankOnly) rc(x, top - h, f.w, h, { fill: BANK_SHADE });
       if (s.ellipse) for (let k = 0; k < 40; k++) { // the frame is an ellipse (as many short lines)
         const a1 = (2 * Math.PI * k) / 40, a2 = (2 * Math.PI * (k + 1)) / 40, cx = x + f.w / 2, cy = top - h / 2;
-        ln(cx + (f.w / 2) * Math.cos(a1), cy + (h / 2) * Math.sin(a1), cx + (f.w / 2) * Math.cos(a2), cy + (h / 2) * Math.sin(a2), 0.6, INK);
+        ln(cx + (f.w / 2) * Math.cos(a1), cy + (h / 2) * Math.sin(a1), cx + (f.w / 2) * Math.cos(a2), cy + (h / 2) * Math.sin(a2), 0.6, ST.border ?? INK);
       }
       for (const [side, [x1, y1, x2, y2]] of Object.entries({ t: [x, top, x + f.w, top], r: [x + f.w, top, x + f.w, top - h], b: [x, top - h, x + f.w, top - h], l: [x, top, x, top - h] }))
-        if (f.edges?.includes(side)) ln(x1, y1, x2, y2, 0.6, INK);
+        if (f.edges?.includes(side)) ln(x1, y1, x2, y2, 0.6, ST.border ?? INK);
       let ty = top - 1;
       if (s.title) { txt(safe(s.title), x + 2, ty - size, size, true); ty -= size * 1.25; }
       if (s.note) drawWords(s.note, f, s.showIf, s.move, si, x, ty);
@@ -1047,6 +1052,23 @@ export function layout(form: Template, answers: Values = {}): Laid { return layO
 export const HEADER_SIZE = { title: { dflt: 14, min: 10, max: 28 }, issuer: { dflt: 9, min: 7, max: 14 }, note: { dflt: 7, min: 7, max: 14 }, code: { dflt: 7, min: 7, max: 14 } } as const;
 /** The four sizes with the defaults filled in (an out-of-range or missing one is the default or the nearest end). */
 export const headerSizes = (s?: HeaderSizes) => Object.fromEntries((Object.keys(HEADER_SIZE) as (keyof HeaderSizes)[]).map(k => [k, clamp(s?.[k], HEADER_SIZE[k].min, HEADER_SIZE[k].max, HEADER_SIZE[k].dflt)])) as Record<keyof HeaderSizes, number>;
+/** The look settings: the compact design's own value, and the range a number is kept in (sizes 6..36 pt, spacing 0..60 pt). */
+export const STYLE_DEFAULT = { sectionSize: 7.5, labelSize: 6.5, textSize: 8.5, sectionGap: SECTION_GAP, questionGap: SEP_GAP, sectionPad: PAD } as const;
+export const STYLE_RANGE = { sectionSize: [6, 36], labelSize: [6, 36], textSize: [6, 36], sectionGap: [0, 60], questionGap: [0, 60], sectionPad: [0, 60] } as const;
+/** "#RRGGBB" (any case) as 0..1 numbers; anything else (a name, rgb(), #fff, too long) is undefined: colours from files are never passed on as written. */
+export const hexRGB = (v: unknown): RGB | undefined => (typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16) / 255) as unknown as RGB : undefined);
+/** Too close to the mandatory red (it must keep its meaning): within 110 of it on the 0..255 scale. */
+export const tooRed = (v: unknown) => { const c = hexRGB(v); return !!c && Math.hypot(c[0] * 255 - RED[0] * 255, c[1] * 255 - RED[1] * 255, c[2] * 255 - RED[2] * 255) < 110; };
+const lum = (c: RGB) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+/** The form's look with defaults filled in; `s`: a section, whose own band colours and spacing replace the form's. Bad numbers are clamped, bad colours ignored. */
+export function styleOf(form: Template, s?: Section) {
+  const f: Style = form.style ?? {}, o: Style = s?.style ?? {}, n = (k: keyof typeof STYLE_RANGE, v: unknown) => clamp(v, STYLE_RANGE[k][0], STYLE_RANGE[k][1], STYLE_DEFAULT[k]);
+  const col = (v: unknown, red = false) => (red && tooRed(v) ? undefined : hexRGB(v));
+  const band = col(o.bandColor ?? f.bandColor), bandText = col(o.bandText ?? f.bandText);
+  return { section: n("sectionSize", f.sectionSize), label: n("labelSize", f.labelSize), text: n("textSize", f.textSize), gap: n("sectionGap", f.sectionGap),
+    question: n("questionGap", o.questionGap ?? f.questionGap), pad: n("sectionPad", o.sectionPad ?? f.sectionPad),
+    color: col(f.textColor, true), border: col(f.borderColor, true), band, bandText: bandText ?? (band ? (lum(band) < 0.55 ? WHITE : INK) : undefined) };
+}
 /** Line height of a wrapped title (17 at 14pt), and how far a title bigger than 14pt moves down to clear the rule. */
 export const titleLead = (size: number) => Math.round((size * 1.2 + 0.2) * 100) / 100;
 export const titleDrop = (size: number) => Math.max(0, size - 14) * 0.75;

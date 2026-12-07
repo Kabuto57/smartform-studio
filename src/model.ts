@@ -100,6 +100,7 @@ export interface Section {
   min_height?: number; // smart forms: the section's box is at least this many points tall (blank space at the bottom)
   buttons?: ButtonName[]; // smart forms: a row of buttons at its bottom right
   blocks?: Block[];    // static design blocks (images, headings, dividers, spacers); NOT questions, so they stay out of `fields`
+  style?: Style;       // this section's own header colours and spacing (see Style)
 }
 
 /** A fixed copy's printed words (a heading, a paragraph, a caption): drawn at `frame` (`size` points, `bold`), never a question and never listed
@@ -132,6 +133,13 @@ export interface HeaderButtons { check?: ButtonEdit; reset?: ButtonEdit }
 export interface RuleEdit { w?: number; dy?: number; hide?: boolean }
 /** The header texts' font sizes in points, when edited (no key: the size lc-form draws: title 14, issuer 9, note 7, code 7). Page 1 only. */
 export interface HeaderSizes { title?: number; issuer?: number; note?: number; code?: number }
+/** The form's look: sizes and spacing in points, colours as "#RRGGBB". No key: the compact design's own value. A section's own `style` overrides only
+ *  bandColor, bandText, sectionPad and questionGap. Mandatory red is not a style: a text or border colour near it is refused. */
+export interface Style {
+  sectionSize?: number; labelSize?: number; textSize?: number;      // section heading, question label, answer text (6..36)
+  sectionGap?: number; questionGap?: number; sectionPad?: number;   // between sections, between a section's questions, inside a section's box (0..60)
+  textColor?: string; bandColor?: string; bandText?: string; borderColor?: string;
+}
 /** A whole form. */
 export interface Template {
   title: string;
@@ -152,6 +160,7 @@ export interface Template {
   buttons?: HeaderButtons; // the Check form / Reset form buttons, when edited (no key: as lc-form draws them)
   rule?: RuleEdit;       // the rule under the header row, when edited
   sizes?: HeaderSizes;   // the page-1 header texts' font sizes, when edited
+  style?: Style;         // sizes, spacing and colours of the whole form, when edited
   qrBlock?: Frame;       // a fixed copy: the QR codes and their two buttons sit in this block of a page (where the old form has its paper barcodes) instead of a page of their own
   quiet?: boolean;       // a fixed copy: no red box on a blank mandatory question until Check form is pressed (as the old form shows it only on Confirm & Print)
   header?: { copy?: string; date?: boolean }; // a fixed copy's page header: a small label under the title block ("ORIGINAL COPY") and the application date box
