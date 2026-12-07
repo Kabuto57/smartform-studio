@@ -8,7 +8,7 @@ const server = await createServer({ root, logLevel: "silent", server: { middlewa
 let bad = 0;
 try {
   const { documentScript, rulesTable } = await server.ssrLoadModule("/src/pdf.ts");
-  const { GUARANTEE } = await server.ssrLoadModule("/src/sample.ts");
+  const { GUARANTEE } = await server.ssrLoadModule("/src/samples.ts");
   const attempts = {
     "title + __FORM__ label": ["+(globalThis.PWN='injected via title')+", "Name __FORM__"],
     "__DEPS__ label": [GUARANTEE.title, "Name __DEPS__ x"],

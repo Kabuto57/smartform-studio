@@ -22,14 +22,14 @@ import {
   safe, activeRules, subId, BAD_CHARS, FORMATS, isRequired, hasOptions, slug, type Template, type Field, type Rule, type Values, type Kind, type Frame,
   type Section, type Value, type Extracted, type Row, type Check,
 } from "./model";
-import { isFixed, noteLines, headerButtons, layout, type RGB, type FixedFrame, type Look, type PdfField, type Shape, type Widget } from "./canvas/layout";
-import { SMART_FORMS } from "./canvas/forms";
+import { isFixed, noteLines, headerButtons, layout, type RGB, type FixedFrame, type Look, type PdfField, type Shape, type Widget } from "./layout";
+import { SMART_FORMS } from "./storage";
 import { BUTTON_JS, DOCUMENT_JS, PIPE_JS, RULES_ON_CALC, RULES_ON_EVENT, FUNCTIONS, MENU, MENU_JS, TERMS_TEXT } from "./smartform/acrobat-js";
-import { LC } from "./lc";
+import { LC } from "./samples";
 import { withLabels } from "./smartform/labels-patch.js";
-import { MAX_PIXELS, claimedSize, imageBytes } from "./canvas/image-store";
+import { MAX_PIXELS, claimedSize, imageBytes } from "./storage";
 import SCRIPTS_JS from "../pdfbuild/scripts.js?raw";
-import * as lay from "./canvas/layout";
+import * as lay from "./layout";
 import * as acrobatJs from "./smartform/acrobat-js";
 
 // ===== from src/form/look.ts ====================================================================================

@@ -1,3 +1,419 @@
+// THE DESIGN EDITOR: the canvas where a form is drawn and edited (questions, sections, header, pictures), its pages as SVG, snap guides, edit helpers and the pane resizer.
+// Contents, in order (each section starts with a line `// ===== from <old file> =====` and keeps that file's own top comment):
+//   src/resizer.ts                     ONE DRAGGABLE DIVIDER for every resizable column (the canvas's side panels and code pane, 
+//   src/canvas/guides.ts               ALIGNMENT GUIDES (canvas.ts): while a box is dragged or resized, its edge is compared with
+//   src/canvas/lines.ts                Questions combined into one box with lines: the first question's `lines` lists the ids of 
+//   src/canvas/render.ts               DRAWING A LAID-OUT FORM AS SVG: one <svg> per page, in PDF points, looking like the PDF lc
+//   src/canvas/edit.ts                 CHANGING A FORM: the few edits the canvas and the design review make (they change the form
+//   src/canvas/canvas.ts               THE CANVAS (studio, Design step, for every form drawn in the smart-form layout)
+
+import {
+  PAD, H, W, headerButtons, PAGE_ROOM, BAND, COLUMN_GAP, LABEL, M, SECTION_GAP, TEXT, HEADER_SIZE, headerSizes, isFixed, layout, noteLead, ruleY,
+  titleDrop, titleLead, safe, width, wrap, type Box, type Laid, type RGB, type Widget,
+} from "./layout";
+import {
+  slug, BUTTONS, FORMATS, KINDS, hasOptions, type Field, type Block, type Rule, type Section, type Template, type ButtonName, type Check,
+  type HeaderSizes, type Kind, type Values,
+} from "./model";
+import { imageUrl, putImage, storeStatus, LISTS, CAPTION_MAX, cleanButtons, cleanRule, cleanSizes, drawVersions, type VersionsDeps } from "./storage";
+import { h, NS } from "./dom";
+import { codePane, markLine, showCode, formFile, formFileName, readFormFile } from "./form-file";
+import {
+  cardKey, conditionsOf, linkTarget, setAnswers as setCardAnswers, setThen as setCardThen, setValue as setCardValue, unlinkTarget, applySet,
+  conditionPopup, copyRuleSet, defaultRule, ruleTip, rulesEditor, whyNotDecide, review, type IfThen, type Effect, type Key, type RulesCtx, type Issue,
+} from "./rules-ui";
+import { countryNames, HEADER_MAX, SECTION_MAX, canRecord, sectionKey, type Control, type Target } from "./countries";
+
+// ===== from src/resizer.ts ======================================================================================
+
+// ONE DRAGGABLE DIVIDER for every resizable column (the canvas's side panels and code pane, the Fill / Extract panes).
+// A separator you can drag (pointer capture), step with the arrow keys (16 px, Shift 48 px), send to its ends with Home / End,
+// and reset by double-clicking. The width you chose is remembered (localStorage, if it works); when the window is too small the
+// column is shown narrower without forgetting what you chose.
+
+export const STEP = 16, BIG_STEP = 48;
+
+/** `w` held between `min` and `max` (whole pixels). `min` wins when there is not even room for it. */
+export const clampWidth = (w: number, min: number, max: number) => Math.round(Math.max(min, Math.min(max, w)));
+
+/** How wide a column may be: its own `max`, and what is left once the others and the canvas's own minimum are served. */
+export const roomFor = (max: number, total: number, others: number, keep: number) => Math.min(max, total - others - keep);
+
+/** The width a key press asks for, or undefined when the key does nothing. `grow` is 1 when the column is before the bar (Right widens it), -1 after it (Left widens it). */
+export function keyWidth(key: string, shift: boolean, w: number, min: number, max: number, grow: 1 | -1): number | undefined {
+  const d = shift ? BIG_STEP : STEP;
+  if (key === "ArrowRight") return clampWidth(w + grow * d, min, max);
+  if (key === "ArrowLeft") return clampWidth(w - grow * d, min, max);
+  if (key === "Home") return min;
+  if (key === "End") return clampWidth(max, min, max);
+  return undefined;
+}
+
+export interface ResizerOptions {
+  label: string;
+  min: number;
+  def: number;
+  /** The largest width right now (changes with the window and with the other columns). */
+  max: () => number;
+  grow: 1 | -1;
+  /** The column's width now, in pixels. */
+  get: () => number;
+  /** Makes the column this wide. */
+  set: (w: number) => void;
+  /** Called after the width changed (the pages refit). */
+  onChange?: () => void;
+  /** The localStorage key that remembers the width; none: not remembered. */
+  store?: string;
+  /** An existing element to use (otherwise a div is made). */
+  bar?: HTMLElement;
+  className?: string;
+  /** False while the divider should do nothing (a neighbouring pane is collapsed). */
+  active?: () => boolean;
+  /** Fit again when the window changes size (default). Off for layouts the browser already keeps inside the window. */
+  refit?: boolean;
+  /** Leave the width as the stylesheet has it until the person changes it (no width is set when the divider is made). */
+  lazy?: boolean;
+}
+
+const refits = new Set<() => void>();
+let listening = false;
+/** Fits every divider's column to the window again (their widths as chosen are kept). */
+export const refitAll = () => refits.forEach(f => f());
+
+export function resizer(o: ResizerOptions): HTMLElement {
+  const bar = o.bar ?? document.createElement("div");
+  if (o.className) bar.className = o.className;
+  bar.setAttribute("role", "separator");
+  bar.setAttribute("aria-orientation", "vertical");
+  bar.setAttribute("aria-label", o.label);
+  bar.title = "Drag to resize. Arrow keys resize (Shift for bigger steps), Home and End go to the limits. Double-click to reset.";
+  bar.tabIndex = 0;
+
+  const read = () => { try { const v = o.store ? Number(localStorage.getItem(o.store)) : 0; return v > 0 ? v : undefined; } catch { return undefined; } };
+  const write = (w: number | undefined) => { if (!o.store) return; try { if (w === undefined) localStorage.removeItem(o.store); else localStorage.setItem(o.store, String(w)); } catch { /* not remembered */ } };
+
+  let chosen = read() ?? o.def; // what the person chose; what is shown may be narrower
+  const show = () => {
+    const max = Math.max(o.min, o.max()), w = clampWidth(chosen, o.min, max);
+    o.set(w);
+    bar.setAttribute("aria-valuenow", String(w));
+    bar.setAttribute("aria-valuemin", String(o.min));
+    bar.setAttribute("aria-valuemax", String(max));
+    o.onChange?.();
+  };
+  const choose = (w: number) => { chosen = clampWidth(w, o.min, Math.max(o.min, o.max())); write(chosen); show(); refitAll(); };
+  const on = () => o.active?.() ?? true;
+
+  bar.addEventListener("pointerdown", e => {
+    if (!on()) return;
+    e.preventDefault();
+    const x0 = e.clientX, w0 = o.get();
+    bar.setPointerCapture(e.pointerId);
+    document.body.classList.add("resizing");
+    const move = (ev: PointerEvent) => choose(w0 + o.grow * (ev.clientX - x0));
+    const up = () => {
+      bar.removeEventListener("pointermove", move);
+      bar.removeEventListener("pointerup", up);
+      bar.removeEventListener("pointercancel", up);
+      document.body.classList.remove("resizing");
+    };
+    bar.addEventListener("pointermove", move);
+    bar.addEventListener("pointerup", up);
+    bar.addEventListener("pointercancel", up);
+  });
+  bar.addEventListener("keydown", e => {
+    if (!on() || e.ctrlKey || e.metaKey || e.altKey) return;
+    const w = keyWidth(e.key, e.shiftKey, o.get(), o.min, Math.max(o.min, o.max()), o.grow);
+    if (w === undefined) return;
+    e.preventDefault();
+    e.stopPropagation(); // not a key for the canvas behind it
+    choose(w);
+  });
+  bar.addEventListener("dblclick", () => { if (!on()) return; chosen = o.def; write(undefined); show(); refitAll(); });
+
+  if (o.refit !== false) {
+    refits.add(show);
+    if (!listening) { listening = true; addEventListener("resize", refitAll); }
+  }
+  if (!o.lazy) show();
+  return bar;
+}
+
+
+// ===== from src/canvas/guides.ts ================================================================================
+
+// ALIGNMENT GUIDES (canvas.ts): while a box is dragged or resized, its edge is compared with the edges of the other boxes
+// on the page and the section's own edges and centre. Pure functions, so tests/canvas-guides.test.ts can check them.
+
+/** Close enough to count as lined up, in PDF points. */
+export const ALIGNED = 0.6;
+/** How near (PDF points) an edge must be to a guide to be pulled onto it. */
+export const SNAP = 5;
+
+/** The x positions other boxes could line up with (their left, centre and right edges), and the y positions (bottom and top). */
+export function targets(boxes: Box[], sections: Box[]): { xs: number[]; ys: number[] } {
+  const xs: number[] = [], ys: number[] = [];
+  for (const b of boxes) { xs.push(b.x, b.x + b.w / 2, b.x + b.w); ys.push(b.y, b.y + b.h); }
+  for (const s of sections) { xs.push(s.x, s.x + PAD, s.x + s.w / 2, s.x + s.w - PAD, s.x + s.w); ys.push(s.y, s.y + s.h); }
+  return { xs, ys };
+}
+
+/** The guide `v` lines up with (within ALIGNED), or undefined. */
+export const alignedWith = (v: number, guides: number[]) => guides.find(g => Math.abs(g - v) <= ALIGNED);
+
+/** `v` pulled onto the nearest guide within `tol`, else unchanged. */
+export function snap(v: number, guides: number[], tol = SNAP): number {
+  let best = v, d = tol;
+  for (const g of guides) if (Math.abs(g - v) <= d) { best = g; d = Math.abs(g - v); }
+  return best;
+}
+
+/** Which of several candidate edge positions to take for a pointer at `raw`: the nearest, but one that lines up with a guide
+ *  wins when it is within SNAP of the nearest. Returns the index. */
+export function pickEdge(candidates: number[], raw: number, guides: number[]): number {
+  let best = 0, score = Infinity;
+  candidates.forEach((c, i) => {
+    const s = Math.abs(c - raw) - (alignedWith(c, guides) !== undefined ? SNAP : 0);
+    if (s < score) { score = s; best = i; }
+  });
+  return best;
+}
+
+
+// ===== from src/canvas/lines.ts =================================================================================
+
+// Questions combined into one box with lines: the first question's `lines` lists the ids of the questions after it (each stays its own field).
+
+/** The most questions in one box (the first one and 7 more). */
+export const LINES_MAX = 8;
+const plain = (f: Field | undefined) => !!f && f.kind === "text" && !f.lines?.length;
+
+/** The ids `fields[i].lines` names, when they really are the questions straight after it (one-line text, not combined themselves); otherwise none. */
+export function validLines(fields: Field[], i: number): string[] {
+  const f = fields[i], want = f?.lines;
+  if (!f || f.kind !== "text" || !Array.isArray(want) || !want.length || want.length >= LINES_MAX) return [];
+  return want.every((id, k) => fields[i + 1 + k]?.id === id && plain(fields[i + 1 + k])) ? [...want] : [];
+}
+/** The ids of the questions that are a later line of another question's box. */
+export function followerIds(fields: Field[]): Set<string> {
+  return new Set(fields.flatMap((_, i) => validLines(fields, i)));
+}
+/** What "Combine into one box with lines" would take after fields[i]: the "(line N)" questions right after it, else the next question when it is a one-line text with the same width and box. */
+export function lineRun(fields: Field[], i: number): string[] {
+  const f = fields[i];
+  if (!plain(f) || followerIds(fields).has(f.id)) return [];
+  const like = (g: Field | undefined) => plain(g) && g!.cols === f.cols && g!.box === f.box;
+  const out: string[] = [];
+  for (let j = i + 1; j < fields.length && out.length < LINES_MAX - 1 && like(fields[j]) && /\(line \d+\)\s*$/i.test(fields[j].label); j++) out.push(fields[j].id);
+  if (!out.length && like(fields[i + 1])) out.push(fields[i + 1].id);
+  return out;
+}
+
+
+// ===== from src/canvas/render.ts ================================================================================
+
+// DRAWING A LAID-OUT FORM AS SVG: one <svg> per page, in PDF points, looking like the PDF lc-form builds
+// (the same shapes, plus each field's box as pdf_writer.py draws it). Text is Helvetica/Arial, which share widths.
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const col = (c: RGB) => `rgb(${c.map(v => Math.round(v * 255)).join(",")})`;
+const n = (v: number) => +v.toFixed(2);
+const Y = (y: number) => n(H - y);
+
+function widget(w: Widget, type: string, value: unknown, on: boolean, multiline?: boolean, size = 8.5): string {
+  if (w.hidden || ((w.flags ?? 0) & 2)) return ""; // F has the Hidden bit: hidden at open (a copied form's alternative blocks: they show when their rule holds)
+  const [x1, y1, x2, y2] = w.rect, bw = w.border ? w.bw ?? 0 : 0;
+  const x = x1 + bw / 2, y = y1 + bw / 2, ww = x2 - x1 - bw, hh = y2 - y1 - bw;
+  const stroke = w.border ? ` stroke="${col(w.border)}" stroke-width="${bw}"` : "";
+  const fill = w.bg ? col(w.bg) : "none";
+  if (type === "radio") {
+    const r = ww / 2 - bw / 2;
+    return `<circle cx="${n(x + ww / 2)}" cy="${Y(y + hh / 2)}" r="${n(r)}" fill="${fill}"${stroke}/>` +
+      (on ? `<circle cx="${n(x + ww / 2)}" cy="${Y(y + hh / 2)}" r="${n(ww * 0.21)}"/>` : "");
+  }
+  let s = w.under && w.border
+    ? `<line x1="${n(x)}" y1="${Y(y + bw / 2)}" x2="${n(x + ww)}" y2="${Y(y + bw / 2)}"${stroke}/>` // a line to write on: only the bottom edge
+    : `<rect x="${n(x)}" y="${Y(y + hh)}" width="${n(ww)}" height="${n(hh)}" fill="${fill}"${stroke}/>`;
+  if (type === "check" && on) s += `<path d="M${n(x + ww * 0.2)} ${Y(y + hh * 0.5)}l${n(ww * 0.22)} ${n(hh * 0.25)} ${n(ww * 0.38)} ${n(-hh * 0.55)}" fill="none" stroke="#000" stroke-width="1.2"/>`;
+  if (w.caption) s = `<rect x="${n(x)}" y="${Y(y + hh)}" width="${n(ww)}" height="${n(hh)}" fill="#000"/><text x="${n(x + ww / 2)}" y="${Y(y + (hh - 8 * 0.72) / 2)}" font-size="8" fill="#fff" text-anchor="middle">${esc(w.caption)}</text>`;
+  if (typeof value === "string" && value && (type === "text" || type === "choice")) {
+    const lines = multiline ? value.split("\n") : [value];
+    s += lines.map((l, i) => `<text x="${n(x + 2)}" y="${Y(multiline ? y + hh - 2 - size - i * size * 1.2 : y + (hh - size * 0.72) / 2)}" font-size="${n(size)}">${esc(l)}</text>`).join("");
+  }
+  return s;
+}
+
+/** The little drop-down arrow at the right end of a list box. */
+function arrowSvg(w: Widget): string {
+  const [, y1, x2, y2] = w.rect, cx = x2 - 7, cy = (y1 + y2) / 2;
+  return `<path d="M${n(cx - 2.5)} ${Y(cy + 1.2)}l2.5 3.2 2.5 -3.2z" fill="#000"/>`;
+}
+
+/** The pages as SVG elements (strings), widths in points; the caller scales them with CSS. `boxes: false` leaves out the
+ *  answer boxes and buttons (the fill page puts live ones on top). */
+export function pagesSvg(laid: Laid, boxes = true): string[] {
+  const buttons = boxes ? headerButtons(laid.pages.length, laid.buttons, laid.headerShift).filter(b => !b.hidden) : [];
+  return laid.pages.map((shapes, p) => {
+    let body = "";
+    for (const s of shapes) {
+      if (s.t === "text") { if (!s.hint) body += `<text x="${n(s.x)}" y="${Y(s.y)}" font-size="${n(s.size)}"${s.ls ? ` letter-spacing="${n(s.ls)}"` : ""}${s.bold ? ' font-weight="bold"' : ""}${s.color.some(Boolean) ? ` fill="${col(s.color)}"` : ""} xml:space="preserve">${esc(s.s)}</text>`; }
+      else if (s.t === "image") {
+        const url = imageUrl(s.ref);
+        body += url
+          ? `<image href="${esc(url)}" x="${n(s.x)}" y="${Y(s.y + s.h)}" width="${n(s.w)}" height="${n(s.h)}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(s.alt ?? "").replace(/"/g, "&quot;")}"/>`
+          : `<rect x="${n(s.x)}" y="${Y(s.y + s.h)}" width="${n(s.w)}" height="${n(s.h)}" fill="rgb(217,217,217)" role="img" aria-label="Image not found"/><text x="${n(s.x + s.w / 2)}" y="${Y(s.y + s.h / 2 - 3)}" font-size="7" fill="rgb(89,89,89)" text-anchor="middle">Image not found</text>`;
+      } else if (s.t === "line") body += `<line x1="${n(s.x1)}" y1="${Y(s.y1)}" x2="${n(s.x2)}" y2="${Y(s.y2)}" stroke="${col(s.color)}" stroke-width="${s.w}"/>`;
+      else body += `<rect x="${n(s.x)}" y="${Y(s.y + s.h)}" width="${n(s.w)}" height="${n(s.h)}" fill="${s.fill ? col(s.fill) : "none"}"${s.border ? ` stroke="${col(s.border)}" stroke-width="${s.bw}"` : ""}${s.dash ? ' stroke-dasharray="2 2"' : ""}/>`;
+    }
+    for (const f of boxes ? laid.fields : [])
+      for (const w of f.widgets) {
+        if (w.page !== p) continue;
+        const on = f.type === "radio" ? String(f.value) === w.state : f.value === true;
+        body += widget(w, f.type, f.shown ?? f.value, on, f.multiline, f.size) + (f.type === "choice" && !w.hidden && !((w.flags ?? 0) & 2) ? arrowSvg(w) : "");
+      }
+    for (const s of shapes) if (s.t === "text" && s.hint) body += `<text x="${n(s.x)}" y="${Y(s.y)}" font-size="${n(s.size)}" fill="${col(s.color)}">${esc(s.s)}</text>`; // the pale words of an empty "please specify" box
+    if (boxes && laid.qr.single && p === laid.qr.page) body += widget({ page: p, rect: [laid.qr.button[0], laid.qr.button[1], laid.qr.button[0] + 300, laid.qr.button[1] + 22], caption: "Save and Print" }, "button", "", false); // a copied form's one QR button (a widget in the PDF)
+    for (const b of buttons.filter(b => b.page === p)) body += widget({ page: p, rect: [b.x, b.y, b.x + b.w, b.y + b.h], caption: b.caption }, "button", "", false);
+    return `<svg class="cv-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="Page ${p + 1}">${body}</svg>`;
+  });
+}
+
+
+// ===== from src/canvas/edit.ts ==================================================================================
+
+// CHANGING A FORM: the few edits the canvas and the design review make (they change the form in place).
+
+/** Where a question is: section index si, position qi. */
+export function locate(t: Template, id: string) {
+  for (let si = 0; si < t.sections.length; si++) {
+    const qi = t.sections[si].fields.findIndex(f => f.id === id);
+    if (qi >= 0) return { si, qi, field: t.sections[si].fields[qi] };
+  }
+  return undefined;
+}
+
+export const allFields = (t: Template) => t.sections.flatMap(s => s.fields);
+export const rulesOf = (f: Field): Rule[] => [...(f.requiredIf ?? []), ...(f.activeIf ?? [])];
+/** The questions whose rules depend on this one. */
+export const dependents = (t: Template, id: string) => allFields(t).filter(f => rulesOf(f).some(r => r.field === id));
+
+/** Would `id` depending on `on` make a loop? True when `on` is `id` itself, or already depends on `id` (through any chain of rules). */
+export function wouldCycle(t: Template, id: string, on: string) {
+  const byId = new Map(allFields(t).map(f => [f.id, f])), seen = new Set<string>(), todo = [on];
+  while (todo.length) {
+    const x = todo.pop()!;
+    if (x === id) return true;
+    if (seen.has(x)) continue;
+    seen.add(x);
+    for (const r of rulesOf(byId.get(x) ?? { id: x, label: "", kind: "text" })) todo.push(r.field);
+  }
+  return false;
+}
+
+/** A key no other question has: "applicant_name", then "applicant_name_2", ... */
+export function uniqueId(t: Template, base: string, self?: Field) {
+  const taken = new Set(allFields(t).filter(f => f !== self).map(f => f.id));
+  let id = slug(base), n = 2;
+  while (taken.has(id)) id = `${slug(base)}_${n++}`;
+  return id;
+}
+
+/** Moves a question to section si at position qi (counted before it is taken out). */
+export function moveField(t: Template, id: string, si: number, qi: number) {
+  const from = locate(t, id);
+  if (!from) return;
+  const next = t.sections[from.si].fields[from.qi + 1]?.id; // blocks above the question stay with their place: they now sit above the next one
+  for (const b of t.sections[from.si].blocks ?? []) if (b.before === id) b.before = next;
+  t.sections[from.si].fields.splice(from.qi, 1);
+  if (from.si === si && from.qi < qi) qi--;
+  t.sections[si].fields.splice(Math.max(0, Math.min(qi, t.sections[si].fields.length)), 0, from.field);
+}
+
+/** Changes a question's key, and every rule, check and answer that names it. */
+export function renameField(t: Template, field: Field, id: string) {
+  const old = field.id;
+  field.id = id;
+  for (const s of t.sections) for (const b of s.blocks ?? []) if (b.before === old) b.before = id;
+  for (const f of allFields(t)) {
+    for (const r of rulesOf(f)) if (r.field === old) r.field = id;
+    if (f.words) f.words = f.words.map(w => (w === old ? id : w));
+  }
+  for (const c of t.checks ?? []) {
+    if (c.a === old) c.a = id;
+    if ("b" in c && c.b === old) c.b = id;
+  }
+}
+
+/** Deletes a question, and the rules and checks that named it (they would point at nothing). */
+export function removeField(t: Template, id: string) {
+  const at = locate(t, id);
+  if (!at) return;
+  const next = t.sections[at.si].fields[at.qi + 1]?.id;
+  for (const b of t.sections[at.si].blocks ?? []) if (b.before === id) b.before = next;
+  t.sections[at.si].fields.splice(at.qi, 1);
+  for (const f of allFields(t)) {
+    if (f.requiredIf) { f.requiredIf = f.requiredIf.filter(r => r.field !== id); if (!f.requiredIf.length) delete f.requiredIf; }
+    if (f.activeIf) { f.activeIf = f.activeIf.filter(r => r.field !== id); if (!f.activeIf.length && !f.requiredIf) delete f.activeIf; }
+    if (f.words) f.words = f.words.filter(w => w !== id);
+  }
+  if (t.checks) t.checks = t.checks.filter(c => c.a !== id && !("b" in c && c.b === id));
+}
+
+const allBlocks = (t: Template) => t.sections.flatMap(s => s.blocks ?? []);
+/** A key no other block has: "image", then "image_2", ... */
+export function uniqueBlockId(t: Template, base: string) {
+  const taken = new Set(allBlocks(t).map(b => b.id));
+  let id = slug(base), n = 2;
+  while (taken.has(id)) id = `${slug(base)}_${n++}`;
+  return id;
+}
+
+/** Deletes a block. */
+export function removeBlock(t: Template, id: string) {
+  for (const s of t.sections) if (s.blocks) s.blocks = s.blocks.filter((b: Block) => b.id !== id);
+}
+
+/** A section's min_height after dragging its bottom edge to `wanted` points tall: snapped to 5 pt, at most a page, and
+ *  undefined (no setting, fit the content) when that is no taller than the content. */
+export function minHeightFor(wanted: number, content: number): number | undefined {
+  const snapped = Math.min(Math.round(wanted / 5) * 5, Math.floor(PAGE_ROOM / 5) * 5);
+  return snapped > content ? snapped : undefined;
+}
+
+/** Copies of questions, each with a fresh key (uniqueId, also among the copies). A rule that names a question copied together with it follows the copy;
+ *  a rule that names any other question keeps naming it, and one that names a question the form no longer has is dropped. `map` is old key -> new key. */
+export function cloneFields(t: Template, src: Field[]) {
+  const made: Field[] = [], map = new Map<string, string>();
+  const probe: Template = { ...t, sections: [...t.sections, { title: "", fields: made }] };
+  for (const f of src) { const c = structuredClone(f); c.id = uniqueId(probe, f.id); made.push(c); map.set(f.id, c.id); }
+  const exists = new Set([...allFields(t), ...made].map(f => f.id));
+  for (const c of made) {
+    for (const k of ["requiredIf", "activeIf"] as const) {
+      if (!c[k]) continue;
+      c[k] = c[k]!.map(r => ({ ...r, field: map.get(r.field) ?? r.field })).filter(r => exists.has(r.field));
+      if (!c[k]!.length) delete c[k];
+    }
+    if (c.words) c.words = c.words.map(w => map.get(w) ?? w);
+  }
+  return { fields: made, map };
+}
+
+/** Copies of sections (with their questions and blocks, all fresh keys). They flow: the hand placement and "start on a new page" are not copied. */
+export function cloneSections(t: Template, src: Section[]): Section[] {
+  const { fields, map } = cloneFields(t, src.flatMap(s => s.fields));
+  const blocks: Block[] = [], probe: Template = { ...t, sections: [...t.sections, { title: "", fields: [], blocks }] };
+  let i = 0;
+  return src.map(s => {
+    const c: Section = { ...structuredClone(s), fields: fields.slice(i, (i += s.fields.length)) };
+    delete c.frame; delete c.new_page;
+    if (s.blocks) c.blocks = s.blocks.map(b => { const n = { ...structuredClone(b), id: uniqueBlockId(probe, b.id) }; if (b.before) n.before = map.get(b.before) ?? b.before; blocks.push(n); return n; });
+    return c;
+  });
+}
+
+
+// ===== from src/canvas/canvas.ts ================================================================================
+
 // THE CANVAS (studio, Design step, for every form drawn in the smart-form layout)
 //   left    Add: drag a kind of question (or a section) onto the page, or click it to add after the selection.
 //           Outline: the sections, to jump to one.
@@ -22,27 +438,7 @@
 //   (Ctrl/Cmd+V); every picture goes through image-store's putImage. A block is selected on the page or in the Layout tab and has its own
 //   properties; Alt+Up/Down moves it, and it copies, pastes, duplicates and deletes like a question. In Base and country versions blocks, the logo
 //   and a label beside its box are recorded in the changes file (countries/merge.ts; only each picture's hash, never the picture).
-import { h, NS } from "../dom";
-import { BUTTONS, FORMATS, KINDS, hasOptions, type Block, type ButtonName, type Check, type Field, type HeaderSizes, type Kind, type Rule, type Section, type Template, type Values } from "../model";
-import { codePane, markLine, showCode } from "./code-pane";
-import { cardKey, conditionsOf, linkTarget, setAnswers as setCardAnswers, setThen as setCardThen, setValue as setCardValue, unlinkTarget, type IfThen } from "./if-then";
-import { applySet, conditionPopup, copyRuleSet, defaultRule, ruleTip, rulesEditor, whyNotDecide, type Effect, type Key, type RulesCtx } from "./conditions";
-import { formFile, formFileName } from "./form-file";
-import { readFormFile } from "./read-form-file";
-import { lineRun } from "./lines";
-import { allFields, cloneFields, cloneSections, dependents, locate, minHeightFor, moveField, removeBlock, removeField, renameField, rulesOf, uniqueBlockId, uniqueId, wouldCycle } from "./edit";
-import { imageUrl, putImage, storeStatus } from "./image-store";
-import { LISTS } from "./forms";
-import { countryNames } from "../countries/store";
-import { HEADER_MAX, SECTION_MAX, canRecord, sectionKey, type Control, type Target } from "../countries/merge";
 const LIST_NAMES: Record<string, string> = { CURRENCIES: "Currencies", COUNTRIES: "Countries", ISO_COUNTRIES: "Country codes (2 letters)" };
-import { BAND, COLUMN_GAP, H, LABEL, M, PAD, SECTION_GAP, TEXT, W, HEADER_SIZE, headerButtons, headerSizes, isFixed, layout, noteLead, ruleY, titleDrop, titleLead, safe, width, wrap, type Box, type Laid } from "./layout";
-import { CAPTION_MAX, cleanButtons, cleanRule, cleanSizes } from "./clean-form";
-import { SNAP, alignedWith, pickEdge, snap, targets } from "./guides";
-import { pagesSvg } from "./render";
-import { review, type Issue } from "./review";
-import { refitAll, resizer, roomFor } from "../resizer";
-import { drawVersions, type VersionsDeps } from "./versions-panel";
 
 export interface CanvasHost {
   form(): Template;

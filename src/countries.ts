@@ -1,3 +1,22 @@
+// BASE AND COUNTRY VERSIONS: what a country's file changes in the smart forms (merging, diffing, recording), and the countries the Studio knows (countries.json plus the copies edited in this browser).
+// Contents, in order (each section starts with a line `// ===== from <old file> =====` and keeps that file's own top comment):
+//   src/countries/merge.ts             COUNTRY VERSIONS OF THE SMART FORMS
+//   src/countries/store.ts             THE COUNTRIES THE STUDIO KNOWS (the same two places as the workbench's forms, form-registr
+
+import { allFields, locate, removeBlock, removeField, wouldCycle, LINES_MAX, validLines } from "./editor";
+import { cleanBlock, cleanButtons, cleanField, cleanLogo, cleanRule, cleanSizes, isHash, LISTS, type SmartForm } from "./storage";
+import {
+  KINDS, hasOptions, slug, type Block, type Field, type HeaderButtons, type HeaderSizes, type Kind, type Logo, type Rule, type RuleEdit, type Section,
+  type Template,
+} from "./model";
+import { PAGE_ROOM } from "./layout";
+import { MENU } from "./smartform/acrobat-js";
+import type { MenuOptions } from "./pdf";
+import { NS } from "./dom";
+import COUNTRIES_JSON from "../countries.json";
+
+// ===== from src/countries/merge.ts ==============================================================================
+
 // COUNTRY VERSIONS OF THE SMART FORMS
 // A country file (a country's entry in countries.json) lists only what differs from the base forms. Merging it into the base gives that
 // country's forms, so a change to the base reaches every country that did not change the same thing, and a country's
@@ -48,15 +67,6 @@
 //     "newSections": [ { "key": "new_tax_id", "after": "Dates", "kind": "questions", "title": "Tax", "fields": [ { "id": "tax_id", "label": "Tax ID", "kind": "text", "max": 20, "required": true } ] } ],
 //     "sections":    { "Dates #2": { "hide": true } },  "order": [ "Dates", "Applicant" ]
 // Everything except "country" is optional. Merge order inside a form: change, sections, move, add, sections deleted / ordered / new, conditions, form, blocks, logo, hide.
-import { allFields, locate, removeBlock, removeField, wouldCycle } from "../canvas/edit";
-import { cleanBlock, cleanButtons, cleanField, cleanLogo, cleanRule, cleanSizes } from "../canvas/clean-form";
-import { isHash } from "../canvas/image-store";
-import { LISTS, type SmartForm } from "../canvas/forms";
-import { KINDS, hasOptions, slug, type Block, type Field, type HeaderButtons, type HeaderSizes, type Kind, type Logo, type Rule, type RuleEdit, type Section, type Template } from "../model";
-import { PAGE_ROOM } from "../canvas/layout";
-import { LINES_MAX, validLines } from "../canvas/lines";
-import { MENU } from "../smartform/acrobat-js";
-import type { MenuOptions } from "../pdf";
 
 export interface QuestionChange {
   label?: string;
@@ -851,3 +861,70 @@ export function revertDesign(ch: FormChanges, p: DesignPart): FormChanges {
   else out.blocks = Object.fromEntries(Object.entries(ch.blocks ?? {}).filter(([id]) => id !== p.block));
   return tidy(out);
 }
+
+
+// ===== from src/countries/store.ts ==============================================================================
+
+// THE COUNTRIES THE STUDIO KNOWS (the same two places as the workbench's forms, form-registry.ts)
+//   1. the repo file countries.json (one entry per country, "BASE" first; published with the site),
+//   2. country files edited in this browser (localStorage). The browser's copy wins: it is the one being worked on;
+//      "Download country file" turns it into the entry to put in countries.json.
+
+/** The countries the studio offers, in this order (the smart-form matrix). A stray file or browser copy of another country is not offered. */
+export const COUNTRY_MATRIX = ["SG", "CN", "HK", "ID", "TW"] as const;
+export const COUNTRY_NAMES: Record<string, string> = { SG: "Singapore", CN: "China", HK: "Hong Kong", ID: "Indonesia", TW: "Taiwan" };
+/** Country codes in the order of the country buttons (SG CN HK ID TW): the first selected one is the one the form shows. */
+export const inButtonOrder = (codes: Iterable<string>) => [...new Set(codes)].sort((a, b) => (COUNTRY_MATRIX as readonly string[]).indexOf(a) - (COUNTRY_MATRIX as readonly string[]).indexOf(b));
+/** "Singapore, Indonesia, Taiwan" ("All" for none). */
+export const countryNames = (codes: string[]) => (codes.length ? codes.map(c => COUNTRY_NAMES[c] ?? c).join(", ") : "All");
+const STORE = `${NS}studio-countries`; // localStorage: { "HK": CountryFile, ... }
+const { BASE: baseEntry, ...files } = COUNTRIES_JSON as Record<string, unknown>; // { "BASE": changes for every country, "SG": ..., "HK": ... }
+const BASE_STORE = `${NS}studio-base`; // localStorage: the Base file's changes, as one CountryFile with country ""
+
+/** The country files in the repo, by country code. A file that cannot be read is left out (see problems()). */
+export function publishedCountries(): Record<string, CountryFile> {
+  return Object.fromEntries(Object.values(read(files, "countries.json").ok).map(c => [c.country, c]));
+}
+/** What is wrong with each unreadable file, in words. */
+export const problems = (): string[] => [...read(files, "countries.json").bad, ...read(saved()).bad, ...badBase()];
+function badBase() {
+  const out: string[] = [];
+  if (baseEntry !== undefined) try { readCountry(baseEntry, true); } catch (e) { out.push(`countries.json (BASE): ${(e as Error).message}`); }
+  try { const mine = localStorage.getItem(BASE_STORE); if (mine) readCountry(JSON.parse(mine), true); } catch (e) { out.push(`Base (this browser): ${(e as Error).message}`); }
+  return out;
+}
+
+function read(raw: Record<string, unknown>, where = "") {
+  const ok: CountryFile[] = [], bad: string[] = [];
+  for (const [name, json] of Object.entries(raw)) {
+    try { ok.push(readCountry(json)); } catch (e) { bad.push(`${where ? `${where} (${name})` : name}: ${(e as Error).message}`); }
+  }
+  return { ok, bad };
+}
+function saved(): Record<string, unknown> {
+  try { return JSON.parse(localStorage.getItem(STORE) ?? "{}"); } catch { return {}; }
+}
+
+/** Every country: the browser's copy where there is one, else the repo's. */
+export function allCountries(): Record<string, CountryFile> {
+  return { ...publishedCountries(), ...Object.fromEntries(read(saved()).ok.map(c => [c.country, c])) };
+}
+export const editedHere = (cc: string) => cc in saved();
+export function saveCountry(c: CountryFile) {
+  try { localStorage.setItem(STORE, JSON.stringify({ ...saved(), [c.country]: c })); } catch { /* not remembered */ }
+}
+
+// ---- The Base file: changes to lc-form's forms made in the Studio, under every country ("BASE" in countries.json; {} = none)
+/** Base's changes: this browser's copy where there is one, else the repo's file, else none. A file that cannot be read is left out (see problems()). */
+export function baseChanges(): CountryFile {
+  try { const mine = localStorage.getItem(BASE_STORE); if (mine) return readCountry(JSON.parse(mine), true); } catch { /* unreadable: the repo's file */ }
+  try { if (baseEntry !== undefined) return readCountry(baseEntry, true); } catch { /* reported by problems() */ }
+  return { country: "" };
+}
+export const baseEditedHere = () => { try { return localStorage.getItem(BASE_STORE) !== null; } catch { return false; } };
+export function saveBase(c: CountryFile) {
+  const { country: _none, name: _name, ...rest } = c;
+  try { localStorage.setItem(BASE_STORE, JSON.stringify(rest)); } catch { /* not remembered */ }
+}
+/** The Base file as text, to commit as the "BASE" entry of countries.json. */
+export const baseText = (c: CountryFile) => { const { country: _none, name: _name, ...rest } = c; return `${JSON.stringify(rest, null, 2)}\n`; };

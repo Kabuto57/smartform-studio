@@ -1,31 +1,176 @@
+// THE STUDIO: the page's one script (index.html loads it). Two steps, Design and Fill; the form menu; the country scope; save and export. It also holds the panes and the Generate QR Code step of Fill.
+// Contents, in order (each section starts with a line `// ===== from <old file> =====` and keeps that file's own top comment):
+//   src/panes.ts                       THE STUDIO'S COLUMNS: Form builder | Code | PDF, like Overleaf. Each pane has a title bar:
+//   src/studio-qr.ts                   GENERATE QR CODE IN THE STUDIO'S FILL STEP. The smart forms' answers are put into the fill
+//   src/main.ts                        PDF TEMPLATE STUDIO (index.html)
+
+import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { resizer, applyForm, mountCanvas, render as renderCanvas, resetCanvas, setFormCode, showVersions } from "./editor";
+import {
+  SMART_FORMS, defaultOf, nextNumber, compareForms, LOCAL_FILES, LOCAL_FORMS, LOCAL_WARNING, withLogo, groupSmartForms, smartFormLabel,
+  makeDefaultLabel, saveNow, imageBytes, preload, storeStatus, hashesOf, cleanForm, dryRun, opener, latest, type VersionsDeps,
+} from "./storage";
+import { canonical, stockForm, buildPdf, importPdf } from "./pdf";
+import { H, W, isFixed, safe } from "./layout";
+import { openForm as openEngine, type Engine } from "./fill";
+import { BAD_CHARS, FORMATS, KINDS, hasOptions, isActive, isRequired, slug, type Template, type Values, type Field, type Value } from "./model";
+import { download as saveFile, h, NS } from "./dom";
+import { GUARANTEE, sampleFor } from "./samples";
+import { formFile, formFileName } from "./form-file";
+import {
+  allCountries, COUNTRY_MATRIX, COUNTRY_NAMES, inButtonOrder, saveCountry, editedHere, problems, baseChanges, baseEditedHere, baseText, saveBase,
+  baseCode, canon, changedIds, matchSections, designOf, designPart, differingCountries, differingIn, forCountry, mergeCountry, readCountry, tidy,
+  mergeVersion, nameFor, overrides, recordIn, revertDesign, revertQuestion, revertSection, sectionKeys, updateIn, type CountryFile,
+} from "./countries";
+import { MENU } from "./smartform/acrobat-js";
+import type { Xfa } from "./pdf-read";
+import "./styles.css";
+import "./editor.css";
+
+// ===== from src/panes.ts ========================================================================================
+
+// THE STUDIO'S COLUMNS: Form builder | Code | PDF, like Overleaf. Each pane has a title bar: its button collapses the
+// pane to a thin strip (click the strip to open it again). Drag the line between two panes (or use the arrow keys on it) to change their widths.
+// One pane always stays open.
+
+/** Sets up every `.pane` in `main`. */
+export function panes(main: HTMLElement) {
+  const all = () => [...main.querySelectorAll<HTMLElement>(":scope > .pane:not([hidden])")];
+
+  for (const pane of main.querySelectorAll<HTMLElement>(":scope > .pane")) {
+    const toggle = pane.querySelector<HTMLButtonElement>(".pane-toggle")!;
+    const flip = () => {
+      const closing = !pane.classList.contains("collapsed");
+      if (closing && all().filter(p => !p.classList.contains("collapsed")).length < 2) return; // keep one open
+      pane.classList.toggle("collapsed", closing);
+      toggle.setAttribute("aria-expanded", String(!closing));
+      toggle.title = closing ? `Open ${pane.dataset.name}` : `Close ${pane.dataset.name}`;
+      toggle.textContent = closing ? "›" : "‹";
+      window.dispatchEvent(new Event("resize")); // the PDF redraws to its new width
+    };
+    toggle.onclick = flip;
+    pane.querySelector(".pane-bar")!.addEventListener("click", e => { if (pane.classList.contains("collapsed") && e.target !== toggle) flip(); });
+  }
+
+  // A divider: the panes on either side share their combined width differently, each keeping at least 200 px.
+  for (const split of main.querySelectorAll<HTMLElement>(":scope > .split")) {
+    const sides = () => [prevPane(split), nextPane(split)] as const;
+    const total = () => { const [l, r] = sides(); return (l?.getBoundingClientRect().width ?? 0) + (r?.getBoundingClientRect().width ?? 0); };
+    resizer({
+      bar: split, label: "Resize the panes", min: 200, def: 440, grow: 1, refit: false, lazy: true, // (the browser keeps the panes inside the window by itself)
+      max: () => total() - 200,
+      get: () => sides()[0]?.getBoundingClientRect().width ?? 0,
+      set: w => { const [l, r] = sides(); if (l && r) { const rest = total() - w; l.style.flex = `0 0 ${w}px`; r.style.flex = `1 1 ${rest}px`; } },
+      active: () => { const [l, r] = sides(); return !!l && !!r && !l.classList.contains("collapsed") && !r.classList.contains("collapsed"); },
+      onChange: () => window.dispatchEvent(new Event("resize")),
+    });
+  }
+
+  function prevPane(el: Element) { let p = el.previousElementSibling; while (p && !(p.classList.contains("pane") && !(p as HTMLElement).hidden)) p = p.previousElementSibling; return p as HTMLElement | null; }
+  function nextPane(el: Element) { let p = el.nextElementSibling; while (p && !(p.classList.contains("pane") && !(p as HTMLElement).hidden)) p = p.nextElementSibling; return p as HTMLElement | null; }
+}
+
+
+// ===== from src/studio-qr.ts ====================================================================================
+
+// GENERATE QR CODE IN THE STUDIO'S FILL STEP. The smart forms' answers are put into the fill page's engine (src/fill/engine.ts),
+// which runs lc-form's own Generate QR Code script: same checks, same text, same codes as Acrobat. The codes are then drawn on the
+// QR page of the written PDF (squares as filled rectangles; codes 3 and up on extra pages) and the text is kept in the hidden
+// field "__qr", as lc-form's PDF does, so Extract reads the saved form back exactly.
+
+export interface Qr { key: string; text: string; codes: { rows: string[]; label: string }[]; slots: [number, number, number][]; extra?: [number, number, number][]; page: number; heading: string }
+export type Result = { qr: Qr } | { message: string };
+
+const NONE = "Generate QR Code works for the smart forms, edited or not. For an uploaded form, export the form file (the </> button) and build it with lc-form: `python build.py <form file>`.";
+
+export { canonical };
+/** What a set of codes was made from: the form and its answers. Codes are used only while this still matches. */
+export const qrKey = (t: Template, values: Values) => canonical([t, values]);
+
+/** The studio's answers into the engine's boxes (a question left out is blank). The form's own Generate QR Code script runs lcRules itself,
+ *  which is all Acrobat's calculation does (onCalc), so nothing else needs firing. */
+function fillIn(eng: Engine, t: Template, values: Values) {
+  const qs = t.sections.flatMap(s => s.fields), doc = eng.doc;
+  for (const q of qs) {
+    const v = values[q.id], set = (name: string, x: string) => { const f = doc.getField(name); if (f) f.value = x; };
+    if (q.kind === "check") set(q.id, v === true ? "Yes" : "Off");
+    else if (q.kind === "checks") (q.options ?? []).forEach((o, i) => set(`${q.id}__${i}`, Array.isArray(v) && v.includes(o) ? "Yes" : "Off"));
+    else if (q.kind === "radio") set(q.id, (q.options ?? []).map(safe).find(o => v !== undefined && o === safe(String(v))) ?? "Off");
+    else if (q.kind === "select") { const o = safe(String(v ?? "")); set(q.id, doc.getField(q.id)?.options.includes(o) ? o : ""); }
+    else set(q.id, typeof v === "string" ? safe(v).slice(0, q.max || undefined) : "");
+  }
+}
+
+/** Generate QR Code: the form's own checks first (the message lists what is missing or wrong), then the codes. A smart form that was edited
+ *  (country version, changes-file edits, new questions or sections, rules) runs its own rules and writes its own payload, which also
+ *  carries the questions' wording (smartform/labels-patch.js); an unedited one runs lc-form's script copy, byte for byte as before. */
+export async function generateQr(t: Template, values: Values): Promise<Result> {
+  const stock = stockForm(t);
+  if (!stock && !SMART_FORMS.some(s => s.file === t.file) && !isFixed(t)) return { message: NONE }; // (a copied form runs its own rules like an edited smart form)
+  const eng = stock ? await openEngine(stock.file) : (await import("./fill")).openEdited(t, values);
+  fillIn(eng, t, values);
+  eng.press("generate-qr");
+  const codes = eng.codes();
+  if (!codes.length) return { message: eng.alerts.at(-1) ?? "The QR code could not be generated." };
+  return { qr: { key: qrKey(t, values), text: eng.doc.getField("__qr")!.value, codes, slots: eng.laid.qr.slots, extra: eng.laid.qr.extra, page: eng.laid.qr.page, heading: t.formCode ?? t.title } };
+}
+
+/** One filled rectangle per run of dark squares of a code, in the slot's PDF units (origin bottom left; 4 squares quiet zone). */
+export function squares(rows: string[], [x, y, size]: number[]) {
+  const m = size / 185, out: [number, number, number, number][] = [];
+  rows.forEach((row, r) => { for (const run of row.matchAll(/n+/g)) out.push([x + (run.index! + 4) * m, y + size - (r + 5) * m, run[0].length * m, m]); });
+  return out;
+}
+
+/** The PDF with the QR codes drawn on its QR page and on extra pages after it, and the text in the hidden field "__qr".
+ *  `keepText: false` leaves the field out, so only the pictures are left to read. */
+export async function addQr(pdf: Uint8Array, qr: Qr, keepText = true): Promise<Uint8Array> {
+  const doc = await PDFDocument.load(pdf), font = await doc.embedFont(StandardFonts.Helvetica), bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const grey = rgb(0.5, 0.5, 0.5);
+  const first = qr.slots.length; // codes the QR page holds itself (2; a copied form with its code in a block: 1); the rest go two to a new page after it
+  qr.codes.forEach((code, k) => {
+    let slot = qr.slots[k], page = doc.getPage(qr.page);
+    if (k >= first) {
+      const e = k - first, extra = qr.extra ?? qr.slots;
+      slot = extra[e % 2];
+      if (e % 2 === 0) {
+        page = doc.insertPage(qr.page + 1 + (e >> 1), [W, H]);
+        page.drawText("APPLICATION QR CODE (CONTINUED)", { x: 40, y: H - 56, size: 11, font: bold });
+        page.drawText(qr.heading, { x: 40, y: 24, size: 7, font, color: grey });
+      } else page = doc.getPage(qr.page + 1 + (e >> 1));
+    }
+    page.drawRectangle({ x: slot[0], y: slot[1], width: slot[2], height: slot[2], borderColor: grey, borderWidth: 0.5 });
+    for (const [x, y, w, h] of squares(code.rows, slot)) page.drawRectangle({ x, y, width: w, height: h, color: rgb(0, 0, 0) });
+    if (code.label) page.drawText(safe(code.label), { x: slot[0], y: slot[1] + slot[2] + 2, size: 8, font });
+  });
+  if (keepText) {
+    const form = doc.getForm(), have = form.getFieldMaybe("__qr"); // (a form written by the smart forms' writer already has it)
+    if (have) (have as import("pdf-lib").PDFTextField).setText(qr.text);
+    else {
+      const field = form.createTextField("__qr");
+      field.setText(qr.text);
+      field.addToPage(doc.getPage(qr.page), { x: 0, y: 0, width: 1, height: 1, borderWidth: 0 });
+    }
+  }
+  return doc.save();
+}
+
+/** One code as an SVG picture (a rectangle per run of squares, sharp at any size), for the panel. */
+export function codeSvg(rows: string[], n: number) {
+  let d = "";
+  rows.forEach((row, y) => { for (const m of row.matchAll(/n+/g)) d += `M${m.index! + 4} ${y + 4}h${m[0].length}v1h-${m[0].length}z`; });
+  return `<svg viewBox="0 0 185 185" role="img" aria-label="QR code ${n}"><path d="${d}" shape-rendering="crispEdges"/></svg>`;
+}
+
+/** The codes, only while the form and answers are the ones they were made from (else undefined). */
+export const usable = (q: Qr | undefined, t: Template, values: Values) => (q && q.key === qrKey(t, values) ? q : undefined);
+
+
+// ===== from src/main.ts =========================================================================================
+
 // PDF TEMPLATE STUDIO (index.html)
 // Two steps: 1. Design a form on the canvas (src/canvas/), 2. Fill it in on screen. Forms are drawn in the smart forms' layout (lc-form's layout.py, copied in src/canvas/layout.ts), so
 // the canvas, the PDFs and the exported form file all match. An uploaded PDF keeps its own layout instead.
-import "./styles.css";
-import "./canvas/canvas.css";
-import { download as saveFile, h, NS } from "./dom";
-import { BAD_CHARS, FORMATS, KINDS, hasOptions, isActive, isRequired, slug } from "./model";
-import { buildPdf, importPdf } from "./pdf";
-import type { Field, Template, Value, Values } from "./model";
-import { GUARANTEE, sampleFor } from "./sample";
-import { panes } from "./panes";
-import { applyForm, mountCanvas, render as renderCanvas, resetCanvas, setFormCode, showVersions } from "./canvas/canvas";
-import { defaultOf, nextNumber } from "./canvas/versions";
-import { compareForms } from "./canvas/version-diff";
-import { LOCAL_FILES, LOCAL_FORMS, LOCAL_WARNING, withLogo, SMART_FORMS, groupSmartForms, smartFormLabel } from "./canvas/forms";
-import { formFile, formFileName } from "./canvas/form-file";
-import { allCountries, COUNTRY_MATRIX, COUNTRY_NAMES, inButtonOrder, saveCountry, editedHere, problems, baseChanges, baseEditedHere, baseText, saveBase } from "./countries/store";
-import { makeDefaultLabel, saveNow, type VersionsDeps } from "./canvas/versions-panel";
-import { baseCode, canon, changedIds, matchSections, designOf, designPart, differingCountries, differingIn, forCountry, mergeCountry, readCountry, tidy, mergeVersion, nameFor, overrides, recordIn, revertDesign, revertQuestion, revertSection, sectionKeys, updateIn, type CountryFile } from "./countries/merge";
-import { isFixed } from "./canvas/layout";
-import { imageBytes, preload, storeStatus } from "./canvas/image-store";
-import { MENU } from "./smartform/acrobat-js";
-import { hashesOf } from "./canvas/images-of";
-import { cleanForm } from "./canvas/clean-form";
-import { dryRun, opener } from "./canvas/open-form";
-import { latest } from "./canvas/latest";
-import type { Xfa } from "./text";
-import { addQr, codeSvg, generateQr, usable, type Qr } from "./studio-qr";
 
 /** The form as a PDF: an uploaded PDF filled in its own layout, anything else written by the smart forms' writer (smartform/form-pdf.ts): the canvas layout with Check form, Reset form, Generate QR Code, Print Form, the QR code page and the scripts that colour the answers. */
 const pdfOf = async (t: Template, v: Values = {}) => (t.base ? buildPdf(t, v) : (await import("./pdf")).buildFormPdf(t, v));
@@ -35,7 +180,7 @@ let qr: Qr | undefined;
 const live = () => (qr = usable(qr, t, values));
 const withQr = async (pdf: Promise<Uint8Array>, q = live()) => (q ? addQr(await pdf, q) : pdf);
 
-const text = () => import("./text"); // pdf.js is big: load it only when a PDF without fields needs reading
+const text = () => import("./pdf-read"); // pdf.js is big: load it only when a PDF without fields needs reading
 
 type View = "design" | "fill";
 const STORE = `${NS}pdf-template-studio`;
