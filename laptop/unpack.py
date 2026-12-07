@@ -2,8 +2,10 @@
 
 Standard library only, Python 3.8+.  Usage (Windows):   py unpack.py            then follow the printed steps
     py unpack.py --out some-folder      choose the folder (default: smartform-studio next to this file)
+    py unpack.py --checksum <value>     files only: write everything (incl. local/sg-lc.json), install nothing
     py unpack.py --update               update a folder this script made earlier (it has a .sfs-studio file): overwrite the
                                         project files and remove project files the new parts no longer have
+                                        (never anything in local/; only local/sg-lc.json is overwritten there)
     py unpack.py --run                  unpack, then npm ci, npm run build, and start the Studio on port 8080
 
 Everything is checked BEFORE anything is written: every part's checksum, every file's checksum, every path.
@@ -39,6 +41,7 @@ MARKER = ".sfs-studio"  # written by unpack.py; --update refuses a folder withou
 REPARSE = 0x400  # Windows FILE_ATTRIBUTE_REPARSE_POINT: junctions and other links that os.walk may follow
 RESERVED = re.compile(r"^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$", re.I)  # Windows device names, with or without an extension
 MANAGED_DIRS = ("src", "public", "countries", "pdfbuild", "scripts")
+# local/ is NOT in MANAGED_DIRS on purpose: find_stale never looks in it, so --update never removes anything the user keeps there.
 GENERATED = ("public/standard_fonts",)  # copied there by `npm run build`; --update leaves it alone
 MANAGED_ROOT = re.compile(r"^(package\.json|package-lock\.json|vite\.config\.ts|tsconfig\.json|README\.md|\.gitignore|[^/]+\.html)$")
 UTF16_BOMS = (bytes([255, 254]), bytes([254, 255]))  # Notepad's "Unicode" save
@@ -61,7 +64,11 @@ def path_ok(path):
         return False
     if any(x in (".", "..") or x.endswith(".") or RESERVED.match(x) for x in segs):
         return False
-    return bool(MANAGED_ROOT.match(path)) if len(segs) == 1 else segs[0] in MANAGED_DIRS
+    if len(segs) == 1:
+        return bool(MANAGED_ROOT.match(path))
+    if segs[0] == "local":  # the user's own folder: only a .json file directly in it (the bundled local/sg-lc.json), never deeper
+        return len(segs) == 2 and segs[1].endswith(".json")
+    return segs[0] in MANAGED_DIRS
 
 
 def is_link(path):
@@ -374,6 +381,9 @@ def main(argv=None):
         print("Removed (no longer part of the Studio): %s" % r)
     for r in skipped:
         print("Left alone (a link or shortcut, not followed): %s" % r)
+    for p, _ in files:
+        if p.startswith("local/"):
+            print("Written: %s (your own files in local/ are never removed; this one is replaced by the bundled version)" % p)
     win = os.name == "nt"
     serve = ["-I", "-m", "http.server", "8080", "--bind", "127.0.0.1", "-d", "dist"]  # -I: nothing in the current folder can shadow Python's own modules
     if not a.run:

@@ -55,11 +55,11 @@ Notes on the diagram, checked against the code:
 - Browser storage: `localStorage` keys, and the IndexedDB database `smartform-studio:studio-images`. Every key starts with `smartform-studio:` (the prefix is `NS` in `src/dom.ts`), because other GitHub Pages apps share the same address.
 - `countries/*.json`: country versions of the forms. `BASE.json` holds changes for every country. A country file lists only what differs.
 - `src/canvas/smartforms.json`: the built-in smart forms (14 forms and the shared lists).
-- `local/`: your own private forms. Dev server only. Git-ignored. See the last section.
+- `local/`: forms for the dev server only. `local/sg-lc.json` (the Local LC form) is tracked and included; any other file you put in `local/` stays private (git-ignored). See the last section.
 
 ## File map
 
-Every tracked file: 103 files, 3652.6 KB in total (sizes are the real file sizes divided by 1024; a folder total is added from exact bytes, so it can differ by 0.1 from the sum of the rounded rows). "Needed to run?" means:
+Every tracked file: 104 files, 3851.0 KB in total (sizes are the real file sizes divided by 1024; a folder total is added from exact bytes, so it can differ by 0.1 from the sum of the rounded rows). "Needed to run?" means:
 
 - **Yes**: the app will not build or run without it.
 - **Build only**: needed for `npm run build` (type-checking), not by the browser.
@@ -77,10 +77,11 @@ Totals by folder:
 
 | Folder | Files | KB |
 |---|---:|---:|
-| Root | 7 | 85.8 |
+| Root | 7 | 86.8 |
 | .github/workflows | 1 | 0.6 |
 | countries | 6 | 0.2 |
-| laptop | 4 | 1016.9 |
+| laptop | 4 | 1080.4 |
+| local | 1 | 134.1 |
 | pdfbuild/js | 8 | 15.6 |
 | scripts | 1 | 4.2 |
 | src | 11 | 148.0 |
@@ -90,22 +91,22 @@ Totals by folder:
 | src/fill/gen | 16 | 1348.9 |
 | src/form | 10 | 91.9 |
 | src/smartform | 8 | 165.0 |
-| **All** | **103** | **3652.6** |
+| **All** | **104** | **3851.0** |
 
-Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_modules/`, `dist/` and `local/` are not in git.
+Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_modules/`, `dist/` and any file in `local/` other than `sg-lc.json` are not in git.
 
 ### Root
 
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
-| `.gitignore` | 0.1 | Keeps node_modules, dist, public/standard_fonts, local/ and logs out of git. | Optional |
-| `README.md` | 20.1 | This file. | Optional |
+| `.gitignore` | 0.1 | Keeps node_modules, dist, public/standard_fonts, logs and everything in local/ except local/sg-lc.json out of git. | Optional |
+| `README.md` | 21.0 | This file. | Optional |
 | `index.html` | 11.9 | The page: toolbar, steps, panels, help text. Loads src/main.ts. | Yes |
 | `package-lock.json` | 51.5 | Exact dependency versions. Recommended. `npm install` recreates it if missing (CI uses `npm ci`, which needs it). | Optional |
 | `package.json` | 0.8 | Scripts (dev, laptop, build, preview) and the 5 dependencies (pdf-lib, pdfjs-dist, @types/node, typescript, vite). | Yes |
 | `tsconfig.json` | 0.5 | TypeScript settings. `npm run build` type-checks with it first. | Build only |
 | `vite.config.ts` | 1.0 | Vite settings: relative base, build input, and the Content-Security-Policy added to the built page. | Yes |
-| **Root: 7 files** | **85.8** | | |
+| **Root: 7 files** | **86.8** | | |
 
 ### .github/workflows/
 
@@ -130,11 +131,18 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
-| `README.md` | 5.8 | Step-by-step guide for the laptop, with the part list and the checksum (written by `npm run laptop`). | Optional |
+| `README.md` | 6.5 | Step-by-step guide for the laptop, with the part list and the checksum (written by `npm run laptop`). | Optional |
 | `studio-part-1.txt` | 781.3 | GENERATED. First part of the project as text, for copying by hand. Do not edit. | Optional |
-| `studio-part-2.txt` | 210.7 | GENERATED. Second part. Do not edit. | Optional |
-| `unpack.py` | 19.2 | Checks the parts, writes the project files, then (with `--run`) runs npm ci, npm run build and starts the Studio on 127.0.0.1:8080. | Optional |
-| **laptop: 4 files** | **1016.9** | | |
+| `studio-part-2.txt` | 272.6 | GENERATED. Second part. Do not edit. | Optional |
+| `unpack.py` | 19.9 | Checks the parts, writes the project files, then (with `--run`) runs npm ci, npm run build and starts the Studio on 127.0.0.1:8080. | Optional |
+| **laptop: 4 files** | **1080.4** | | |
+
+### local/
+
+| File | KB | What it does | Needed to run? |
+|---|---:|---|---|
+| `sg-lc.json` | 134.1 | The Local LC form (a copy of a bank's LC application form). Offered in the form menu by the dev server only (`npm run dev`), never in the built site. `unpack.py --update` overwrites it with this version and never removes other files in `local/`. | Optional |
+| **local: 1 files** | **134.1** | | |
 
 ### pdfbuild/js/
 
@@ -293,7 +301,7 @@ The manual route, file by file. (The bundle above does all of this for you.) Cop
 6. `src/canvas/` (includes the two data files `smartforms.json` and `metrics.json`).
 7. `src/fill/` (`doc.ts`, `edited.ts`, `engine.ts`), then `src/fill/gen/`.
 
-Folders you must create: `pdfbuild/js`, `countries`, `src/canvas`, `src/countries`, `src/fill/gen`, `src/form`, `src/smartform`. Do not create `public/`, `node_modules/`, `dist/` or `local/`; they are made when needed. (`.github/workflows/pages.yml` is only for GitHub Pages; skip it on a work laptop.)
+Folders you must create: `pdfbuild/js`, `countries`, `src/canvas`, `src/countries`, `src/fill/gen`, `src/form`, `src/smartform`. Also create `local/` and copy `local/sg-lc.json` into it (optional: the Local LC form, dev server only). Do not create `public/`, `node_modules/` or `dist/`; they are made when needed. (`.github/workflows/pages.yml` is only for GitHub Pages; skip it on a work laptop.)
 
 The 10 biggest files (the long pastes):
 
@@ -320,4 +328,4 @@ It must finish with no errors. If it prints a type error naming a file, that fil
 
 ## Your own forms
 
-Put your own forms as JSON files in `local/` (for example `local/my-form.json`). They show up in the form picker in the dev server (`npm run dev`) only. The folder is git-ignored, so it is never committed, and it is never in the built site (`npm run build`).
+Put your own forms as JSON files in `local/` (for example `local/my-form.json`). They show up in the form picker in the dev server (`npm run dev`) only. Only `local/sg-lc.json` (the Local LC form) is committed and included in the laptop bundle; every other file you put in `local/` is git-ignored, so it stays private. None of it is in the built site (`npm run build`). On the laptop, `unpack.py --update` never removes your own files in `local/`; it only overwrites `local/sg-lc.json` with the bundled version.

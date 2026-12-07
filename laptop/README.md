@@ -15,15 +15,26 @@ PDFs you download from it are made on your laptop, so the download works.
 
 <!-- parts:start (written by npm run laptop; do not edit by hand) -->
    - `studio-part-1.txt` (about 800 KB)
-   - `studio-part-2.txt` (about 216 KB)
+   - `studio-part-2.txt` (about 279 KB)
 
-   In step 4 `py unpack.py --run` prints a line `Checksum of all parts: ...` and asks whether it matches. You should see exactly: `a1554e550378ee94d3fe2215e6243e0d2d31f0ab008610caa4bb25753f4e6072`
+   In step 4 `py unpack.py --run` prints a line `Checksum of all parts: ...` and asks whether it matches. You should see exactly: `9561e56b1ce37e1b83a50e0de1355efef73e86e93f59ee94eb2e369c39aeb817`
    If it differs, a part is not the same as on GitHub (or is from another version): copy the parts again.
 <!-- parts:end -->
 
    - Careful: the name must end in `.txt`, not `.txt.txt`. Keep "Save as type" on **All files** and type the full name.
    - Each part is long (about 800 KB). That is normal. Wait until the page has fully loaded before Ctrl+A.
-4. Open a **Command Prompt** (Start menu, type `cmd`, Enter) and run:
+4. Open a **Command Prompt** (Start menu, type `cmd`, Enter).
+
+   **Files only (no install).** If you just want all the project files, including `local/sg-lc.json` (the Local LC form), and no `npm` step, run (the value is the checksum from step 3):
+
+   ```
+   cd /d C:\studio-setup
+   py unpack.py --checksum <the value from step 3>
+   ```
+
+   It writes everything into `C:\studio-setup\smartform-studio` and installs and runs nothing. The Local form shows up in the Studio's form menu only when you run `npm run dev` there (after `npm install` once). It is not in the built `dist` (what `--run` serves on port 8080) and not on the website.
+
+   **Or the full route (install, build, start):** run
 
    ```
    cd /d C:\studio-setup
@@ -67,7 +78,7 @@ type nul > .sfs-studio
 
 Then run `py unpack.py --update --run` as above.
 
-On such a folder `--update` replaces the project files and **removes project files that the new version no longer has** (it lists each one it removed). It only removes files inside the project's own folders (`src`, `public`, `countries`, `pdfbuild`, `scripts`) and the top-level config and page files (`package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig.json`, `README.md`, `.gitignore`, `*.html`). `node_modules`, `dist`, `public/standard_fonts` (made by the build), shortcuts/links and any other file you put there are left alone. Your downloaded PDFs are elsewhere and are not touched.
+On such a folder `--update` replaces the project files and **removes project files that the new version no longer has** (it lists each one it removed). It only removes files inside the project's own folders (`src`, `public`, `countries`, `pdfbuild`, `scripts`) and the top-level config and page files (`package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig.json`, `README.md`, `.gitignore`, `*.html`). `node_modules`, `dist`, `public/standard_fonts` (made by the build), shortcuts/links and any other file you put there are left alone. `local/` is yours: `--update` never removes anything in it and only overwrites `local/sg-lc.json` (the Local LC form) with the bundled version, saying so in its output. Your downloaded PDFs are elsewhere and are not touched.
 
 If the page does not load, or shows something that is not the Studio, another program may already be using port 8080: close it (or the other Command Prompt window that still runs the Studio) and start again.
 
