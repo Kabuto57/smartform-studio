@@ -9,7 +9,7 @@ import type { Template, Values } from "../form/types";
 import { ACCENT, H, M, W, safe, width, wrap } from "../canvas/layout";
 import { FUNCTIONS, MENU, MENU_JS, TERMS_TEXT } from "./acrobat-js";
 import { hiddenPage, addForm, javascript, lit, pageFonts, sealPage, type FormPage } from "./form-pdf";
-import { cp1252, fmt, latin1, num, pdfString, replaceAll } from "./text";
+import { cp1252, fill, fmt, latin1, num, pdfString, replaceAll } from "./text";
 
 export interface MenuEntry { code: string; form: Template; answers: Values }   // code: the form's name in field names ("LC" -> "LC.applicant_name")
 export interface MenuConfig { title: string; terms: string; groups: { group: string; forms: MenuEntry[] }[] }
@@ -146,7 +146,7 @@ export async function buildMenuPdf(config: MenuConfig): Promise<Uint8Array> {
   const helv = fonts.helvetica;
   const dr = { Font: { Helv: helv, Helvetica: helv, ZaDb: zapf } };
   doc.catalog.set(PDFName.of("AcroForm"), ctx.register(ctx.obj({ Fields: [...parents, accept], DR: dr, DA: lit("/Helv 0 Tf 0 g"), CO: recalcs })));
-  const menuJs = replaceAll(replaceAll(MENU_JS, "__PAGES__", pyJson(pagesOf)), "__TITLES__", pyJson(Object.fromEntries(entries.map(e => [e.code, e.title]))));
+  const menuJs = fill(MENU_JS, { PAGES: pyJson(pagesOf), TITLES: pyJson(Object.fromEntries(entries.map(e => [e.code, e.title]))) });
   if (/[^\n\t\x20-\x7e]/.test(menuJs)) throw new Error("the menu script has characters that break Acrobat");
   scripts.push(["00 menu", ctx.register(action(menuJs))]);
   const byName = (a: [string, PDFRef], b: [string, PDFRef]) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);

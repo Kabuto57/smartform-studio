@@ -10,7 +10,7 @@ import {
   ACCENT, H, INK, RULE, TEXT, W, WHITE, headerButtons, layout, safe, width, wrap,
   type Look, type PdfField, type Shape, type Widget,
 } from "../canvas/layout";
-import { imageBytes } from "../canvas/image-store";
+import { MAX_PIXELS, claimedSize, imageBytes } from "../canvas/image-store";
 import { BAD_CHARS, FORMATS, RULES_ON_CALC, RULES_ON_EVENT } from "./acrobat-js";
 import { documentScript, rulesTable, script } from "./rules";
 import { cp1252, fmt, latin1, num, pdfString, rgbText } from "./text";
@@ -363,7 +363,8 @@ export async function buildFormPdf(form: Template, answers: Values = {}): Promis
   const pictures: Record<string, PDFRef> = {}, embedded = new Map<string, Awaited<ReturnType<typeof doc.embedPng>> | undefined>();
   for (const s of layout(form, answers).pages.flat()) {
     if (s.t !== "image" || embedded.has(s.ref)) continue;
-    const img = await imageBytes(s.ref);
+    const img = await imageBytes(s.ref), claim = img && claimedSize(img.bytes, img.mime);
+    if (img && !(claim && claim[0] > 0 && claim[1] > 0 && claim[0] * claim[1] <= MAX_PIXELS)) { embedded.set(s.ref, undefined); continue; } // no readable size, or a size past the cap: the grey box
     try { embedded.set(s.ref, img && (img.mime === "image/png" ? await doc.embedPng(img.bytes) : await doc.embedJpg(img.bytes))); }
     catch { embedded.set(s.ref, undefined); } // bytes that are not the image they say: the grey box, not a failed export
   }

@@ -7,7 +7,7 @@ import { BUTTON_JS, DOCUMENT_JS, FORMATS, PIPE_JS } from "./acrobat-js";
 import { stockForm } from "./edited";
 import { LC } from "../lc";
 import { withLabels } from "./labels-patch.js";
-import { jsJson, replaceAll } from "./text";
+import { fill, jsJson } from "./text";
 
 // Acrobat stops reading the whole form script at the first character it does not expect, so scripts must be plain ASCII (pdf_writer.py).
 for (const [name, text] of [["DOCUMENT_JS", DOCUMENT_JS], ["PIPE_JS", PIPE_JS], ...Object.entries(BUTTON_JS)])
@@ -17,8 +17,7 @@ for (const [name, text] of [["DOCUMENT_JS", DOCUMENT_JS], ["PIPE_JS", PIPE_JS], 
 export function script(name: string, values: Record<string, string> = {}): string {
   let text = name === "document" ? DOCUMENT_JS : BUTTON_JS[name];
   if (text === undefined) throw new Error(`no script called ${name}`);
-  for (const [key, value] of Object.entries(values)) text = replaceAll(text, `__${key}__`, value);
-  return text;
+  return fill(text, values);
 }
 
 type Item = Record<string, unknown> & { kind: string; label: string; options?: string[] };
@@ -145,6 +144,6 @@ export function documentScript(form: Template, table: RulesTable): string {
     FORM: JSON.stringify(d.form), VERSION: JSON.stringify(d.version), CHECKS: jsJson(d.checks),
   });
   if (!stockForm(form)) text = withLabels(text, jsJson(d.labels));
-  if (form.qrFormat === "pipe") text += "\n" + replaceAll(replaceAll(PIPE_JS, "__PIPE__", jsJson(form.pipe)), "__GROUPS__", tickAny);
+  if (form.qrFormat === "pipe") text += "\n" + fill(PIPE_JS, { PIPE: jsJson(form.pipe), GROUPS: tickAny });
   return text;
 }

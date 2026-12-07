@@ -88,6 +88,8 @@ export interface Laid {
 
 /** `v` as a finite number from lo to hi; `d` when it is not a number at all. */
 const clamp = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+/** A page number or count from a form file: not a number -> 0, never more than MAX_PAGES. */
+const MAX_PAGES = 49, pageNo = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? Math.min(MAX_PAGES, Math.max(0, Math.floor(n))) : 0);
 const sizeOk = (pw: unknown, ph: unknown) => typeof pw === "number" && typeof ph === "number" && pw > 0 && ph > 0 && Number.isFinite(pw) && Number.isFinite(ph);
 
 // ---- 3. The compact design (compact-design-spec.md, rules 1-16). Everything below is measured with Helvetica metrics.
@@ -852,7 +854,7 @@ function layOnce(form: Template, given: Values): Laid {
 
   /** A fixed copy's QR codes in a block of its own page (where the old form has its paper barcodes): the two codes side by side, the two buttons above them. The extra codes still go on pages after the last page. */
   function drawQrBlock(b: Frame) {
-    page = b.page; curSi = 0;
+    page = pageNo(b.page); curSi = 0;
     const label = 12, SZ = QR, sx = b.x + (b.w - SZ) / 2; // one code, 300 pt (version 40: smaller does not scan from paper); a second code is made on a new page
     const words = "Please do not write on or cover this section", note = wrap("When you have finished, press Save and Print. The QR code takes a few seconds to appear, then printing opens. A long application gets a second code on an extra page. Do not write on or fold the codes.", 7, b.w - 2 * PAD);
     rc(b.x, b.y - b.h, b.w, b.h, { border: INK, bw: 0.75 });
@@ -895,7 +897,7 @@ function layOnce(form: Template, given: Values): Laid {
     const starFor = (q: Field) => (form.quiet ? !!q.required && need(q) : need(q)); // a quiet copy draws the * only where the old form's words have it: always-mandatory questions
     const capLines = (q: Field, i: number) => { const c = q.captions?.[i] ?? (q.options ?? [])[i]; return c ? [safe(c)] : []; }; // the words beside a choice (a copy may draw none: its words are drawn elsewhere)
     const FS = 7, BOXH = 10, texts = (f: FixedFrame | undefined) => ({ size: f?.size ?? FS, bold: !!f?.bold });
-    const pages = Math.max(form.pages ?? 1, ...form.sections.map(s => (s.frame?.page ?? 0) + 1), ...(form.texts ?? []).map(x => x.frame.page + 1));
+    const pages = Math.max(pageNo(form.pages ?? 1), ...form.sections.map(s => pageNo(s.frame?.page) + 1), ...(form.texts ?? []).map(x => pageNo(x.frame.page) + 1));
     for (let i = 0; i < pages; i++) out.pages.push([]);
     const lg = form.logo as FixedLogo | undefined;
     if (lg && sizeOk(lg.pw, lg.ph) && lg.w > 0) { // the logo is on every page of a copy (the old form repeats its header)
@@ -921,7 +923,7 @@ function layOnce(form: Template, given: Values): Laid {
     };
     const drawText = (ti: number) => { // the printed words: placed as a section's note was (their boxes are named s<n>__note after the sections: the script reads that name)
       const it = form.texts![ti], f = it.frame as FixedFrame;
-      page = Math.max(0, f.page); curSi = 0;
+      page = pageNo(f.page); curSi = 0;
       const h = f.h > 0 ? f.h : 24;
       out.texts.push({ ti, page, x: f.x, y: f.y - h, w: f.w, h });
       drawWords(it.text, f, it.showIf, it.move, form.sections.length + ti, f.x, f.y - 1);
@@ -930,7 +932,7 @@ function layOnce(form: Template, given: Values): Laid {
     form.sections.forEach((s, si) => {
       placed.filter(x => x.at === si).forEach(x => drawText(x.ti)); // (words that lay under this section)
       const f = s.frame as FixedFrame, { size } = texts(f);
-      page = Math.max(0, f.page); curSi = si;
+      page = pageNo(f.page); curSi = si;
       const top = f.y, x = f.x;
       let h = f.h;
       if (!(h > 0)) h = Math.max(20, ...s.fields.map(q => (q.at?.y ?? 0) + (q.at?.h ?? BOXH))) + 4;
