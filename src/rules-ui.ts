@@ -22,15 +22,6 @@ import { hasImage } from "./storage";
 // "Add an if" on the canvas: click the question that decides it, and a pop-up opens beside it. It asks only
 // what that question allows (ticked or not, which options, or any answer) and what the "if" does (required and opens, or only opens).
 
-/** "13.3 Drafts at is Term or Date", "12.1 Back-to-back DC is ticked", "3.1 Applicant name has an answer". */
-export function sayRule(r: Rule, trigger: Field | undefined, no: string) {
-  const name = `${no} ${trigger?.label ?? r.field}`;
-  if (r.not && r.values.length === 1 && r.values[0] === "") return `${name} has an answer`;
-  if (!r.not && r.values.length === 1 && r.values[0] === "true") return `${name} is ticked`;
-  if (!r.not && r.values.length === 1 && r.values[0] === "false") return `${name} is not ticked`;
-  return `${name} ${r.not ? "is not" : "is"} ${r.values.map(v => `"${v}"`).join(" or ")}`;
-}
-
 // ---- what the three choices write
 
 export type Mode = "optional" | "always" | "when";
@@ -93,23 +84,34 @@ function verb(r: Rule) {
   const a = ruleAnswers(r);
   return a === "any" ? "has any answer" : a === "ticked" ? "is ticked" : a === "unticked" ? "is not ticked" : `is ${r.not ? "anything but " : ""}${joinOr(r.values) || "…"}`;
 }
-/** "Mode of advising is Full Swift or Registered Airmail", "Extra is ticked", "Applicant name has any answer". */
-export const phrase = (r: Rule, by: (id: string) => Field | undefined) => `${by(r.field)?.label ?? r.field} ${verb(r)}`;
-/** The whole rule as a sentence: "Date is greyed out. If Mode of advising is Full Swift or Registered Airmail, Date opens and must be filled in." */
-export function sayEffect(f: Field, by: (id: string) => Field | undefined): string {
-  const N = f.label, act = f.activeIf ?? [], req = f.requiredIf ?? [];
-  const list = (rs: Rule[]) => rs.map(r => phrase(r, by)).join("; ");
+/** A sentence is text and questions: a question is shown as its number and a short label, and hovering it lights it up on the page (renderSay). */
+export type Part = string | { q: string };
+/** "94.1 is ticked", "13.3 is Term or Date", "3.1 has any answer" (the question is a Part). */
+export const phrase = (r: Rule): Part[] => [{ q: r.field }, ` ${verb(r)}`];
+const sameRules = (a: Rule[], b: Rule[]) => JSON.stringify(a) === JSON.stringify(b);
+/** The whole rule as a sentence: "94.2 is greyed out. If 94.1 is Term or Date, 94.2 opens and must be completed." */
+export function sayEffect(f: Field): Part[] {
+  const N: Part = { q: f.id }, act = f.activeIf ?? [], req = f.requiredIf ?? [];
+  const list = (rs: Rule[]): Part[] => rs.flatMap((r, i) => [...(i ? ["; "] : []), ...phrase(r)]);
   /** "If X, tail" or, for several cards, "If any of these is true: X; Y. Then tail". */
-  const when = (rs: Rule[], tail: string) => (rs.length > 1 ? `If any of these is true: ${list(rs)}. Then ${tail}` : `If ${list(rs)}, ${tail}`);
-  if (f.required) return act.length ? `${N} is greyed out. ${when(act, `${N} opens and must always be filled in.`)}` : `${N} must always be filled in.`;
-  if (!req.length) return act.length ? `${N} is greyed out. ${when(act, `${N} opens.`)}` : `${N} is optional.`;
+  const when = (rs: Rule[], ...tail: Part[]): Part[] => (rs.length > 1 ? ["If any of these is true: ", ...list(rs), ". Then ", ...tail] : ["If ", ...list(rs), ", ", ...tail]);
+  if (f.required) return act.length ? [N, " is greyed out. ", ...when(act, N, " opens and must always be completed.")] : [N, " must always be completed."];
+  if (!req.length) return act.length ? [N, " is greyed out. ", ...when(act, N, " opens.")] : [N, " is optional. No conditions apply."];
   if (act.length) {
-    const open = act.length > 1 ? `opens when any of these is true: ${list(act)}` : `opens when ${list(act)}`;
-    const need = req.length > 1 ? `must be filled in when any of these is true: ${list(req)}` : `must be filled in when ${list(req)}`;
-    return act.length > 1 || req.length > 1 ? `${N} is greyed out. ${N} ${open}. It ${need}.` : `${N} is greyed out. ${N} ${open}, and ${need}.`;
+    if (sameRules(act, req)) return [N, " is greyed out. ", ...when(act, N, " opens and must be completed.")];
+    const open: Part[] = act.length > 1 ? ["opens when any of these is true: ", ...list(act)] : ["opens when ", ...list(act)];
+    const need: Part[] = req.length > 1 ? ["must be completed when any of these is true: ", ...list(req)] : ["must be completed when ", ...list(req)];
+    return act.length > 1 || req.length > 1 ? [N, " is greyed out. ", N, " ", ...open, ". It ", ...need, "."] : [N, " is greyed out. ", N, " ", ...open, ", and ", ...need, "."];
   }
-  if (activeRules(f).length) return `${N} is greyed out. ${when(req, `${N} opens and must be filled in.`)}`;
-  return `${N} stays open. ${when(req, `${N} must be filled in.`)}`;
+  if (activeRules(f).length) return [N, " is greyed out. ", ...when(req, N, " opens and must be completed.")];
+  return [N, " stays open. ", ...when(req, N, " must be completed.")];
+}
+const clip = (s: string) => (s.length > 28 ? `${s.slice(0, 27)}…` : s);
+/** A sentence as page nodes: each question is a hoverable number and label that lights the question up on the page. */
+export function renderSay(parts: Part[], by: (id: string) => Field | undefined, no: (id: string) => string, hover: (ids: string[]) => void): Node[] {
+  return parts.map(x => typeof x === "string" ? document.createTextNode(x)
+    : h("span", { className: "qref", tabIndex: 0, onmouseover: () => hover([x.q]), onmouseout: () => hover([]), onfocus: () => hover([x.q]), onblur: () => hover([]) },
+      h("b", { className: "num" }, no(x.q)), by(x.q)?.label?.trim() ? ` ${clip(by(x.q)!.label.trim())}` : ""));
 }
 
 /** Why `trigger` cannot decide question `id` (a loop would form), or undefined. `no`: a question's number. */
@@ -118,17 +120,15 @@ export function whyNotDecide(t: Template, id: string, trigger: string, no: (id: 
   return wouldCycle(t, id, trigger) ? `${no(trigger)} already depends on this question, so it can't decide it.` : undefined;
 }
 
-/** "Answers here affect": each question whose rules name this one, and what this one's answer does to it. */
+/** "Answers here affect": each question whose rules name this one, and what this one's answer does to it ("94.2 Date opens and is required when 94.1 is ticked"). */
 export function dependentChips(t: Template, id: string, no: (id: string) => string) {
   const out: { id: string; text: string }[] = [];
   for (const g of allFields(t)) {
     if (g.id === id) continue;
-    for (const [key, verb] of [["requiredIf", "required"], ["activeIf", "opens"], ["showIf", "shown"]] as const)
-      for (const r of g[key] ?? []) if (r.field === id) {
-        const a = ruleAnswers(r);
-        const ph = a === "any" ? "answered" : a === "ticked" ? "ticked" : a === "unticked" ? "not ticked" : `${r.not ? "not " : ""}${joinOr(r.values)}`;
-        out.push({ id: g.id, text: `${no(g.id)} ${g.label} — ${verb} if ${ph}` });
-      }
+    const by = new Map<string, Set<string>>(); // the rule's own words -> what it does (opens, required, shown)
+    for (const [key, what] of [["activeIf", "opens"], ["requiredIf", "is required"], ["showIf", "is shown"]] as const)
+      for (const r of g[key] ?? []) if (r.field === id) { const w = verb(r); (by.get(w) ?? by.set(w, new Set()).get(w)!).add(what); }
+    for (const [w, whats] of by) out.push({ id: g.id, text: `${no(g.id)}${g.label.trim() ? ` ${g.label.trim()}` : ""} ${[...whats].join(" and ")} when ${no(id)} ${w}` });
   }
   return out;
 }
@@ -370,7 +370,7 @@ function rulePicker(f: Field, c: RulesCtx, mode: "give" | "take", done: () => vo
       const src = n ? by([...chosen][0]) : undefined;
       sum.textContent = src ? `${c.no(src.id)} ${src.label}` : "No question chosen";
       preview.hidden = !src;
-      preview.textContent = src ? sayEffect(src, by) : "";
+      preview.replaceChildren(...(src ? renderSay(sayEffect(src), by, c.no, c.hover) : []));
       go.textContent = "Use these rules";
       warn.hidden = !src || !has(f);
       warn.textContent = "This question's own rules will be replaced.";
@@ -429,7 +429,7 @@ function ifCard(f: Field, cd: IfThen, c: RulesCtx): HTMLElement {
       h("button", { type: "button", className: "cv-small ifpick", "aria-pressed": String(picking), onclick: () => c.pickTargets(cd) },
         picking ? "Picking on the page…" : cd.targets.length ? "+ Pick more on the page" : "Click the questions it affects on the page")),
     msg ? h("div", { className: "err", role: "alert" }, msg) : "",
-    h("p", { className: "rbs", "aria-live": "polite" }, sayIfThen(t, cd)),
+    h("p", { className: "rbs", "aria-live": "polite" }, ...renderSay(sayIfThen(cd), by, c.no, c.hover)),
     h("button", { type: "button", className: "cv-small", "aria-pressed": String(c.previewing === key), onclick: () => c.preview(cd) }, c.previewing === key ? "Back to the blank page" : "Show this on the page"),
     h("button", { type: "button", className: "cv-small", onclick: () => c.removeCard(cd) }, "Remove condition"));
 }
@@ -448,7 +448,7 @@ function conditionsGroup(f: Field, c: RulesCtx): Node {
 function ruleLine(f: Field, key: Key, r: Rule, c: RulesCtx): HTMLElement {
   const q = c.t().sections.flatMap(s => s.fields).find(x => x.id === r.field);
   return h("div", { className: "ifline" },
-    h("span", { className: "ift" }, `${key === "requiredIf" ? "Required if" : "Opens if"} ${sayRule(r, q, c.no(r.field))}`),
+    h("span", { className: "ift" }, `${key === "requiredIf" ? "Required if" : "Opens if"} `, ...renderSay(phrase(r), (id) => q?.id === id ? q : undefined, c.no, c.hover)),
     h("button", { type: "button", className: "cv-small", "aria-label": `Edit this condition on ${q?.label ?? r.field}`, onclick: () => c.editRuleOf(r.field, { trigger: r.field, rule: r, then: key === "requiredIf" ? "required" : "opens", targets: [f.id] }) }, "Edit"));
 }
 
@@ -471,7 +471,7 @@ export function rulesEditor(f: Field, c: RulesCtx): Node[] {
     out.push(h("label", { className: "cv-tick" }, h("input", { type: "checkbox", checked: grey.on, disabled: !grey.enabled, onchange: (e: Event) => c.edit(() => setGreyOut(f, (e.target as HTMLInputElement).checked)) }),
       h("span", {}, "Grey it out until then")));
   }
-  out.push(h("p", { className: "rbs", "aria-live": "polite" }, sayEffect(f, by)));
+  out.push(h("p", { className: "rbs", "aria-live": "polite" }, ...renderSay(sayEffect(f), by, c.no, c.hover)));
   out.push(conditionsGroup(f, c));
   out.push(ruleTools(f, c));
   const chips = dependentChips(t, f.id, c.no);
@@ -642,14 +642,13 @@ export function setThen(t: Template, c: IfThen, then: Then, no: (id: string) => 
   return undefined;
 }
 
-/** "If Mode of advising is Full Swift, Applicant name must be filled in." */
-export function sayIfThen(t: Template, c: IfThen): string {
-  const by = (id: string) => allFields(t).find(q => q.id === id);
-  const names = c.targets.map(id => by(id)?.label ?? id), many = names.length > 1;
-  if (!names.length) return "Click, on the page, the questions this affects.";
-  const list = many ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
-  const effect = c.then === "fills" ? `${many ? "are" : "is"} filled in with "${String(c.value ?? "")}" (once; the person can change it)` : c.then === "required" ? "must be filled in" : c.then === "shows" ? `${many ? "show" : "shows"} (hidden until then)` : `${many ? "open" : "opens"} (greyed out until then)`;
-  return `If ${phrase(c.rule, by)}, ${list} ${effect}.`;
+/** "If 94.1 is ticked, 94.2 must be completed." */
+export function sayIfThen(c: IfThen): Part[] {
+  const many = c.targets.length > 1;
+  if (!c.targets.length) return ["Click, on the page, the questions this affects."];
+  const list: Part[] = c.targets.flatMap((id, i) => [...(i ? [i === c.targets.length - 1 ? " and " : ", "] : []), { q: id }]);
+  const effect = c.then === "fills" ? `${many ? "are" : "is"} filled in with "${String(c.value ?? "")}" (once; the person can change it)` : c.then === "required" ? "must be completed" : c.then === "shows" ? `${many ? "show" : "shows"} (hidden until then)` : `${many ? "open" : "opens"} (greyed out until then)`;
+  return ["If ", ...phrase(c.rule), ", ", ...list, ` ${effect}.`];
 }
 
 
