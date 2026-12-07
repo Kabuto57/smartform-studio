@@ -72,6 +72,12 @@ const ids = () => `v${Date.now().toString(36)}${Math.random().toString(36).slice
 
 /** The versions of one form in one scope, newest first. */
 export const versionsOf = (form: string, scope: string): Version[] => all().filter(v => v.form === form && v.scope === scope).sort((a, b) => b.time - a.time);
+/** Which saved version is the default, per form and scope (the numbers only, not the text): what a team pack lists. */
+export function defaultsList(): Record<string, Record<string, { n: number; name?: string; time: number }>> {
+  const by = new Map<string, Map<string, { n: number; name?: string; time: number }>>();
+  for (const v of all()) if (v.default) { const m = by.get(v.form) ?? new Map(); m.set(v.scope || "All", { n: v.n, ...(v.name && { name: v.name }), time: v.time }); by.set(v.form, m); } // (Maps: a form named "__proto__" is only a key)
+  return Object.fromEntries([...by].map(([f, m]) => [f, Object.fromEntries(m)]));
+}
 export const defaultOf = (form: string, scope: string): Version | undefined => versionsOf(form, scope).find(v => v.default);
 
 /** The number the next version of this form in this scope gets (Version 1, 2, 3 ...). */
@@ -478,7 +484,11 @@ export function groupSmartForms(forms: SmartForm[]): { label: string; forms: Sma
 export const smartFormLabel = (f: SmartForm) => (f.file === "lc_pipe_form.py" ? `${f.form.title} (pipe-delimited QR)` : f.form.title);
 
 /** Forms copied from a bank's own files, kept in the git-ignored local/ folder: offered in the dev server only (a build or the laptop bundle never holds them). */
-const LOCAL_GLOB = import.meta.env.DEV ? import.meta.glob<Template>("../local/*.json", { eager: true, import: "default" }) : {}; // (read again every time the dev server starts)
+const LOCAL_GLOB = import.meta.env.DEV ? import.meta.glob<Template>(["../local/*.json", "!../local/pack.json"], { eager: true, import: "default" }) : {}; // (read again every time the dev server starts; pack.json is the installed team pack's note, not a form)
+/** The same files as text, by name without .json (the team pack reads and writes them as they are on disk), and local/pack.json's text (see pack.ts). Dev server only. */
+const LOCAL_RAW = import.meta.env.DEV ? import.meta.glob<string>(["../local/*.json", "!../local/pack.json"], { eager: true, query: "?raw", import: "default" }) : {};
+export const LOCAL_TEXT: Record<string, string> = Object.fromEntries(Object.entries(LOCAL_RAW).map(([k, v]) => [k.split("/").pop()!.slice(0, -5), v]));
+export const PACK_TEXT: string | undefined = Object.values(import.meta.env.DEV ? import.meta.glob<string>("../local/pack.json", { eager: true, query: "?raw", import: "default" }) : {})[0];
 export const LOCAL_FORMS: Template[] = Object.values(LOCAL_GLOB);
 /** The file name (sg-lc.json) of each Local form, in the same order: where Save as default writes it back. */
 export const LOCAL_FILES: string[] = Object.keys(LOCAL_GLOB).map(k => k.split("/").pop()!);

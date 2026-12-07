@@ -17,6 +17,7 @@ import type { Engine } from "./fill";
 import { BAD_CHARS, FORMATS, KINDS, hasOptions, isActive, isRequired, slug, type Template, type Values, type Field, type Value } from "./model";
 import { download as saveFile, h, NS } from "./dom";
 import { GUARANTEE, sampleFor } from "./samples";
+import { initPack } from "./pack";
 import { formFile, formFileName } from "./form-file";
 import {
   compareForms, makeDefaultLabel, saveNow, type VersionsDeps,
@@ -1222,6 +1223,7 @@ $("#helpDialog .dev").addEventListener("click", e => { if ((e.target as HTMLElem
 addEventListener("dragover", e => e.preventDefault()); // a PDF dropped on the page must not navigate away
 addEventListener("drop", e => e.preventDefault());
 
+initPack(notice); // the team pack's two buttons (Save & Export) and its dialog
 try {
   await preload(hashesOf(t)); // pictures are read from this browser's storage before anything is drawn
   go("design");

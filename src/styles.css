@@ -288,3 +288,14 @@ input:invalid, select:invalid { box-shadow: none; }
 .mkd-note { color: var(--sub); font-size: 12px; } .mkd-err { color: var(--bad, #b42318); font-weight: 700; }
 .mkd-foot { display: flex; justify-content: flex-end; gap: 8px; }
 @media (prefers-reduced-transparency: reduce) { .mkd-dialog { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; } }
+
+/* TEAM PACK (src/pack.ts): the Save & Export row and the import / export dialog */
+.pack-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--rule); padding-top: 10px; font-size: 13px; }
+.pack-dialog { width: min(640px, 94vw); font-family: Arial, Helvetica, sans-serif; }
+.pack-dialog header button { border: 0; background: none; font-size: 20px; cursor: pointer; }
+.pack-body { padding: 12px 16px 16px; display: grid; gap: 10px; font-size: 13px; max-height: 70vh; overflow: auto; }
+.pack-body p, .pack-body ul { margin: 0; } .pack-items { list-style: none; padding: 0; display: grid; gap: 6px; }
+.pack-item { padding: 6px 8px; border: 1px solid var(--rule); border-radius: var(--r); } .pack-item.is-unchanged { color: var(--grey); }
+.pack-choice { display: flex; gap: 12px; margin-top: 4px; }
+.pack-flag, .pack-warn { color: var(--warn); font-weight: 700; } .pack-err { color: var(--bad); font-weight: 700; }
+.pack-foot { display: flex; justify-content: flex-end; gap: 8px; }

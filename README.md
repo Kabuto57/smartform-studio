@@ -78,7 +78,7 @@ Notes on the diagram, checked against the code:
 - `countries.json`: country versions of the forms, one entry per country. The `BASE` entry holds changes for every country. A country's entry lists only what differs.
   When Base adds or removes questions, raise the form version (Save as default offers it).
 - `src/smartforms.json`: the built-in smart forms (14 forms and the shared lists).
-- `local/`: forms for the dev server only. `local/sg-lc.json` (the Local LC form) is tracked and included; any other file you put in `local/` stays private (git-ignored). See the last section.
+- `local/`: forms for the dev server only (and `local/pack.json`, the note of which team pack is installed: not a form). `local/sg-lc.json` (the Local LC form) is tracked and included; any other file you put in `local/` stays private (git-ignored). See the last section.
 
 ### Look: sizes, spacing and colours
 The form's `style` (Properties, nothing selected: the Style group) holds section heading, label and answer text sizes (6 to 36 pt), the space between sections, between questions and inside a section (0 to 60 pt), and the text, heading band, heading text and border colours (`#RRGGBB` only). A section's own `style` overrides only its heading colours and spacing. One source: `styleOf()` in `src/layout.ts`, so the canvas, the Fill preview and the PDF agree; no style set means the same output as before. The mandatory red is not a style: a text, border or heading band colour near it is refused. Values are checked by `readStyle()` in `src/storage.ts` wherever they come in (the Style controls, form files via `cleanForm`, country files in `src/countries.ts`); a bad one is ignored and listed in Review. The form title size is the existing header font size. Not styled yet: the colour of the answer boxes (border and fill) and of answers, because lc-form's Acrobat scripts repaint every box black and white as the rules run (changing that means changing those scripts). The lc-form Python file does not carry the look (it is saved in the changes files and in this browser).
@@ -116,10 +116,10 @@ Totals by folder:
 | local | 1 | 134.1 |
 | pdfbuild | 1 | 16.2 |
 | scripts | 3 | 12.8 |
-| src | 18 | 1086.8 |
+| src | 19 | 1122.7 |
 | src/fill/gen | 16 | 1348.9 |
 | src/smartform | 3 | 113.2 |
-| **All** | **55** | **3863.8** |
+| **All** | **56** | **3899.7** |
 
 Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_modules/`, `dist/` and any file in `local/` other than `sg-lc.json` are not in git.
 
@@ -173,7 +173,7 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
 | `check-script-fill.mjs` | 1.6 | `node scripts/check-script-fill.mjs [folder]`: exits 1 if a question label or title in a form file can break or run inside the exported PDF's script. | Optional |
-| `dev-save.ts` | 7.0 | Dev server only (used by vite.config.ts, never in the built site): the `/__studio/save` endpoint behind Save as default. Writes only `local/<name>.json` or one country's entry in `countries.json`, same-origin requests only, keeps the old `local/` file in `local/backup/`. | Optional |
+| `dev-save.ts` | 7.0 | Dev server only (used by vite.config.ts, never in the built site): the `/__studio/save` endpoint behind Save as default and the team pack's Apply. Writes only `local/<name>.json` or one country's entry in `countries.json`, same-origin requests only, keeps the old `local/` file in `local/backup/`. | Optional |
 | `make-laptop-bundle.mjs` | 4.2 | `npm run laptop`: packs every tracked file except laptop/ and .github/ into laptop/studio-part-*.txt. | Optional |
 | **scripts: 3 files** | **12.8** | | |
 
@@ -192,6 +192,7 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 | `lists.ts` | 4.5 | Standard drop-down lists: currency codes and country names. | Yes |
 | `metrics.json` | 25.9 | Helvetica/Arial character widths, used by layout.ts to measure text. | Yes |
 | `model.ts` | 25.8 | The form model: question, rule, section, template, page items (`PageShape`), answer formats, text helpers, "is this question required / does it apply right now?", and the in-place edits to a form (find, move, rename, remove, copy) with the one-box-with-lines helpers. No PDF code, no drawing. | Yes |
+| `pack.ts` | 35.9 | The team pack: exports the Local forms and the country files as one `smartform-pack-v<N>.json`, reads a teammate's pack as untrusted (size, depth, names, every form, country and picture checked before anything is shown), shows what would change, and installs it through the dev save endpoint (or browser storage only in the built site). Restore previous pack. | Yes |
 | `pdf-read.ts` | 15.9 | Reads PDFs with no form fields (pdf.js): text, label/value pairs, blanks. Loaded only when needed. | Yes |
 | `pdf.ts` | 128.0 | Every PDF the studio writes or reads (pdf-lib): the design PDF, the smart forms' PDFs with their Acrobat scripts, the main-menu PDF, the page look, dates, red frames, reading a filled PDF back, uploads. | Yes |
 | `rules-ui.ts` | 53.8 | Rules in plain words (Optional / Always required / Only if, the IF / THEN cards), grouping rules by the deciding question, and the design review. | Yes |
@@ -199,7 +200,7 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 | `smartforms.json` | 204.5 | DATA. The 14 built-in smart forms and the shared lists (currencies, countries). Paste whole. | Yes |
 | `storage.ts` | 32.9 | What the studio keeps: saved versions (the list), uploaded pictures (by hash, in memory and IndexedDB), the built-in smart forms (and whether a form is still one of them) and the dev-only Local forms, and making a form from outside safe to open (page items included). | Yes |
 | `styles.css` | 23.9 | Styles for the page, toolbar, panels and Fill step. | Yes |
-| **src: 18 files** | **1087.3** | | |
+| **src: 19 files** | **1123.2** | | |
 
 ### src/fill/gen/
 
@@ -278,3 +279,32 @@ It must finish with no errors. If it prints a type error naming a file, that fil
 Put your own forms as JSON files in `local/` (for example `local/my-form.json`). They show up in the form picker in the dev server (`npm run dev`) only. Only `local/sg-lc.json` (the Local LC form) is committed and included in the laptop bundle; every other file you put in `local/` is git-ignored, so it stays private. None of it is in the built site (`npm run build`). On the laptop, `unpack.py --update` never removes your own files in `local/`; it only overwrites `local/sg-lc.json` with the bundled version.
 
 **Save as default writes the file.** When you run `npm run dev`, Save as default also writes the form to disk: a Local form goes back to its own `local/<name>.json` (the old copy is kept in `local/backup/`, which is git-ignored; logo and pictures are stored inside the file, so it is complete on another computer), and a smart form's changes go to that country's entry in `countries.json` (`BASE` for All). Next time you start the Studio, picking the form from the menu opens that file. A smart form's copy kept in this browser still wins over the file until you clear it. The built site (`npm run build`, GitHub Pages) has no such endpoint and never writes files.
+
+## Sharing forms with your team (team pack)
+
+A team pack is one file that holds all your Local forms (with their pictures) and the country files (`countries.json`). Anyone on the team can make one, and anyone can install one. The packs are numbered (v1, v2, v3 ...) so you can see which is newer.
+
+**Make a pack to share**
+
+1. Open the Studio and press **Save & Export** (top right).
+2. At the bottom, press **Export team pack**.
+3. Type your name (the Studio remembers it) and, if you like, a short note, such as "new wording for the guarantee form".
+4. Press **Export**. A file such as `smartform-pack-v3.json` is downloaded. The number is one more than the pack you have installed (v1 if you have none). Your pack now counts as the one you have installed.
+5. Send the file to your team (email, shared drive).
+
+**Install a pack from a teammate**
+
+1. Save the file somewhere on your computer. Do not open it in another program first.
+2. In the Studio press **Save & Export**, then **Import team pack**, then choose the file.
+3. The Studio checks the whole file first. If anything is wrong (too big, not a team pack, a picture that is not safe), it says so and changes nothing.
+4. You then see a list of what would change: who made the pack and when, "You have v13 / this is v14", and for each form and each country: **new here**, **changed** (with how many rules, wording, layout, style and page-item settings differ) or **same as yours**. Nothing has changed yet.
+5. Read the yellow warnings, if there are any:
+   - **Older pack** ("You have v13; this is v12. Install anyway?"): you are about to go back to an older state. Tick the box to go on, or press Cancel.
+   - **Parallel pack** ("made from the same version as yours by Dana"): the pack is not an update of yours; two people changed the same version. Installing it puts their forms over yours.
+   - **You changed this here since the last import**: the form (or country) on your computer is not what the pack you installed had. For each changed form you can choose **Take theirs** or **Keep mine**; a form you changed here starts on Keep mine.
+6. Press **Apply**. The Studio reloads when it is done.
+7. Made a mistake? **Save & Export > Import team pack > Restore previous pack** (click it twice) puts back what you had before the last import. It goes back one import only, and a form the pack added is not deleted (remove its file in `local/` yourself).
+
+**Where it is written.** On the dev server (`npm run dev`) Apply writes the files in `local/` and `countries.json`; every old file is copied to `local/backup/` first. In the built site (GitHub Pages, `npm run build`) Apply changes this browser's storage only and says so; no file on your disk is written, and Local forms are not offered there. The pack you have installed is noted in `local/pack.json` (dev) and in the browser; delete `local/pack.json` to forget it.
+
+**Safe to open.** A pack is treated like any file from outside: the Studio refuses anything over 20 MB, more than 50 forms, odd form names, a picture that is not a normal PNG or JPG, and a file that is not a team pack. Nothing in a pack is run; its words are only shown. The list of default versions inside a pack is shown but not installed (saved versions stay in each browser).

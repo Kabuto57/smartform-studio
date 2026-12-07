@@ -104,6 +104,11 @@
     <header><h2 id="exportTitle">Save &amp; Export</h2><form method="dialog"><button aria-label="Close">×</button></form></header>
     <div id="exportList" class="export-list" role="group" aria-label="Forms to download"></div>
     <div class="export-foot"><button type="button" id="exportGo" class="primary">Download selected</button></div>
+    <div class="export-foot pack-bar" role="group" aria-label="Team pack"><span>Share with your team:</span><button type="button" id="packExport">Export team pack</button><button type="button" id="packImport">Import team pack</button></div>
+  </dialog>
+  <dialog id="packDialog" class="file-dialog help pack-dialog" aria-labelledby="packTitle">
+    <header><h2 id="packTitle">Team pack</h2><button type="button" id="packClose" aria-label="Close">×</button></header>
+    <div id="packBody" class="pack-body"></div>
   </dialog>
   <dialog id="mkdDialog" class="file-dialog help mkd-dialog" aria-labelledby="mkdTitle">
     <form method="dialog" id="mkdForm">
