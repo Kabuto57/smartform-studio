@@ -811,7 +811,7 @@ function layOnce(form: Template, given: Values): Laid {
       const a = shown[k], b = shown[k + 1];
       // a set span (3..11 of the 12 columns): the sections after it with a set width go in the same row while the spans add up to 12 or less
       if ((a.s.span && !a.s.signoff) || (b?.s.span && a.s.width === "half" && !a.s.signoff)) {
-        const spanOf = (s: Section) => s.signoff ? 12 : s.span ? Math.max(3, Math.min(12, Math.round(s.span))) : s.width === "half" ? 6 : s.width === "full" ? 12 : 0;
+        const spanOf = (s: Section) => s.signoff ? 12 : Number.isFinite(Number(s.span)) && s.span ? Math.max(3, Math.min(12, Math.round(Number(s.span)))) : s.width === "half" ? 6 : s.width === "full" ? 12 : 0;
         const row = [a]; let sum = spanOf(a.s);
         while (shown[k + row.length] && spanOf(shown[k + row.length].s) && sum + spanOf(shown[k + row.length].s) <= 12) { const n = shown[k + row.length]; row.push(n); sum += spanOf(n.s); }
         const unit = (W - 2 * M + SECTION_GAP) / 12, ws = row.map(r => spanOf(r.s) * unit - SECTION_GAP);

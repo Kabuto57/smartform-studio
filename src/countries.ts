@@ -353,9 +353,11 @@ export function applyChanges(base: Template, ch: FormChanges, where = "the form"
       else s.width = c.width;
     }
     if (c.span !== undefined) {
-      if (c.span === null || c.span === 12) delete s.span;
-      else if (s.signoff) stale.push(`${where}: the section "${key}" is a signature block and stays full width`);
-      else s.span = c.span;
+      if (c.span === null) delete s.span;
+      else if (s.signoff) { if (c.span !== 12) stale.push(`${where}: the section "${key}" is a signature block and stays full width`); delete s.span; }
+      else if (c.span === 12) { delete s.span; s.width = "full"; } // as the editor's setSecSpan: 6 and 12 are the words half / full, never a span
+      else if (c.span === 6) { delete s.span; s.width = "half"; }
+      else { delete s.width; s.span = c.span; }
     }
     if (c.min_height !== undefined) { if (c.min_height === null) delete s.min_height; else s.min_height = c.min_height; }
   }
