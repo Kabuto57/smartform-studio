@@ -130,9 +130,43 @@ function snapshot() {
 function edit(change: (f: Template) => void, keepPanel = false) {
   if (!typing) snapshot();
   ruleMsg = ruleList = ruleHint = ruleNote = ifMsg = undefined;
+  const fixed = isFixed(t());
   change(t());
+  if (fixed) placeNew(t()); // a form placed by hand stays so: whatever was added gets its frame
   host.changed();
   render(keepPanel);
+}
+/** A free spot (page, x, top y) for a box w x hh on a form placed by hand: the free place nearest the selection on its page, else a new page at the end. Bounded: at most (page width / 10) x (page height / 10) tries. */
+function freeSpot(f: Template, w: number, hh: number, fallbackPage: number) {
+  const STEP = 10, MINX = M, MAXX = W - M, MINY = 30, MAXY = H - 30;
+  const pages = Math.max(f.pages ?? 1, ...f.sections.map(s => (s.frame?.page ?? 0) + 1), ...(f.texts ?? []).map(x => x.frame.page + 1));
+  const near = sel?.id ? laid?.questions.find(q => q.id === sel!.id) : sel && sel.text === undefined && !sel.block && !sel.logo ? laid?.sections.find(s => s.si === sel!.si) : undefined;
+  const from = near ? { page: near.page, x: near.x, y: near.y } : { page: Math.min(pages - 1, fallbackPage), x: MINX, y: MAXY };
+  const used = [...f.sections.flatMap(o => (o.frame ? [{ ...o.frame, h: o.frame.h || 40 }] : [])), ...(f.texts ?? []).map(o => ({ ...o.frame, h: o.frame.h || 12 }))].filter(o => o.page === from.page);
+  let best: { x: number; y: number; d: number } | undefined;
+  for (let y = MAXY; y - hh >= MINY; y -= STEP) for (let x = MINX; x + w <= MAXX; x += STEP) {
+    const d = Math.hypot(x - from.x, y - from.y);
+    if ((!best || d < best.d) && !used.some(o => x < o.x + o.w + 2 && x + w > o.x - 2 && y > o.y - o.h - 2 && y - hh < o.y + 2)) best = { x, y, d };
+  }
+  if (!best) toast("There was no free room on that page: it is on a new page at the end.");
+  return best ? { page: from.page, x: best.x, y: best.y } : { page: pages, x: MINX, y: MAXY };
+}
+/** On a form placed by hand every section has a `frame` and every question an `at`; without them the form would flow (and lose its look). A new section gets a frame in free space on the
+ *  selected question's page, else a new page; a new question gets an `at` under the lowest one of its section. */
+function placeNew(f: Template) {
+  const widthOf = (k: Kind) => ({ text: 180, long: 260, date: 110, select: 160, radio: 220, checks: 240, check: 170 }[k]);
+  const heightOf = (q: Field) => (q.kind === "long" ? 50 : q.kind === "radio" || q.kind === "checks" ? 22 : 12);
+  f.sections.forEach((s, si) => {
+    if (s.frame) return;
+    const w = Math.min(280, W - 2 * M), hh = 18 + s.fields.reduce((a, q) => a + heightOf(q) + 8, 0);
+    s.frame = { ...freeSpot(f, w, hh, f.sections.at(si - 1)?.frame?.page ?? 0), w, h: hh };
+  });
+  f.sections.forEach(s => s.fields.forEach(q => {
+    if (q.at) return;
+    const low = s.fields.reduce((a, o) => (o.at ? Math.max(a, o.at.y + (o.at.h ?? 10) + 4) : a), 16), hh = q.kind === "long" ? 50 : heightOf(q);
+    q.at = { x: 4, y: low, w: Math.min(widthOf(q.kind), Math.max(40, (s.frame?.w ?? 260) - 8)), ...(q.kind === "long" ? { h: 50 } : {}) };
+    if (s.frame && s.frame.h > 0 && low + hh + 4 > s.frame.h) s.frame.h = Math.ceil(low + hh + 4); // the section grows to hold it
+  }));
 }
 function restore(from: string[], to: string[]) {
   const prev = from.pop();
@@ -215,6 +249,10 @@ function setSeq(s: Section, seq: Item[]) {
 }
 /** Adds a block: at `at` (a section and the question it goes above; none: the end), else after the selected block or question, else at the end of the selected (or last) section. */
 function addBlock(b: Block, at?: { si: number; before?: string }) {
+  if (isFixed(t())) { // placed by hand: a heading is printed text; the other blocks (a divider, a spacer, a picture) have no place in the form's pages
+    if (b.type !== "heading") return toast(`${KIND_NAME[b.type]} blocks are for forms that flow down the page; on a form placed by hand add printed text or a section.`);
+    return edit(f => { const spot = freeSpot(f, 200, 20, 0); (f.texts ??= []).push({ text: b.text, frame: { ...spot, w: 200, h: 20, size: 14, bold: true } }); sel = { si: 0, text: f.texts.length - 1 }; });
+  }
   edit(f => {
     if (!f.sections.length) f.sections.push({ title: "Details", fields: [] });
     const cur = sel?.block ? blockAt(sel.block) : undefined, q = sel?.id ? locate(f, sel.id) : undefined;

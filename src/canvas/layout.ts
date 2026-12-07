@@ -425,6 +425,7 @@ function layOnce(form: Template, given: Values): Laid {
         const run: Field[] = [];
         let room = 470;
         while (i < kids.length && simple(kids[i])) { const wk = inlineW(kids[i]) + 6 + 3.6 * kids[i].label.length; if (run.length && wk > room) break; run.push(kids[i]); room -= wk + 12; i++; }
+        if (!run.length) { run.push(kids[i]); i++; } // a kind none of the cases above draws (a tick box under a tick box): one plain row, so the loop always moves on (it used to repeat for ever and fill the memory)
         i--;
         const f = flow(run.flatMap((x, n): Atom[] => [...(n ? [SPACE(12)] : []), ...split(x, text(x), inlineW(x))]), w);
         subs.push({ h: f.h, paint: (x, y) => f.paint(x, y) });
