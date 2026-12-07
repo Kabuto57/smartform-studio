@@ -22,44 +22,50 @@ npm run build    # type-checks, then builds the site into dist/
  index.html
      |  loads
      v
- src/main.ts   two steps: Design / Fill; form menu; country scope; save and export
+ src/app.ts           two steps: Design / Fill; form menu; country scope; save and export;
+     |                the columns; Generate QR Code in the Fill step
      |
-     +--> src/canvas/       DESIGN editor: layout.ts (where boxes go), canvas.ts (editing),
-     |                      conditions.ts (rules in plain words), review.ts (design review),
-     |                      versions*.ts (saved versions), forms.ts (loads the built-in forms)
+     +--> src/editor.ts      DESIGN editor: canvas, pages as SVG, snap guides, in-place edits,
+     |      |                the column divider
+     |      +--> src/layout.ts      where every box goes on the pages (the layout engine)
+     |      +--> src/rules-ui.ts    rules in plain words, IF / THEN view, design review
+     |      +--> src/form-file.ts   the form as an lc-form Python file, read back; code pane
      |
-     +--> src/form/         form model (types.ts, rules.ts) and PDF writer (build.ts, pdf-lib)
-     |    (via src/pdf.ts)  Acrobat scripts come from pdfbuild/scripts.js (acrobat-script.ts)
+     +--> src/storage.ts     saved versions, uploaded pictures, the built-in smart forms
+     |                       (src/smartforms.json) and the dev-only local/ forms, opening a form safely
+     +--> src/countries.ts   country versions: merging, recording; reads countries.json
      |
-     +--> src/smartform/    smart-form PDFs and the main-menu PDF (pdf-lib);
-     |                      script texts in acrobat-js.ts
-     |
-     +--> src/studio-qr.ts  Generate QR Code in the Fill step
-     |        |
-     |        v
-     |    src/fill/         in-browser form engine: runs the forms' own Acrobat scripts
-     |                      on a stand-in for Acrobat's document (doc.ts);
-     |                      scripts are src/fill/gen/*.ts
-     |
-     +--> src/text.ts       pdf.js: reads PDFs that have no form fields (loaded only when needed)
+     +--> src/model.ts       the form vocabulary and the rules (required? applies?). No PDF code
+     +--> src/pdf.ts         every PDF written or read (pdf-lib). Acrobat scripts: pdfbuild/scripts.js
+     |                       (checks, buttons) and src/smartform/acrobat-js.ts (smart forms, menu)
+     +--> src/fill.ts        in-browser engine: runs the forms' own Acrobat scripts on a stand-in for
+     |                       Acrobat's document; the scripts are src/fill/gen/*.ts
+     +--> src/samples.ts     sample forms and sample answers ("Fill with sample")
+     +--> src/pdf-read.ts    pdf.js: reads PDFs that have no form fields (loaded only when needed)
+
+ src/dom.ts imports nothing; every UI file imports it (helpers, download, the storage prefix NS).
 ```
 
 Notes on the diagram, checked against the code:
 
-- `main.ts` chooses the PDF writer. A smart form is written by `src/smartform/form-pdf.ts`. An uploaded PDF template is written by `src/form/build.ts`. Every other form on the canvas (a placed-by-hand form, a Blank form, the sample) is written by the same smart-form writer, so every download has Check form, Reset form, Generate QR Code, Print Form and the scripts.
-- The Fill step uses `src/form/rules.ts` for "required" and "applies now". `src/fill/` is used by `studio-qr.ts` to run the form's own scripts for Generate QR Code.
-- `src/countries/` holds the country-version logic (`merge.ts`, `store.ts`). The canvas and `main.ts` use it.
+- `app.ts` chooses the PDF writer. A smart form is written by the smart-form writer in `src/pdf.ts` (`buildFormPdf`). An uploaded PDF template is written by the design writer in the same file (`buildPdf`). Every other form on the canvas (a placed-by-hand form, a Blank form, the sample) is written by the smart-form writer, so every download has Check form, Reset form, Generate QR Code and Print Form.
+- The Fill step uses `src/model.ts` for "required" and "applies now". `src/fill.ts` is used by the Generate QR Code step in `app.ts` to run the form's own scripts.
+- `src/countries.ts` holds the country-version logic. The editor, storage and `app.ts` use it.
+- Six files import each other in a loop: `editor.ts`, `layout.ts`, `rules-ui.ts`, `storage.ts`, `countries.ts` and `form-file.ts` (for example the layout engine uses the one-line-questions helpers that live in the editor). It works in the dev server and in the built site (both tested); `model.ts`, `dom.ts`, `lists.ts` and `pdf-read.ts` are at the bottom and import nothing of the app. Nothing imports `app.ts`.
+- Every merged file starts with a table of contents and keeps each source file's own top comment as a section header (`// ===== from <old file> =====`), so the old file names in the comments point to a section.
 
 ### Where data lives
 
 - Browser storage: `localStorage` keys, and the IndexedDB database `smartform-studio:studio-images`. Every key starts with `smartform-studio:` (the prefix is `NS` in `src/dom.ts`), because other GitHub Pages apps share the same address.
 - `countries.json`: country versions of the forms, one entry per country. The `BASE` entry holds changes for every country. A country's entry lists only what differs.
-- `src/canvas/smartforms.json`: the built-in smart forms (14 forms and the shared lists).
+- `src/smartforms.json`: the built-in smart forms (14 forms and the shared lists).
 - `local/`: forms for the dev server only. `local/sg-lc.json` (the Local LC form) is tracked and included; any other file you put in `local/` stays private (git-ignored). See the last section.
 
 ## File map
 
-Every tracked file: 105 files, 3887.8 KB in total (sizes are the real file sizes divided by 1024; a folder total is added from exact bytes, so it can differ by 0.1 from the sum of the rounded rows). "Needed to run?" means:
+
+Every tracked file: 55 files, 3863.8 KB in total (sizes are the real file sizes divided by 1024; a folder total is added from exact bytes, so it can differ by 0.1 from the sum of the rounded rows). "Needed to run?" means:
+
 
 - **Yes**: the app will not build or run without it.
 - **Build only**: needed for `npm run build` (type-checking), not by the browser.
@@ -77,20 +83,16 @@ Totals by folder:
 
 | Folder | Files | KB |
 |---|---:|---:|
-| Root | 8 | 88.0 |
+| Root | 8 | 84.9 |
 | .github/workflows | 1 | 0.6 |
-| laptop | 4 | 1092.6 |
+| laptop | 4 | 1066.5 |
 | local | 1 | 134.1 |
-| pdfbuild | 1 | 15.8 |
-| scripts | 2 | 9.9 |
-| src | 11 | 151.4 |
-| src/canvas | 26 | 699.8 |
-| src/countries | 2 | 71.7 |
-| src/fill | 3 | 18.1 |
+| pdfbuild | 1 | 16.2 |
+| scripts | 3 | 12.8 |
+| src | 18 | 1086.8 |
 | src/fill/gen | 16 | 1348.9 |
-| src/form | 10 | 91.9 |
-| src/smartform | 8 | 165.0 |
-| **All** | **105** | **3887.8** |
+| src/smartform | 3 | 113.2 |
+| **All** | **55** | **3863.8** |
 
 Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_modules/`, `dist/` and any file in `local/` other than `sg-lc.json` are not in git.
 
@@ -98,22 +100,22 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
-| `.gitignore` | 0.1 | Keeps node_modules, dist, public/standard_fonts, logs and everything in local/ except local/sg-lc.json out of git. | Optional |
-| `README.md` | 22.1 | This file. | Optional |
-| `countries.json` | 0.3 | The country versions of the forms: one entry per country (`BASE`, `SG`, `CN`, `HK`, `ID`, `TW`); each lists only what differs. | Optional |
-| `index.html` | 11.9 | The page: toolbar, steps, panels, help text. Loads src/main.ts. | Yes |
+| `.gitignore` | <0.1 | Keeps node_modules, dist, public/standard_fonts, logs and everything in local/ except local/sg-lc.json out of git. | Optional |
+| `countries.json` | 0.3 | The country versions of the forms: one entry per country (`BASE`, `SG`, `CN`, `HK`, `ID`, `TW`); each lists only what differs. Save as default writes one entry. | Optional |
+| `index.html` | 11.9 | The page: toolbar, steps, panels, help text. Loads src/app.ts. | Yes |
 | `package-lock.json` | 51.5 | Exact dependency versions. Recommended. `npm install` recreates it if missing (CI uses `npm ci`, which needs it). | Optional |
 | `package.json` | 0.8 | Scripts (dev, laptop, build, preview) and the 5 dependencies (pdf-lib, pdfjs-dist, @types/node, typescript, vite). | Yes |
+| `README.md` | 18.7 | This file. | Optional |
 | `tsconfig.json` | 0.5 | TypeScript settings. `npm run build` type-checks with it first. | Build only |
 | `vite.config.ts` | 1.1 | Vite settings: relative base, build input, and the Content-Security-Policy added to the built page. | Yes |
-| **Root: 8 files** | **87.2** | | |
+| **Root: 8 files** | **84.9** | | |
 
 ### .github/workflows/
 
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
 | `pages.yml` | 0.6 | Builds the site and publishes it to GitHub Pages on every push to main. | Optional |
-| **.github/workflows: 1 files** | **0.6** | | |
+| **.github/workflows: 1 file** | **0.6** | | |
 
 ### laptop/
 
@@ -121,97 +123,56 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 |---|---:|---|---|
 | `README.md` | 6.8 | Step-by-step guide for the laptop, with the part list and the checksum (written by `npm run laptop`). | Optional |
 | `studio-part-1.txt` | 781.3 | GENERATED. First part of the project as text, for copying by hand. Do not edit. | Optional |
-| `studio-part-2.txt` | 284.6 | GENERATED. Second part. Do not edit. | Optional |
+| `studio-part-2.txt` | 258.4 | GENERATED. Second part. Do not edit. | Optional |
 | `unpack.py` | 19.9 | Checks the parts, writes the project files, then (with `--run`) runs npm ci, npm run build and starts the Studio on 127.0.0.1:8080. | Optional |
-| **laptop: 4 files** | **1086.7** | | |
+| **laptop: 4 files** | **1066.5** | | |
 
 ### local/
 
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
 | `sg-lc.json` | 134.1 | The Local LC form (a copy of a bank's LC application form). Offered in the form menu by the dev server only (`npm run dev`), never in the built site. `unpack.py --update` overwrites it with this version and never removes other files in `local/`. | Optional |
-| **local: 1 files** | **134.1** | | |
+| **local: 1 file** | **134.1** | | |
 
 ### pdfbuild/
 
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
-| `scripts.js` | 15.8 | The eight Acrobat scripts written into every PDF (rules, payload, qr, check-form, before-save, reset-form, generate-qr, print-form), one section each, starting at a `// ==== <name> ====` line. | Yes |
-| **pdfbuild: 1 file** | **15.8** | | |
+| `scripts.js` | 16.2 | The eight Acrobat scripts written into every PDF (rules, payload, qr, check-form, before-save, reset-form, generate-qr, print-form), one section each, starting at a `// ==== <name> ====` line. Read by name in src/pdf.ts. | Yes |
+| **pdfbuild: 1 file** | **16.2** | | |
 
 ### scripts/
 
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
-| `check-script-fill.mjs` | 1.7 | `node scripts/check-script-fill.mjs [folder]`: exits 1 if a question label or title in a form file can break or run inside the exported PDF's script. | Optional |
-| `dev-save.ts` | 5.7 | Dev server only (used by vite.config.ts, never in the built site): the `/__studio/save` endpoint behind Save as default. Writes only `local/<name>.json` or one country's entry in `countries.json`, same-origin requests only, keeps the old `local/` file in `local/backup/`. | Optional |
+| `check-script-fill.mjs` | 1.6 | `node scripts/check-script-fill.mjs [folder]`: exits 1 if a question label or title in a form file can break or run inside the exported PDF's script. | Optional |
+| `dev-save.ts` | 7.0 | Dev server only (used by vite.config.ts, never in the built site): the `/__studio/save` endpoint behind Save as default. Writes only `local/<name>.json` or one country's entry in `countries.json`, same-origin requests only, keeps the old `local/` file in `local/backup/`. | Optional |
 | `make-laptop-bundle.mjs` | 4.2 | `npm run laptop`: packs every tracked file except laptop/ and .github/ into laptop/studio-part-*.txt. | Optional |
-| **scripts: 3 files** | **11.6** | | |
+| **scripts: 3 files** | **12.8** | | |
 
 ### src/
 
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
-| `dom.ts` | 1.1 | Small DOM helpers, file download, and the storage prefix NS ("smartform-studio:"). | Yes |
-| `lc.ts` | 18.6 | The hand-built Documentary Credit application form and its sample answers. | Yes |
+| `app.ts` | 71.8 | The app: Design / Fill steps, form menu, country scope, save and export, the Form builder / Code / PDF columns, and Generate QR Code in the Fill step (runs the form's script, draws the code on the PDF). | Yes |
+| `countries.ts` | 72.3 | Country versions: merges a country's entry into the base forms and works out the changes to record; the country list; reads countries.json and the copies edited in this browser. | Yes |
+| `dom.ts` | 1.1 | Small DOM helpers, file download, and the storage prefix NS ("smartform-studio:"). Its own file because every UI file imports it. | Yes |
+| `editor.css` | 44.5 | Styles for the Design canvas, panels, inspector and code pane. | Yes |
+| `editor.ts` | 225.1 | The Design editor: add/outline/pages panels, drag and resize, inspector, modes; draws the laid-out form as SVG pages; snap guides; the in-place edits to a form; several one-line questions in one box; the draggable column divider. | Yes |
+| `fill.ts` | 19.0 | The Fill step's engine: a stand-in for Acrobat's document (doc), the runner of one form's own Acrobat scripts (engine), and the engine for an edited smart form (edited). The scripts are src/fill/gen/*.ts. | Yes |
+| `form-file.ts` | 23.2 | Writes a form as an lc-form Python form file, reads one back (so editing the code changes the canvas), and the code pane beside the pages. | Yes |
+| `layout.ts` | 80.5 | The layout engine: where every section, question and box goes on the pages. | Yes |
 | `lists.ts` | 4.5 | Standard drop-down lists: currency codes and country names. | Yes |
-| `main.ts` | 62.1 | The app: Design / Fill steps, form menu, country scope, save and export. | Yes |
-| `panes.ts` | 2.8 | The Form builder / Code / PDF columns and their collapse buttons. | Yes |
-| `pdf.ts` | 1.6 | Table of contents for src/form/: one place the rest of the app imports from. | Yes |
-| `resizer.ts` | 5.3 | One draggable divider for every resizable column (mouse and keyboard). | Yes |
-| `sample.ts` | 9.0 | Sample forms and believable sample answers ("Fill with sample"). | Yes |
-| `studio-qr.ts` | 6.6 | Generate QR Code in the Fill step: runs the form's script, draws the code on the PDF. | Yes |
-| `styles.css` | 23.9 | Styles for the page, toolbar, panels and Fill step. | Yes |
-| `text.ts` | 15.9 | Reads PDFs with no form fields (pdf.js): text, label/value pairs, blanks. Loaded only when needed. | Yes |
-| **src: 11 files** | **148.0** | | |
-
-### src/canvas/
-
-| File | KB | What it does | Needed to run? |
-|---|---:|---|---|
-| `canvas.css` | 44.5 | Styles for the Design canvas, panels, inspector and code pane. | Yes |
-| `canvas.ts` | 203.2 | The Design editor: add/outline/pages panels, drag and resize, inspector, modes. | Yes |
-| `clean-form.ts` | 8.8 | Makes a form from outside (saved copy, imported PDF, country file) safe, or drops bad parts. | Yes |
-| `code-pane.ts` | 5.0 | The code pane beside the pages: shows the form file, reads edits back. | Yes |
-| `conditions.ts` | 36.4 | Rules in plain words: Optional / Always required / Only if, and the IF / THEN cards. | Yes |
-| `edit.ts` | 6.6 | The few in-place edits to a form (find a question, who depends on it, avoid rule loops). | Yes |
-| `form-file.ts` | 5.9 | Writes a form as an lc-form Python form file (forms/<name>_form.py). | Yes |
-| `forms.ts` | 3.5 | Loads the built-in forms (smartforms.json) and, in dev only, the forms in local/ (with their file names, and the pictures stored inside them). | Yes |
-| `guides.ts` | 1.9 | Alignment guides and snapping while a box is dragged or resized. | Yes |
-| `if-then.ts` | 6.5 | Groups rules by the question that decides them (the IF / THEN view). | Yes |
-| `image-store.ts` | 8.7 | Stores uploaded pictures by SHA-256 hash in memory and IndexedDB; cleans each file on the way in. | Yes |
-| `images-of.ts` | 0.4 | Lists the picture hashes a form uses. | Yes |
-| `latest.ts` | 0.5 | Helper: when async jobs overlap, only the newest one is applied. | Yes |
-| `layout.ts` | 80.6 | The layout engine: where every section, question and box goes on the pages. | Yes |
-| `legacy-copy.ts` | 1.2 | Converts an older saved form shape to the current one when it is opened. | Yes |
-| `lines.ts` | 1.7 | Several one-line questions combined in one box ("lines"). | Yes |
 | `metrics.json` | 25.9 | Helvetica/Arial character widths, used by layout.ts to measure text. | Yes |
-| `open-form.ts` | 2.0 | Safe opening of an outside form: clean, load pictures, dry-run, then swap in. | Yes |
-| `read-form-file.ts` | 11.5 | Reads a form file (Python) back into a form, so editing the code changes the canvas. | Yes |
-| `render.ts` | 5.6 | Draws the laid-out form as SVG pages. | Yes |
-| `review.ts` | 10.3 | Design review: problems and tips about a form. | Yes |
+| `model.ts` | 17.5 | The form model: question, rule, section, template, answer formats, text helpers, and "is this question required / does it apply right now?". No PDF code. | Yes |
+| `pdf-read.ts` | 15.9 | Reads PDFs with no form fields (pdf.js): text, label/value pairs, blanks. Loaded only when needed. | Yes |
+| `pdf.ts` | 129.2 | Every PDF the studio writes or reads (pdf-lib): the design PDF, the smart forms' PDFs with their Acrobat scripts, the main-menu PDF, the page look, dates, red frames, reading a filled PDF back, uploads. | Yes |
+| `rules-ui.ts` | 53.8 | Rules in plain words (Optional / Always required / Only if, the IF / THEN cards), grouping rules by the deciding question, and the design review. | Yes |
+| `samples.ts` | 28.2 | The hand-built Documentary Credit application form and the guarantee sample, with believable sample answers ("Fill with sample"). | Yes |
 | `smartforms.json` | 204.5 | DATA. The 14 built-in smart forms and the shared lists (currencies, countries). Paste whole. | Yes |
-| `version-diff.ts` | 1.9 | Plain-words differences between a saved version and the working copy. | Yes |
-| `versions-panel.ts` | 9.9 | The Versions tab: save, restore, rename, delete, make default (in the dev server, make default also writes the form's file). | Yes |
-| `versions.ts` | 7.0 | Saved versions of a form (browser storage), with size caps and safe reading. | Yes |
-| **src/canvas: 26 files** | **685.5** | | |
-
-### src/countries/
-
-| File | KB | What it does | Needed to run? |
-|---|---:|---|---|
-| `merge.ts` | 67.2 | Country versions: merges a country file into the base forms, and works out the changes to record. | Yes |
-| `store.ts` | 4.6 | Country list; reads countries.json and the copies edited in this browser. | Yes |
-| **src/countries: 2 files** | **71.7** | | |
-
-### src/fill/
-
-| File | KB | What it does | Needed to run? |
-|---|---:|---|---|
-| `doc.ts` | 7.7 | A stand-in for Acrobat's document (fields, getField, etc.) so the forms' scripts can run in the browser. | Yes |
-| `edited.ts` | 1.4 | Fill engine for an edited smart form: builds the script from the edited form's data. | Yes |
-| `engine.ts` | 9.0 | Runs one form's own Acrobat scripts against doc.ts (events, calculate, buttons). | Yes |
-| **src/fill: 3 files** | **18.1** | | |
+| `storage.ts` | 45.8 | What the studio keeps: saved versions and their panel, uploaded pictures (by hash, in memory and IndexedDB), the built-in smart forms and the dev-only Local forms, and making a form from outside safe to open. | Yes |
+| `styles.css` | 23.9 | Styles for the page, toolbar, panels and Fill step. | Yes |
+| **src: 18 files** | **1086.8** | | |
 
 ### src/fill/gen/
 
@@ -235,39 +196,18 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 | `sblc_form.ts` | 84.5 | GENERATED. Acrobat scripts for Standby Letter of Credit Application. Do not edit. | Optional |
 | **src/fill/gen: 16 files** | **1348.9** | | |
 
-### src/form/
-
-| File | KB | What it does | Needed to run? |
-|---|---:|---|---|
-| `acrobat-script.ts` | 13.5 | Writes the checks into the PDF as Acrobat JavaScript (loads pdfbuild/scripts.js). | Yes |
-| `build.ts` | 35.9 | Builds a fillable PDF (pdf-lib) from a form description; stores the description inside it. | Yes |
-| `dates.ts` | 3.9 | Date questions: drop-down of real dates plus Acrobat's calendar box. | Yes |
-| `look.ts` | 2.7 | Page size, margins, colours and drawing helpers for the PDF. | Yes |
-| `read.ts` | 4.0 | Reads a filled PDF back: every answer with its question. | Yes |
-| `red-frames.ts` | 7.2 | Red frames and grey shading that work without JavaScript (tick-box copies). | Yes |
-| `rules.ts` | 1.5 | "Is this question required / does it apply right now?" in TypeScript. | Yes |
-| `stored-template.ts` | 1.7 | Stores the form description inside its PDF and reads it out again. | Yes |
-| `types.ts` | 15.4 | The vocabulary: question, rule, section, template, answer formats, text helpers. | Yes |
-| `upload.ts` | 6.1 | Turns an uploaded PDF into a form description. | Yes |
-| **src/form: 10 files** | **91.9** | | |
-
 ### src/smartform/
 
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
 | `acrobat-js.ts` | 112.0 | GENERATED. Acrobat script texts and the menu script used when writing smart-form PDFs. Paste whole. | Yes |
-| `edited.ts` | 1.0 | Tells whether a smart form still equals the built-in one or has been edited. | Yes |
-| `form-pdf.ts` | 25.2 | Writes one smart form as a fillable PDF with its Acrobat scripts (pdf-lib). | Yes |
-| `labels-patch.d.ts` | 0.1 | Type declaration for labels-patch.js. | Build only |
+| `labels-patch.d.ts` | <0.1 | Type declaration for labels-patch.js. | Build only |
 | `labels-patch.js` | 1.1 | Adds the questions' wording to the QR payload script for edited forms. | Yes |
-| `menu-pdf.ts` | 12.6 | Writes the main-menu PDF: one menu page plus every form. | Yes |
-| `rules.ts` | 11.3 | Fills in the rules table and document script for one form. | Yes |
-| `text.ts` | 1.7 | Small number/text helpers shared by the PDF writers. | Yes |
-| **src/smartform: 8 files** | **165.0** | | |
+| **src/smartform: 3 files** | **113.2** | | |
 
 ## Copy to a laptop by hand
 
-For a laptop that cannot download files or use git, but can open github.com and has Node.js and Python: `laptop/` holds the whole project as a few big text parts plus `unpack.py`. You copy each one from GitHub's Raw view into Notepad, then one command (`py unpack.py --run`) rebuilds the project, installs it and starts the Studio. Step by step, with the checksum to compare: [laptop/README.md](laptop/README.md).
+For a laptop that cannot download files or use git, but can open github.com and has Node.js and Python: `laptop/` holds the whole project as a few big text parts plus `unpack.py`. You copy each one from GitHub's Raw view into Notepad, then one command (`py unpack.py --run`) rebuilds the project, installs it and starts the Studio on `http://localhost:8080/`. Step by step: `laptop/README.md`.
 
 After you change any tracked file, run `npm run laptop` and commit the new `laptop/studio-part-*.txt` (and the checksum line it writes into `laptop/README.md`) before you push. The parts are generated: never edit them by hand.
 
@@ -276,29 +216,27 @@ After you change any tracked file, run `npm run laptop` and commit the new `lapt
 The manual route, file by file. (The bundle above does all of this for you.) Copy in this order.
 
 1. Root files: `package.json`, `package-lock.json` (optional), `tsconfig.json`, `vite.config.ts`, `index.html`, `.gitignore`.
-2. `pdfbuild/scripts.js` (one file).
-3. `countries.json` (optional).
-4. `src/` top-level files: `main.ts`, `dom.ts`, `pdf.ts`, `panes.ts`, `resizer.ts`, `sample.ts`, `lc.ts`, `lists.ts`, `studio-qr.ts`, `text.ts`, `styles.css`.
-5. `src/form/`, `src/countries/`, `src/smartform/`.
-6. `src/canvas/` (includes the two data files `smartforms.json` and `metrics.json`).
-7. `src/fill/` (`doc.ts`, `edited.ts`, `engine.ts`), then `src/fill/gen/`.
+2. `pdfbuild/scripts.js` (one file) and `countries.json` (optional).
+3. `src/` top-level files: `app.ts`, `editor.ts`, `layout.ts`, `rules-ui.ts`, `storage.ts`, `countries.ts`, `form-file.ts`, `model.ts`, `pdf.ts`, `pdf-read.ts`, `fill.ts`, `samples.ts`, `dom.ts`, `lists.ts`, `styles.css`, `editor.css`, and the two data files `smartforms.json` and `metrics.json`.
+4. `src/smartform/` (`acrobat-js.ts`, `labels-patch.js`, `labels-patch.d.ts`).
+5. `src/fill/gen/`.
 
-Folders you must create: `pdfbuild`, `src/canvas`, `src/countries`, `src/fill/gen`, `src/form`, `src/smartform`. Also create `local/` and copy `local/sg-lc.json` into it (optional: the Local LC form, dev server only). Do not create `public/`, `node_modules/` or `dist/`; they are made when needed. (`.github/workflows/pages.yml` is only for GitHub Pages; skip it on a work laptop.)
+Folders you must create: `pdfbuild`, `src/fill/gen`, `src/smartform`. Also create `local/` and copy `local/sg-lc.json` into it (optional: the Local LC form, dev server only). Do not create `public/`, `node_modules/` or `dist/`; they are made when needed. (`.github/workflows/pages.yml` is only for publishing on GitHub Pages.)
 
 The 10 biggest files (the long pastes):
 
-1. `src/canvas/smartforms.json` - 205 KB
-2. `src/canvas/canvas.ts` - 193 KB
+1. `src/editor.ts` - 225 KB
+2. `src/smartforms.json` - 205 KB
 3. `src/fill/gen/lc_pipe_form.ts` - 134 KB
-4. `src/smartform/acrobat-js.ts` - 112 KB
-5. `src/fill/gen/lc_form.ts` - 111 KB
-6. `src/fill/gen/eblc_form.ts` - 98 KB
-7. `src/fill/gen/import_financing_form.ts` - 96 KB
-8. `src/fill/gen/obc_form.ts` - 94 KB
-9. `src/fill/gen/bg_form.ts` - 92 KB
-10. `src/fill/gen/export_financing_form.ts` - 87 KB
+4. `src/pdf.ts` - 129 KB
+5. `src/smartform/acrobat-js.ts` - 112 KB
+6. `src/fill/gen/lc_form.ts` - 111 KB
+7. `src/fill/gen/eblc_form.ts` - 98 KB
+8. `src/fill/gen/import_financing_form.ts` - 96 KB
+9. `src/fill/gen/obc_form.ts` - 94 KB
+10. `src/fill/gen/bg_form.ts` - 92 KB
 
-`src/fill/gen/*.ts`, `src/smartform/acrobat-js.ts` and `src/canvas/smartforms.json` are generated data. Paste them whole. Do not edit them. They are produced by scripts in the lc-form project, which is not in this repo, so a damaged copy cannot be regenerated here: copy again from the original.
+`src/fill/gen/*.ts`, `src/smartform/acrobat-js.ts` and `src/smartforms.json` are generated data. Paste them whole. Do not edit them. They are produced by scripts in the lc-form project, which is not in this repo, so a damaged copy cannot be regenerated here: copy again from the original.
 
 Check after copying:
 
