@@ -33,16 +33,21 @@ export function groupSmartForms(forms: SmartForm[]): { label: string; forms: Sma
 export const smartFormLabel = (f: SmartForm) => (f.file === "lc_pipe_form.py" ? `${f.form.title} (pipe-delimited QR)` : f.form.title);
 
 /** Forms copied from a bank's own files, kept in the git-ignored local/ folder: offered in the dev server only (a build or the laptop bundle never holds them). */
-export const LOCAL_FORMS: Template[] = import.meta.env.DEV
-  ? Object.values(import.meta.glob<Template>("../../local/*.json", { eager: true, import: "default" }))
-  : [];
+const LOCAL_GLOB = import.meta.env.DEV ? import.meta.glob<Template>("../../local/*.json", { eager: true, import: "default" }) : {}; // (read again every time the dev server starts)
+export const LOCAL_FORMS: Template[] = Object.values(LOCAL_GLOB);
+/** The file name (sg-lc.json) of each Local form, in the same order: where Save as default writes it back. */
+export const LOCAL_FILES: string[] = Object.keys(LOCAL_GLOB).map(k => k.split("/").pop()!);
 export const LOCAL_WARNING = "This form holds bank content: keep it on this computer.";
-/** A Local form may carry its logo inside the file (`logo.src`, base64): store the picture and refer to it by its hash, as an uploaded logo is. */
-export async function withLogo(t: Template): Promise<Template> {
-  const lg = t.logo as (Template["logo"] & { src?: string }) | undefined;
-  if (!lg?.src) return t;
-  const bytes = Uint8Array.from(atob(lg.src), c => c.charCodeAt(0)), put = await putImage(new Blob([bytes], { type: "image/jpeg" }));
-  delete lg.src;
-  Object.assign(lg, { img: put.img, mime: put.mime, pw: put.pw, ph: put.ph });
+/** A Local form carries its pictures inside the file (`src`, base64, on the logo and on image blocks): store each picture and refer to it by its hash, as an uploaded one is.
+ *  `kept` (optional) remembers each picture's base64 by hash, so Save as default can write the file's own bytes back. */
+export async function withLogo(t: Template, kept?: Map<string, string>): Promise<Template> {
+  const items = [t.logo, ...t.sections.flatMap(s => s.blocks ?? []).filter(b => b.type === "image")] as (({ src?: string; img: string; mime: string; pw: number; ph: number }) | undefined)[];
+  for (const it of items) {
+    if (!it?.src) continue;
+    const src = it.src, bytes = Uint8Array.from(atob(src), c => c.charCodeAt(0)), put = await putImage(new Blob([bytes], { type: "image/jpeg" }));
+    delete it.src;
+    Object.assign(it, { img: put.img, mime: put.mime, pw: put.pw, ph: put.ph });
+    kept?.set(put.img, src);
+  }
   return t;
 }

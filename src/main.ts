@@ -11,14 +11,14 @@ import { panes } from "./panes";
 import { applyForm, mountCanvas, render as renderCanvas, resetCanvas, setFormCode, showVersions } from "./canvas/canvas";
 import { defaultOf, nextNumber } from "./canvas/versions";
 import { compareForms } from "./canvas/version-diff";
-import { LOCAL_FORMS, LOCAL_WARNING, withLogo, SMART_FORMS, groupSmartForms, smartFormLabel } from "./canvas/forms";
+import { LOCAL_FILES, LOCAL_FORMS, LOCAL_WARNING, withLogo, SMART_FORMS, groupSmartForms, smartFormLabel } from "./canvas/forms";
 import { formFile, formFileName } from "./canvas/form-file";
 import { allCountries, COUNTRY_MATRIX, COUNTRY_NAMES, inButtonOrder, saveCountry, editedHere, problems, baseChanges, baseEditedHere, baseText, saveBase } from "./countries/store";
 import { makeDefaultLabel, saveNow, type VersionsDeps } from "./canvas/versions-panel";
 import { baseCode, canon, changedIds, matchSections, designOf, designPart, differingCountries, differingIn, forCountry, mergeCountry, readCountry, tidy, mergeVersion, nameFor, overrides, recordIn, revertDesign, revertQuestion, revertSection, sectionKeys, updateIn, type CountryFile } from "./countries/merge";
 import { writePdf } from "./canvas/write-pdf";
 import { isFixed } from "./canvas/layout";
-import { preload, storeStatus } from "./canvas/image-store";
+import { imageBytes, preload, storeStatus } from "./canvas/image-store";
 import { MENU } from "./smartform/acrobat-js";
 import { hashesOf } from "./canvas/images-of";
 import { cleanForm } from "./canvas/clean-form";
@@ -45,6 +45,7 @@ const $ = <T extends HTMLElement>(s: string) => document.querySelector(s) as T;
 
 /** True while a form copied into local/ is open (set where the form picker opens one): every download then says it holds bank content. */
 let localOpen = false;
+let localFile: string | undefined, localSrcs = new Map<string, string>(); // the Local form's file (sg-lc.json) and its pictures (hash -> base64) as the file held them (Save as default writes it back)
 const download: typeof saveFile = (...a) => { if (localOpen) infoBox(LOCAL_WARNING); saveFile(...a); };
 const smartForm = (file: string) => SMART_FORMS.find(f => f.file === file)!;
 const SHOWCASE = smartForm("lc_form.py");
@@ -510,7 +511,38 @@ const versionDeps: VersionsDeps = {
   askDefault: () => askDefault(),
   compare: v => compareForms(cleanForm(versionForm(v.data)), cleanForm(t)),
   refresh: () => paintMakeDefault(),
+  toDisk: import.meta.env.DEV ? toDisk : undefined, // (the built site has no such call: the dev server is the only thing that can write a file)
 };
+
+/** Dev server only: the files Save as default writes. A Local form: its own file, in the format local/*.json holds (a copy of the form, the logo as base64 `src`). A smart form: the changes files that were edited. */
+async function toDisk() {
+  const out: { path: string; content: string }[] = [];
+  if (isSmart()) for (const c of files().filter(editedFile)) out.push({ path: `countries/${c.country || "BASE"}.json`, content: changesText(c) });
+  else if (localFile) {
+    const f = cleanForm(t);
+    // every picture the form refers to goes into the file itself (`src`, base64), so the file is complete on another computer
+    for (const it of [f.logo, ...f.sections.flatMap(x => x.blocks ?? []).filter(x => x.type === "image")] as ({ img: string; src?: string } | undefined)[]) {
+      if (!it?.img) continue;
+      let src = localSrcs.get(it.img); // the same picture as the file held: its own bytes, not a second re-encode
+      if (!src) {
+        const im = await imageBytes(it.img);
+        if (!im) throw new Error("a picture is not available in this browser");
+        src = btoa(Array.from(im.bytes, b => String.fromCharCode(b)).join(""));
+      }
+      it.src = src; it.img = "";
+    }
+    out.push({ path: `local/${localFile}`, content: `${JSON.stringify(f, null, 1)}\n` });
+  }
+  if (!out.length) return "";
+  for (const o of out) {
+    let r: Response;
+    try { r = await fetch("/__studio/save", { method: "POST", headers: { "X-Studio-Save": "1", "Content-Type": "application/json" }, body: JSON.stringify(o) }); } catch { throw new Error("the dev server did not answer"); }
+    const j = await r.json().catch(() => ({})) as { ok?: boolean; error?: string };
+    if (!r.ok || !j.ok) throw new Error(j.error ?? `the dev server said ${r.status}`);
+  }
+  if (isSmart()) { for (const c of files()) downloaded.add(c.country); paintStatus(); }
+  return `Wrote ${out.map(o => o.path).join(", ")}${localFile && !isSmart() ? " (previous copy in local/backup/)" : ""}.`;
+}
 
 /** A design part named by the canvas; a section's ("sec:<position>") gets its key, the title underneath. */
 const partOf = (part: string) => designPart(part.replace(/^sec:(\d+)$/, (_, n) => `sec:${n}:${t.file ? [...sectionKeys(below(t.file))].find(([, i]) => i === +n)?.[0] ?? "" : ""}`));
@@ -807,7 +839,7 @@ async function setScope(next: string[]) {
       let f: ReturnType<typeof inCountry>;
       scope = next; country = first; merged = undefined; // look the form up as the new version has it, without switching yet
       try { f = inCountry(t.file!); } finally { scope = wasScope; country = was; merged = wasMerged; }
-      if (!await openForm(opened(f), () => { remember(); values = clone(f.defaults); qr = undefined; localOpen = false; })) { if (wanted === next) wanted = before; return paintCountries(); } // failed (not overtaken): the selection goes back
+      if (!await openForm(opened(f), () => { remember(); values = clone(f.defaults); qr = undefined; localOpen = false; localFile = undefined; })) { if (wanted === next) wanted = before; return paintCountries(); } // failed (not overtaken): the selection goes back
       resetCanvas();
       go(view);
       pristine = JSON.stringify(t);
@@ -820,9 +852,11 @@ async function setScope(next: string[]) {
   paintCountries();
   if (versions().stale.length) infoBox(`${versions().stale.length} change${versions().stale.length === 1 ? "" : "s"} in the ${country ? `${country} and All files` : "All file"} no longer fit the forms: see Review.`);
 }
+/** A changes file as text: what the download button gives, and what Save as default writes to countries/. */
+const changesText = (c: CountryFile) => (c.country ? `${JSON.stringify(c, null, 2)}\n` : baseText(c));
 $("#countryBtn").onclick = () => { // one file per selected country (separate downloads, no zip)
   if (!isSmart()) return $("#fileSave").click(); // no changes file here: the form file
-  for (const c of files()) { downloaded.add(c.country); download(c.country ? `${JSON.stringify(c, null, 2)}\n` : baseText(c), `${c.country || "BASE"}.json`, "application/json"); }
+  for (const c of files()) { downloaded.add(c.country); download(changesText(c), `${c.country || "BASE"}.json`, "application/json"); }
   paintStatus();
   if (files().some(c => Object.values(c.forms ?? {}).some(f => f.logo || Object.values(f.blocks ?? {}).some(b => b?.type === "image")))) infoBox(PICTURES.changes);
 };
@@ -912,9 +946,14 @@ $("#templateSel").onchange = async e => {
     next = opened(f);
     vals = clone(f.defaults);
   }
-  if (v.startsWith("local:")) next = await withLogo(clone(LOCAL_FORMS[+v.slice(6)]));
+  let file: string | undefined; const srcs = new Map<string, string>();
+  if (v.startsWith("local:")) {
+    const raw = clone(LOCAL_FORMS[+v.slice(6)]);
+    file = LOCAL_FILES[+v.slice(6)];
+    next = await withLogo(raw, srcs);
+  }
   if (!next) return paintForm();
-  if (!await openForm(next, () => { values = vals; qr = undefined; localOpen = v.startsWith("local:"); })) return;
+  if (!await openForm(next, () => { values = vals; qr = undefined; localOpen = v.startsWith("local:"); localFile = file; localSrcs = srcs; })) return;
   resetCanvas();
   go(view);
   pristine = JSON.stringify(t);
@@ -932,7 +971,7 @@ $<HTMLInputElement>("#templateIn").onchange = async e => {
       const m = await text();
       return m.blanks(await m.readText(bytes));
     });
-    if (!await openForm(r.template, () => { values = r.values; qr = undefined; localOpen = false; })) return;
+    if (!await openForm(r.template, () => { values = r.values; qr = undefined; localOpen = false; localFile = undefined; })) return;
     resetCanvas();
     go("design");
     pristine = JSON.stringify(t);
@@ -960,7 +999,7 @@ async function pickXfaForm(xfa: Xfa, name: string) {
     h("button", { type: "button", className: "pick", onclick: async () => {
       const { template, values: v } = m.xfaTemplate(xfa, f.code);
       dialog.close();
-      if (!await openForm(template, () => { values = v; qr = undefined; localOpen = false; })) return;
+      if (!await openForm(template, () => { values = v; qr = undefined; localOpen = false; localFile = undefined; })) return;
       resetCanvas();
       go("design");
       pristine = JSON.stringify(t);

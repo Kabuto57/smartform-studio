@@ -21,6 +21,8 @@ export interface VersionsDeps {
   askDefault(): void;
   /** The differences between a version and the working copy, in words. Throws a sentence if the version cannot be read. */
   compare(v: Version): string[];
+  /** Dev server only: writes the form to its file on disk after Save as default. Resolves to a sentence about what was written ("" when there was nothing to write); rejects with why not. */
+  toDisk?(): Promise<string>;
   /** Called whenever the tab draws: the top bar's chip and button follow the stored versions. */
   refresh(): void;
 }
@@ -42,7 +44,9 @@ export function saveNow(d: VersionsDeps, asDefault: boolean, name?: string) {
     if ("why" in r) return d.notify(r.why, true);
     done.push(`Version ${r.version.n} for ${scopeName(s)}`);
   }
-  d.notify(asDefault ? `Saved ${done.join(", ")} and made ${done.length > 1 ? "them the defaults" : "it the default"}.` : `Saved ${done.join(", ")}.`);
+  const said = asDefault ? `Saved ${done.join(", ")} and made ${done.length > 1 ? "them the defaults" : "it the default"}.` : `Saved ${done.join(", ")}.`;
+  d.notify(said);
+  if (asDefault && d.toDisk) d.toDisk().then(m => m && d.notify(`${said} ${m}`), (e: Error) => d.notify(`${said} The file on disk was NOT changed: ${e.message}`, true)); // the browser save stays either way
 }
 /** Reset to default: the default version of the first scope, else the lc-form original. */
 export async function resetToDefault(d: VersionsDeps) {

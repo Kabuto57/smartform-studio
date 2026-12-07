@@ -15,9 +15,9 @@ PDFs you download from it are made on your laptop, so the download works.
 
 <!-- parts:start (written by npm run laptop; do not edit by hand) -->
    - `studio-part-1.txt` (about 800 KB)
-   - `studio-part-2.txt` (about 279 KB)
+   - `studio-part-2.txt` (about 285 KB)
 
-   In step 4 `py unpack.py --run` prints a line `Checksum of all parts: ...` and asks whether it matches. You should see exactly: `9561e56b1ce37e1b83a50e0de1355efef73e86e93f59ee94eb2e369c39aeb817`
+   In step 4 `py unpack.py --run` prints a line `Checksum of all parts: ...` and asks whether it matches. You should see exactly: `b4d1d8fdb5d2e35d0ff4684a73932dd0ee3e05cde14bd2f11908834cfd4a0b35`
    If it differs, a part is not the same as on GitHub (or is from another version): copy the parts again.
 <!-- parts:end -->
 
@@ -86,6 +86,10 @@ If the page does not load, or shows something that is not the Studio, another pr
 
 `py unpack.py` alone only unpacks and prints the three commands to run by hand (`npm ci`, `npm run build`, `py -I -m http.server 8080 --bind 127.0.0.1 -d dist`).
 `py unpack.py --out D:\somewhere` puts the project in another folder.
+
+## Save as default
+
+When you start the Studio with `npm run dev`, Save as default also writes the form to disk: a Local form to its own `local/<name>.json` (the old copy goes to `local/backup/`), a smart form's changes to `countries/<CC>.json`. The built site never writes files.
 
 ## For the maintainer
 

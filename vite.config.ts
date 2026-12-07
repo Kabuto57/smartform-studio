@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 import { defineConfig } from "vite";
+import { devSave } from "./scripts/dev-save";
 
 // Nothing loads or is sent anywhere except the site itself; the preview is drawn on canvases.
 const CSP = [
@@ -15,7 +16,7 @@ const csp = (): Plugin => ({
 
 export default defineConfig({
   base: "./",
-  plugins: [csp()],
+  plugins: [csp(), devSave()],
   optimizeDeps: { include: ["pdf-lib", "pdfjs-dist"] },
   build: {
     target: "es2022", chunkSizeWarningLimit: 1500,

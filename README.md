@@ -80,18 +80,18 @@ Totals by folder:
 | Root | 7 | 86.8 |
 | .github/workflows | 1 | 0.6 |
 | countries | 6 | 0.2 |
-| laptop | 4 | 1080.4 |
+| laptop | 4 | 1086.4 |
 | local | 1 | 134.1 |
 | pdfbuild/js | 8 | 15.6 |
-| scripts | 1 | 4.2 |
-| src | 11 | 148.0 |
-| src/canvas | 26 | 685.5 |
+| scripts | 2 | 9.8 |
+| src | 11 | 150.7 |
+| src/canvas | 26 | 686.6 |
 | src/countries | 2 | 71.7 |
 | src/fill | 3 | 18.1 |
 | src/fill/gen | 16 | 1348.9 |
 | src/form | 10 | 91.9 |
 | src/smartform | 8 | 165.0 |
-| **All** | **104** | **3851.0** |
+| **All** | **105** | **3866.4** |
 
 Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_modules/`, `dist/` and any file in `local/` other than `sg-lc.json` are not in git.
 
@@ -105,8 +105,8 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 | `package-lock.json` | 51.5 | Exact dependency versions. Recommended. `npm install` recreates it if missing (CI uses `npm ci`, which needs it). | Optional |
 | `package.json` | 0.8 | Scripts (dev, laptop, build, preview) and the 5 dependencies (pdf-lib, pdfjs-dist, @types/node, typescript, vite). | Yes |
 | `tsconfig.json` | 0.5 | TypeScript settings. `npm run build` type-checks with it first. | Build only |
-| `vite.config.ts` | 1.0 | Vite settings: relative base, build input, and the Content-Security-Policy added to the built page. | Yes |
-| **Root: 7 files** | **86.8** | | |
+| `vite.config.ts` | 1.1 | Vite settings: relative base, build input, and the Content-Security-Policy added to the built page. | Yes |
+| **Root: 7 files** | **86.9** | | |
 
 ### .github/workflows/
 
@@ -131,11 +131,11 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
-| `README.md` | 6.5 | Step-by-step guide for the laptop, with the part list and the checksum (written by `npm run laptop`). | Optional |
+| `README.md` | 6.8 | Step-by-step guide for the laptop, with the part list and the checksum (written by `npm run laptop`). | Optional |
 | `studio-part-1.txt` | 781.3 | GENERATED. First part of the project as text, for copying by hand. Do not edit. | Optional |
-| `studio-part-2.txt` | 272.6 | GENERATED. Second part. Do not edit. | Optional |
+| `studio-part-2.txt` | 278.4 | GENERATED. Second part. Do not edit. | Optional |
 | `unpack.py` | 19.9 | Checks the parts, writes the project files, then (with `--run`) runs npm ci, npm run build and starts the Studio on 127.0.0.1:8080. | Optional |
-| **laptop: 4 files** | **1080.4** | | |
+| **laptop: 4 files** | **1086.4** | | |
 
 ### local/
 
@@ -162,8 +162,9 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
+| `dev-save.ts` | 5.6 | Dev server only (used by vite.config.ts, never in the built site): the `/__studio/save` endpoint behind Save as default. Writes only `local/<name>.json` or `countries/<CC>.json`, same-origin requests only, keeps the old `local/` file in `local/backup/`. | Optional |
 | `make-laptop-bundle.mjs` | 4.2 | `npm run laptop`: packs every tracked file except laptop/ and .github/ into laptop/studio-part-*.txt. | Optional |
-| **scripts: 1 files** | **4.2** | | |
+| **scripts: 2 files** | **9.8** | | |
 
 ### src/
 
@@ -172,7 +173,7 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 | `dom.ts` | 1.1 | Small DOM helpers, file download, and the storage prefix NS ("smartform-studio:"). | Yes |
 | `lc.ts` | 18.6 | The hand-built Documentary Credit application form and its sample answers. | Yes |
 | `lists.ts` | 4.5 | Standard drop-down lists: currency codes and country names. | Yes |
-| `main.ts` | 58.7 | The app: Design / Fill steps, form menu, country scope, save and export. | Yes |
+| `main.ts` | 61.4 | The app: Design / Fill steps, form menu, country scope, save and export. | Yes |
 | `panes.ts` | 2.8 | The Form builder / Code / PDF columns and their collapse buttons. | Yes |
 | `pdf.ts` | 1.6 | Table of contents for src/form/: one place the rest of the app imports from. | Yes |
 | `resizer.ts` | 5.3 | One draggable divider for every resizable column (mouse and keyboard). | Yes |
@@ -193,7 +194,7 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 | `conditions.ts` | 36.4 | Rules in plain words: Optional / Always required / Only if, and the IF / THEN cards. | Yes |
 | `edit.ts` | 6.6 | The few in-place edits to a form (find a question, who depends on it, avoid rule loops). | Yes |
 | `form-file.ts` | 5.9 | Writes a form as an lc-form Python form file (forms/<name>_form.py). | Yes |
-| `forms.ts` | 2.9 | Loads the built-in forms (smartforms.json) and, in dev only, the forms in local/. | Yes |
+| `forms.ts` | 3.5 | Loads the built-in forms (smartforms.json) and, in dev only, the forms in local/ (with their file names, and the pictures stored inside them). | Yes |
 | `guides.ts` | 1.9 | Alignment guides and snapping while a box is dragged or resized. | Yes |
 | `if-then.ts` | 6.5 | Groups rules by the question that decides them (the IF / THEN view). | Yes |
 | `image-store.ts` | 8.7 | Stores uploaded pictures by SHA-256 hash in memory and IndexedDB; cleans each file on the way in. | Yes |
@@ -209,7 +210,7 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 | `review.ts` | 10.3 | Design review: problems and tips about a form. | Yes |
 | `smartforms.json` | 204.5 | DATA. The 14 built-in smart forms and the shared lists (currencies, countries). Paste whole. | Yes |
 | `version-diff.ts` | 1.9 | Plain-words differences between a saved version and the working copy. | Yes |
-| `versions-panel.ts` | 9.5 | The Versions tab: save, restore, rename, delete, make default. | Yes |
+| `versions-panel.ts` | 9.9 | The Versions tab: save, restore, rename, delete, make default (in the dev server, make default also writes the form's file). | Yes |
 | `versions.ts` | 7.0 | Saved versions of a form (browser storage), with size caps and safe reading. | Yes |
 | `write-pdf.ts` | 5.8 | Writes a plain fillable PDF of the canvas with pdf-lib (no Acrobat scripts). | Yes |
 | **src/canvas: 26 files** | **685.5** | | |
@@ -329,3 +330,5 @@ It must finish with no errors. If it prints a type error naming a file, that fil
 ## Your own forms
 
 Put your own forms as JSON files in `local/` (for example `local/my-form.json`). They show up in the form picker in the dev server (`npm run dev`) only. Only `local/sg-lc.json` (the Local LC form) is committed and included in the laptop bundle; every other file you put in `local/` is git-ignored, so it stays private. None of it is in the built site (`npm run build`). On the laptop, `unpack.py --update` never removes your own files in `local/`; it only overwrites `local/sg-lc.json` with the bundled version.
+
+**Save as default writes the file.** When you run `npm run dev`, Save as default also writes the form to disk: a Local form goes back to its own `local/<name>.json` (the old copy is kept in `local/backup/`, which is git-ignored; logo and pictures are stored inside the file, so it is complete on another computer), and a smart form's changes go to `countries/<CC>.json` (`BASE.json` for All). Next time you start the Studio, picking the form from the menu opens that file. A smart form's copy kept in this browser still wins over the file until you clear it. The built site (`npm run build`, GitHub Pages) has no such endpoint and never writes files.
