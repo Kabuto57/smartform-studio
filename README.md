@@ -46,7 +46,7 @@ npm run build    # type-checks, then builds the site into dist/
 
 Notes on the diagram, checked against the code:
 
-- `main.ts` chooses the PDF writer. A smart form is written by `src/smartform/form-pdf.ts`. An uploaded PDF template is written by `src/form/build.ts`. Any other form on the canvas is written by `src/canvas/write-pdf.ts`.
+- `main.ts` chooses the PDF writer. A smart form is written by `src/smartform/form-pdf.ts`. An uploaded PDF template is written by `src/form/build.ts`. Every other form on the canvas (a placed-by-hand form, a Blank form, the sample) is written by the same smart-form writer, so every download has Check form, Reset form, Generate QR Code, Print Form and the scripts.
 - The Fill step uses `src/form/rules.ts` for "required" and "applies now". `src/fill/` is used by `studio-qr.ts` to run the form's own scripts for Generate QR Code.
 - `src/countries/` holds the country-version logic (`merge.ts`, `store.ts`). The canvas and `main.ts` use it.
 
@@ -212,7 +212,6 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 | `version-diff.ts` | 1.9 | Plain-words differences between a saved version and the working copy. | Yes |
 | `versions-panel.ts` | 9.9 | The Versions tab: save, restore, rename, delete, make default (in the dev server, make default also writes the form's file). | Yes |
 | `versions.ts` | 7.0 | Saved versions of a form (browser storage), with size caps and safe reading. | Yes |
-| `write-pdf.ts` | 5.8 | Writes a plain fillable PDF of the canvas with pdf-lib (no Acrobat scripts). | Yes |
 | **src/canvas: 26 files** | **685.5** | | |
 
 ### src/countries/

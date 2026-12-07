@@ -16,7 +16,6 @@ import { formFile, formFileName } from "./canvas/form-file";
 import { allCountries, COUNTRY_MATRIX, COUNTRY_NAMES, inButtonOrder, saveCountry, editedHere, problems, baseChanges, baseEditedHere, baseText, saveBase } from "./countries/store";
 import { makeDefaultLabel, saveNow, type VersionsDeps } from "./canvas/versions-panel";
 import { baseCode, canon, changedIds, matchSections, designOf, designPart, differingCountries, differingIn, forCountry, mergeCountry, readCountry, tidy, mergeVersion, nameFor, overrides, recordIn, revertDesign, revertQuestion, revertSection, sectionKeys, updateIn, type CountryFile } from "./countries/merge";
-import { writePdf } from "./canvas/write-pdf";
 import { isFixed } from "./canvas/layout";
 import { imageBytes, preload, storeStatus } from "./canvas/image-store";
 import { MENU } from "./smartform/acrobat-js";
@@ -27,9 +26,8 @@ import { latest } from "./canvas/latest";
 import type { Xfa } from "./text";
 import { addQr, codeSvg, generateQr, usable, type Qr } from "./studio-qr";
 
-/** The form as a PDF: an uploaded PDF filled in its own layout, anything else written from the canvas layout. */
-// A copied form (every section placed by hand) is written by the smart forms' writer: hidden blocks stay hidden, moved blocks sit where they move to, lines are lines, dates show as the old form shows them.
-const pdfOf = async (t: Template, v: Values = {}) => (t.base ? buildPdf(t, v) : isFixed(t) ? (await import("./smartform/form-pdf")).buildFormPdf(t, v) : writePdf(t, v));
+/** The form as a PDF: an uploaded PDF filled in its own layout, anything else written by the smart forms' writer (smartform/form-pdf.ts): the canvas layout with Check form, Reset form, Generate QR Code, Print Form, the QR code page and the scripts that colour the answers. */
+const pdfOf = async (t: Template, v: Values = {}) => (t.base ? buildPdf(t, v) : (await import("./smartform/form-pdf")).buildFormPdf(t, v));
 /** The codes Generate QR Code made for the answers now in the form: any change of an answer drops them (like Print Form's "answers have changed"). */
 let qr: Qr | undefined;
 /** The codes, only while the form and answers are the ones they were made from (replacing the form or editing it on the canvas drops them). */

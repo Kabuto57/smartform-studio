@@ -10,6 +10,7 @@ import {
   ACCENT, H, INK, RULE, TEXT, W, WHITE, headerButtons, layout, safe, width, wrap,
   type Look, type PdfField, type Shape, type Widget,
 } from "../canvas/layout";
+import { imageBytes } from "../canvas/image-store";
 import { BAD_CHARS, FORMATS, RULES_ON_CALC, RULES_ON_EVENT } from "./acrobat-js";
 import { documentScript, rulesTable, script } from "./rules";
 import { cp1252, fmt, latin1, num, pdfString, rgbText } from "./text";
@@ -45,6 +46,8 @@ export interface AddOptions {
   js?: (pages: number) => (code: string) => string;
   /** "< Previous page" / "Next page >" run a script (this.pageNum += 1) instead of going to the page: a spawned page loses its GoTo links. */
   scriptLinks?: boolean;
+  /** The drawing commands for a picture (a logo or image block); without it a picture is not drawn (lc-form's forms have none). */
+  image?: (s: Extract<Shape, { t: "image" }>) => string;
 }
 
 /** The date list's choices: every date from the 1st of this month a year ago to the end of this month two years ahead ("15 Mar 2026"). */
@@ -174,9 +177,9 @@ function addScripts(form: Template, answers: Values, laid: ReturnType<typeof lay
 }
 
 /** A page's drawing as PDF drawing commands (layout.py's Page.ops). */
-export function opsOf(shapes: Shape[]): string[] {
+export function opsOf(shapes: Shape[], image?: AddOptions["image"]): string[] {
   return shapes.map(s => {
-    if (s.t === "image") return ""; // ponytail: images are only in the studio's PDF (write-pdf.ts), not lc-form's
+    if (s.t === "image") return image?.(s) ?? ""; // (lc-form's forms have no pictures; the studio's own pass `image`)
     if (s.t === "text") return s.hint ? "" : `BT /${s.bold ? "F2" : "F1"} ${fmt(s.size)} Tf ${s.ls ? `${fmt(s.ls)} Tc ` : ""}${rgbText(s.color)} rg ${fmt(s.x)} ${fmt(s.y)} Td (${pdfString(s.s)}) Tj ${s.ls ? "0 Tc " : ""}ET`;
     if (s.t === "line") return `q ${rgbText(s.color)} RG ${fmt(s.w)} w ${fmt(s.x1)} ${fmt(s.y1)} m ${fmt(s.x2)} ${fmt(s.y2)} l S Q`;
     let op = "q ";
@@ -194,9 +197,9 @@ export function pageFonts(doc: PDFDocument) {
 }
 
 /** Writes a finished page's drawing and its clickable things into its dictionary. */
-export function sealPage(doc: PDFDocument, page: FormPage, f: { helvetica: PDFRef; bold: PDFRef }) {
+export function sealPage(doc: PDFDocument, page: FormPage, f: { helvetica: PDFRef; bold: PDFRef }, pictures: Record<string, PDFRef> = {}) {
   const ctx = doc.context;
-  page.dict.set(PDFName.of("Resources"), ctx.obj({ Font: { F1: f.helvetica, F2: f.bold } }));
+  page.dict.set(PDFName.of("Resources"), ctx.obj({ Font: { F1: f.helvetica, F2: f.bold }, XObject: pictures }));
   page.dict.set(PDFName.of("Contents"), ctx.register(ctx.flateStream(cp1252(page.ops.join(" ")))));
   if (page.annots.length) page.dict.set(PDFName.of("Annots"), ctx.obj(page.annots));
 }
@@ -213,7 +216,7 @@ export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: 
   const fontDict = ctx.obj({ Helvetica: helv, Helv: helv, ZaDb: zapf });
 
   // 1. The pages (the extra QR code page last: widgets refer to it as the page after the last)
-  const page = (kind: "page" | "template", shapes: Shape[]): FormPage => ({ ...opt.makePage(kind), ops: opsOf(shapes), annots: [] });
+  const page = (kind: "page" | "template", shapes: Shape[]): FormPage => ({ ...opt.makePage(kind), ops: opsOf(shapes, opt.image), annots: [] });
   const pages = laid.pages.map(shapes => page("page", shapes));
   const template = page("template", laid.qrExtra);
   const all = [...pages, template];
@@ -356,12 +359,29 @@ export function hiddenPage(doc: PDFDocument) {
 export async function buildFormPdf(form: Template, answers: Values = {}): Promise<Uint8Array> {
   const doc = await PDFDocument.create({ updateMetadata: false });
   const ctx = doc.context;
-  const parts = addForm(doc, form, answers, { makePage: kind => {
-    if (kind === "page") { const p = doc.addPage([W, H]); return { dict: p.node, ref: p.ref }; }
-    return hiddenPage(doc);
-  } });
+  // Pictures (a logo, an image block): each distinct one is embedded once, contained in its box and centred.
+  const pictures: Record<string, PDFRef> = {}, embedded = new Map<string, Awaited<ReturnType<typeof doc.embedPng>> | undefined>();
+  for (const s of layout(form, answers).pages.flat()) {
+    if (s.t !== "image" || embedded.has(s.ref)) continue;
+    const img = await imageBytes(s.ref);
+    try { embedded.set(s.ref, img && (img.mime === "image/png" ? await doc.embedPng(img.bytes) : await doc.embedJpg(img.bytes))); }
+    catch { embedded.set(s.ref, undefined); } // bytes that are not the image they say: the grey box, not a failed export
+  }
+  const parts = addForm(doc, form, answers, {
+    makePage: kind => {
+      if (kind === "page") { const p = doc.addPage([W, H]); return { dict: p.node, ref: p.ref }; }
+      return hiddenPage(doc);
+    },
+    image: s => {
+      const img = embedded.get(s.ref);
+      if (!img) return `q 0.85 g ${fmt(s.x)} ${fmt(s.y)} ${fmt(s.w)} ${fmt(s.h)} re f Q`; // not found: the same grey box as the canvas
+      const k = Math.min(s.w / img.width, s.h / img.height), w = img.width * k, h = img.height * k, name = `Im${Object.keys(pictures).length}`;
+      pictures[name] = img.ref;
+      return `q ${fmt(w)} 0 0 ${fmt(h)} ${fmt(s.x + (s.w - w) / 2)} ${fmt(s.y + (s.h - h) / 2)} cm /${name} Do Q`;
+    },
+  });
   const fonts = pageFonts(doc);
-  for (const p of [...parts.pages, parts.template]) sealPage(doc, p, fonts);
+  for (const p of [...parts.pages, parts.template]) sealPage(doc, p, fonts, pictures);
   doc.setTitle(safe(form.title));
   doc.setCreator("PDF Template Studio");
   stamp(doc, form); // the form's own description, for the bank's workbench
