@@ -9,7 +9,6 @@
 //   src/form/read.ts                   READING A FILLED PDF BACK
 //   src/form/upload.ts                 USING A PDF MADE ELSEWHERE (the studio's "Upload your PDF template")
 //   src/smartform/text.ts              Small helpers the PDF builders share: numbers and text the way lc-form's layout.py writes 
-//   src/smartform/edited.ts            IS THIS FORM STILL THE SMART FORM IT CAME FROM? An edited form (a country version, edits i
 //   src/smartform/rules.ts             STEP 2's TEXT: the rules table and the document script, filled in for one form (lc-form pd
 //   src/smartform/form-pdf.ts          ONE SMART FORM AS A FILLABLE PDF WITH ITS ACROBAT SCRIPTS, built in the browser
 //   src/smartform/menu-pdf.ts          THE MAIN-MENU PDF: one PDF with a menu page and every form, built in the browser
@@ -23,11 +22,10 @@ import {
   type Section, type Value, type Extracted, type Row, type Check,
 } from "./model";
 import { isFixed, noteLines, headerButtons, layout, type RGB, type FixedFrame, type Look, type PdfField, type Shape, type Widget } from "./layout";
-import { SMART_FORMS } from "./storage";
 import { BUTTON_JS, DOCUMENT_JS, PIPE_JS, RULES_ON_CALC, RULES_ON_EVENT, FUNCTIONS, MENU, MENU_JS, TERMS_TEXT } from "./smartform/acrobat-js";
 import { LC } from "./samples";
 import { withLabels } from "./smartform/labels-patch.js";
-import { MAX_PIXELS, claimedSize, imageBytes } from "./storage";
+import { stockForm, MAX_PIXELS, claimedSize, imageBytes } from "./storage";
 import SCRIPTS_JS from "../pdfbuild/scripts.js?raw";
 import * as lay from "./layout";
 import * as acrobatJs from "./smartform/acrobat-js";
@@ -1288,22 +1286,6 @@ export function cp1252(s: string): Uint8Array {
 }
 /** Text as bytes for a box's look (Python's latin-1 with "replace"). */
 export const latin1 = (s: string): Uint8Array => Uint8Array.from(s, ch => (ch.charCodeAt(0) <= 0xff ? ch.charCodeAt(0) : 0x3f));
-
-
-// ===== from src/smartform/edited.ts =============================================================================
-
-// IS THIS FORM STILL THE SMART FORM IT CAME FROM? An edited form (a country version, edits in a changes file, added questions or
-// sections, rules) is any smart form whose description differs from the one copied from lc-form (canvas/smartforms.json).
-
-/** JSON with the keys of every object sorted: equal whatever order the keys were added in. */
-export const canonical = (x: unknown): string => JSON.stringify(x, (_, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : v));
-
-let stock: Map<string, (typeof SMART_FORMS)[number]> | undefined;
-/** The smart form `t` still is (the same description, whatever its file and pdfName say), or undefined for an edited or other form. */
-export function stockForm(t: Template) {
-  stock ??= new Map(SMART_FORMS.map(f => [canonical(f.form), f]));
-  return stock.get(canonical({ ...t, file: undefined, pdfName: undefined }));
-}
 
 
 // ===== from src/smartform/rules.ts ==============================================================================

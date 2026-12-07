@@ -3,21 +3,23 @@
 //   src/panes.ts                       THE STUDIO'S COLUMNS: Form builder | Code | PDF, like Overleaf. Each pane has a title bar:
 //   src/studio-qr.ts                   GENERATE QR CODE IN THE STUDIO'S FILL STEP. The smart forms' answers are put into the fill
 //   src/main.ts                        PDF TEMPLATE STUDIO (index.html)
+//   src/canvas/open-form.ts            Opening a form that came from outside (a saved copy, an imported PDF, another version): cl
 
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
-import { resizer, applyForm, mountCanvas, render as renderCanvas, resetCanvas, setFormCode, showVersions } from "./editor";
+import { resizer, applyForm, mountCanvas, render as renderCanvas, resetCanvas, setFormCode, showVersions, pagesSvg } from "./editor";
+import { review } from "./rules-ui";
 import {
-  SMART_FORMS, defaultOf, nextNumber, compareForms, LOCAL_FILES, LOCAL_FORMS, LOCAL_WARNING, withLogo, groupSmartForms, smartFormLabel,
-  makeDefaultLabel, saveNow, imageBytes, preload, storeStatus, hashesOf, cleanForm, dryRun, opener, latest, type VersionsDeps,
+  SMART_FORMS, defaultOf, nextNumber, LOCAL_FILES, LOCAL_FORMS, LOCAL_WARNING, withLogo, groupSmartForms, smartFormLabel,
+  imageBytes, preload, storeStatus, hashesOf, cleanForm, latest, canonical, stockForm,
 } from "./storage";
-import { canonical, stockForm, buildPdf, importPdf } from "./pdf";
-import { H, W, isFixed, safe } from "./layout";
-import { openForm as openEngine, type Engine } from "./fill";
+import { H, W, isFixed, safe, layout } from "./layout";
+import type { Engine } from "./fill";
 import { BAD_CHARS, FORMATS, KINDS, hasOptions, isActive, isRequired, slug, type Template, type Values, type Field, type Value } from "./model";
 import { download as saveFile, h, NS } from "./dom";
 import { GUARANTEE, sampleFor } from "./samples";
 import { formFile, formFileName } from "./form-file";
 import {
+  compareForms, makeDefaultLabel, saveNow, type VersionsDeps,
   allCountries, COUNTRY_MATRIX, COUNTRY_NAMES, inButtonOrder, saveCountry, editedHere, problems, baseChanges, baseEditedHere, baseText, saveBase,
   baseCode, canon, changedIds, matchSections, designOf, designPart, differingCountries, differingIn, forCountry, mergeCountry, readCountry, tidy,
   mergeVersion, nameFor, overrides, recordIn, revertDesign, revertQuestion, revertSection, sectionKeys, updateIn, type CountryFile,
@@ -107,7 +109,7 @@ function fillIn(eng: Engine, t: Template, values: Values) {
 export async function generateQr(t: Template, values: Values): Promise<Result> {
   const stock = stockForm(t);
   if (!stock && !SMART_FORMS.some(s => s.file === t.file) && !isFixed(t)) return { message: NONE }; // (a copied form runs its own rules like an edited smart form)
-  const eng = stock ? await openEngine(stock.file) : (await import("./fill")).openEdited(t, values);
+  const eng = stock ? await (await import("./fill")).openForm(stock.file) : (await import("./fill")).openEdited(t, values);
   fillIn(eng, t, values);
   eng.press("generate-qr");
   const codes = eng.codes();
@@ -166,6 +168,42 @@ export function codeSvg(rows: string[], n: number) {
 export const usable = (q: Qr | undefined, t: Template, values: Values) => (q && q.key === qrKey(t, values) ? q : undefined);
 
 
+// ===== from src/canvas/open-form.ts (moved here: it draws a form, so it needs the canvas and the review) =============
+
+
+// Opening a form that came from outside (a saved copy, an imported PDF, another version): cleanForm makes it safe, its pictures are loaded,
+// a dry run draws it and reviews it, and only then is it swapped in together with whatever `apply` sets with it. Any failure leaves the previous form; the newest of
+// overlapping opens wins, so a slow older one that finishes later changes nothing.
+
+export interface OpenerDeps {
+  load: (t: Template) => Promise<void>; // reads the form's pictures
+  set: (t: Template) => void;           // makes it the open form
+  fail: (message: string) => void;      // tells the person; the caller puts the selectors back
+  check?: (t: Template) => void;        // proves the form can be drawn; throws if not (default: dryRun)
+  newest?: ReturnType<typeof latest>;   // the ordering to share with other changes that must not be overtaken by (or overtake) an open
+}
+/** Draws the form the way the canvas will (layout, review, the page drawings) without showing it; throws if any step cannot.
+ *  (The PDF writer is left out: it takes about 100 ms on the largest form and only refuses things the review already names, like repeated keys.) */
+export function dryRun(t: Template) {
+  const laid = layout(t, {});
+  review(t, laid);
+  pagesSvg(laid);
+}
+/** Returns open(form, apply?): true when this call opened its form, false when it failed or a newer open took over. */
+export function opener({ load, set, fail, check = dryRun, newest = latest() }: OpenerDeps) {
+  return async (next: Template, apply: () => void = () => {}): Promise<boolean> => {
+    try {
+      const clean = cleanForm(next);
+      return await newest(async () => { await load(clean); check(clean); }, () => { set(clean); apply(); });
+    } catch (err) {
+      fail((err as Error).message);
+      return false;
+    }
+  };
+}
+
+
+
 // ===== from src/main.ts =========================================================================================
 
 // PDF TEMPLATE STUDIO (index.html)
@@ -173,7 +211,7 @@ export const usable = (q: Qr | undefined, t: Template, values: Values) => (q && 
 // the canvas, the PDFs and the exported form file all match. An uploaded PDF keeps its own layout instead.
 
 /** The form as a PDF: an uploaded PDF filled in its own layout, anything else written by the smart forms' writer (smartform/form-pdf.ts): the canvas layout with Check form, Reset form, Generate QR Code, Print Form, the QR code page and the scripts that colour the answers. */
-const pdfOf = async (t: Template, v: Values = {}) => (t.base ? buildPdf(t, v) : (await import("./pdf")).buildFormPdf(t, v));
+const pdfOf = async (t: Template, v: Values = {}) => (t.base ? (await import("./pdf")).buildPdf(t, v) : (await import("./pdf")).buildFormPdf(t, v));
 /** The codes Generate QR Code made for the answers now in the form: any change of an answer drops them (like Print Form's "answers have changed"). */
 let qr: Qr | undefined;
 /** The codes, only while the form and answers are the ones they were made from (replacing the form or editing it on the canvas drops them). */
@@ -1117,7 +1155,7 @@ $<HTMLInputElement>("#templateIn").onchange = async e => {
     const m = await text(),
       xfa = await m.readXfa(bytes).catch(() => undefined);
     if (xfa) return pickXfaForm(xfa, file.name);
-    const r = await importPdf(bytes, file.name, async () => {
+    const r = await (await import("./pdf")).importPdf(bytes, file.name, async () => {
       const m = await text();
       return m.blanks(await m.readText(bytes));
     });

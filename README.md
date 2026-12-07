@@ -18,40 +18,58 @@ npm run build    # type-checks, then builds the site into dist/
 
 ## How it fits together
 
+Imports go one way only: a file imports from files above it in this list, never below. A script checks that there is no import cycle among the `src/*.ts` files (see the note below the graph).
+
 ```
  index.html
      |  loads
      v
- src/app.ts           two steps: Design / Fill; form menu; country scope; save and export;
-     |                the columns; Generate QR Code in the Fill step
-     |
-     +--> src/editor.ts      DESIGN editor: canvas, pages as SVG, snap guides, in-place edits,
-     |      |                the column divider
-     |      +--> src/layout.ts      where every box goes on the pages (the layout engine)
-     |      +--> src/rules-ui.ts    rules in plain words, IF / THEN view, design review
-     |      +--> src/form-file.ts   the form as an lc-form Python file, read back; code pane
-     |
-     +--> src/storage.ts     saved versions, uploaded pictures, the built-in smart forms
-     |                       (src/smartforms.json) and the dev-only local/ forms, opening a form safely
-     +--> src/countries.ts   country versions: merging, recording; reads countries.json
-     |
-     +--> src/model.ts       the form vocabulary and the rules (required? applies?). No PDF code
-     +--> src/pdf.ts         every PDF written or read (pdf-lib). Acrobat scripts: pdfbuild/scripts.js
-     |                       (checks, buttons) and src/smartform/acrobat-js.ts (smart forms, menu)
-     +--> src/fill.ts        in-browser engine: runs the forms' own Acrobat scripts on a stand-in for
-     |                       Acrobat's document; the scripts are src/fill/gen/*.ts
-     +--> src/samples.ts     sample forms and sample answers ("Fill with sample")
-     +--> src/pdf-read.ts    pdf.js: reads PDFs that have no form fields (loaded only when needed)
-
- src/dom.ts imports nothing; every UI file imports it (helpers, download, the storage prefix NS).
+ src/app.ts            (top)  two steps: Design / Fill; form menu; country scope; save and export;
+     |                        the columns; opening a form safely; Generate QR Code in the Fill step
+     v
+ src/editor.ts                DESIGN editor: canvas, pages as SVG, snap guides, the column divider
+     v
+ src/rules-ui.ts              rules in plain words, IF / THEN view, design review
+     v
+ src/pdf.ts   src/fill.ts   src/countries.ts   src/storage.ts   src/form-file.ts   src/pdf-read.ts
+   (every PDF    (in-browser    (country versions,   (saved versions,   (the form as an     (pdf.js; PDFs with
+    written or    engine for      the Versions tab)    pictures, the      lc-form Python      no form fields)
+    read)         the scripts)                         smart forms)       file; code pane)
+     v
+ src/layout.ts                where every box goes on the pages (the layout engine)
+     v
+ src/model.ts                 the form vocabulary, the rules (required? applies?), in-place edits.
+     v                        No PDF code
+ src/dom.ts   src/lists.ts    import nothing (helpers, storage prefix NS; drop-down lists)
+ (src/samples.ts: sample forms and answers; imports only model.ts and lists.ts)
 ```
+
+Imports of every `src/*.ts` file (file -> files it imports; `(type)` = types only, erased at build; `(dynamic)` = loaded with `import()` when first needed):
+
+```
+app.ts        -> editor, rules-ui, storage, layout, model, dom, samples, form-file, countries, smartform/acrobat-js,
+                 pdf (dynamic), fill (dynamic, type), pdf-read (dynamic, type)
+editor.ts     -> layout, model, storage, dom, form-file, rules-ui, countries
+rules-ui.ts   -> dom, model, layout, storage
+pdf.ts        -> model, layout, storage, samples, smartform/acrobat-js, smartform/labels-patch.js
+fill.ts       -> layout, storage, pdf, model (type), fill/gen/buttons, fill/gen/dynamic
+countries.ts  -> storage, model, layout, dom, smartform/acrobat-js, pdf (type)
+storage.ts    -> layout, model, dom
+form-file.ts  -> model, storage, dom
+pdf-read.ts   -> model, lists
+layout.ts     -> model
+samples.ts    -> model, lists
+model.ts, dom.ts, lists.ts -> (nothing)
+```
+
+Inside the middle row of the diagram the order is: `storage` first, then `pdf`, `countries` and `form-file` (each imports `storage`), then `fill` (imports `pdf`); `pdf-read` imports only `model` and `lists`.
 
 Notes on the diagram, checked against the code:
 
-- `app.ts` chooses the PDF writer. A smart form is written by the smart-form writer in `src/pdf.ts` (`buildFormPdf`). An uploaded PDF template is written by the design writer in the same file (`buildPdf`). Every other form on the canvas (a placed-by-hand form, a Blank form, the sample) is written by the smart-form writer, so every download has Check form, Reset form, Generate QR Code and Print Form.
+- `app.ts` chooses the PDF writer. A smart form is written by the smart-form writer in `src/pdf.ts` (`buildFormPdf`). An uploaded PDF template is written by the design writer in the same file (`buildPdf`). Every other form on the canvas (a placed-by-hand form, a Blank form, the sample) is written by the smart-form writer, so every download has Check form, Reset form, Generate QR Code and Print Form. `app.ts` reaches `pdf.ts`, `fill.ts` and `pdf-read.ts` only through `import()`, so none of them is in the first script. `editor.ts` never imports them.
 - The Fill step uses `src/model.ts` for "required" and "applies now". `src/fill.ts` is used by the Generate QR Code step in `app.ts` to run the form's own scripts.
-- `src/countries.ts` holds the country-version logic. The editor, storage and `app.ts` use it.
-- Six files import each other in a loop: `editor.ts`, `layout.ts`, `rules-ui.ts`, `storage.ts`, `countries.ts` and `form-file.ts` (for example the layout engine uses the one-line-questions helpers that live in the editor). It works in the dev server and in the built site (both tested); `model.ts`, `dom.ts`, `lists.ts` and `pdf-read.ts` are at the bottom and import nothing of the app. Nothing imports `app.ts`.
+- `src/countries.ts` holds the country-version logic and the Versions tab (the panel and Compare). The editor and `app.ts` use it.
+- No file imports a file above it, so there is no import cycle. Check: a script that lists the static `import` lines of `src/*.ts` and looks for a loop found none (the earlier layout had one loop of six files).
 - Every merged file starts with a table of contents and keeps each source file's own top comment as a section header (`// ===== from <old file> =====`), so the old file names in the comments point to a section.
 
 ### Where data lives
@@ -154,25 +172,25 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
-| `app.ts` | 71.8 | The app: Design / Fill steps, form menu, country scope, save and export, the Form builder / Code / PDF columns, and Generate QR Code in the Fill step (runs the form's script, draws the code on the PDF). | Yes |
-| `countries.ts` | 72.3 | Country versions: merges a country's entry into the base forms and works out the changes to record; the country list; reads countries.json and the copies edited in this browser. | Yes |
+| `app.ts` | 73.8 | The app: Design / Fill steps, form menu, country scope, save and export, the Form builder / Code / PDF columns, opening a form safely (dry run), and Generate QR Code in the Fill step (runs the form's script, draws the code on the PDF). | Yes |
+| `countries.ts` | 84.3 | Country versions: merges a country's entry into the base forms and works out the changes to record; the country list; reads countries.json and the copies edited in this browser; the Versions tab (its panel and the plain-words Compare). | Yes |
 | `dom.ts` | 1.1 | Small DOM helpers, file download, and the storage prefix NS ("smartform-studio:"). Its own file because every UI file imports it. | Yes |
 | `editor.css` | 44.5 | Styles for the Design canvas, panels, inspector and code pane. | Yes |
-| `editor.ts` | 225.1 | The Design editor: add/outline/pages panels, drag and resize, inspector, modes; draws the laid-out form as SVG pages; snap guides; the in-place edits to a form; several one-line questions in one box; the draggable column divider. | Yes |
+| `editor.ts` | 217.5 | The Design editor: add/outline/pages panels, drag and resize, inspector, modes; draws the laid-out form as SVG pages; snap guides; the draggable column divider. (The in-place edits to a form and the one-box-with-lines helpers are in model.ts.) | Yes |
 | `fill.ts` | 19.0 | The Fill step's engine: a stand-in for Acrobat's document (doc), the runner of one form's own Acrobat scripts (engine), and the engine for an edited smart form (edited). The scripts are src/fill/gen/*.ts. | Yes |
 | `form-file.ts` | 23.2 | Writes a form as an lc-form Python form file, reads one back (so editing the code changes the canvas), and the code pane beside the pages. | Yes |
 | `layout.ts` | 80.5 | The layout engine: where every section, question and box goes on the pages. | Yes |
 | `lists.ts` | 4.5 | Standard drop-down lists: currency codes and country names. | Yes |
 | `metrics.json` | 25.9 | Helvetica/Arial character widths, used by layout.ts to measure text. | Yes |
-| `model.ts` | 17.5 | The form model: question, rule, section, template, answer formats, text helpers, and "is this question required / does it apply right now?". No PDF code. | Yes |
+| `model.ts` | 25.8 | The form model: question, rule, section, template, answer formats, text helpers, "is this question required / does it apply right now?", and the in-place edits to a form (find, move, rename, remove, copy) with the one-box-with-lines helpers. No PDF code, no drawing. | Yes |
 | `pdf-read.ts` | 15.9 | Reads PDFs with no form fields (pdf.js): text, label/value pairs, blanks. Loaded only when needed. | Yes |
-| `pdf.ts` | 129.2 | Every PDF the studio writes or reads (pdf-lib): the design PDF, the smart forms' PDFs with their Acrobat scripts, the main-menu PDF, the page look, dates, red frames, reading a filled PDF back, uploads. | Yes |
+| `pdf.ts` | 128.0 | Every PDF the studio writes or reads (pdf-lib): the design PDF, the smart forms' PDFs with their Acrobat scripts, the main-menu PDF, the page look, dates, red frames, reading a filled PDF back, uploads. | Yes |
 | `rules-ui.ts` | 53.8 | Rules in plain words (Optional / Always required / Only if, the IF / THEN cards), grouping rules by the deciding question, and the design review. | Yes |
 | `samples.ts` | 28.2 | The hand-built Documentary Credit application form and the guarantee sample, with believable sample answers ("Fill with sample"). | Yes |
 | `smartforms.json` | 204.5 | DATA. The 14 built-in smart forms and the shared lists (currencies, countries). Paste whole. | Yes |
-| `storage.ts` | 45.8 | What the studio keeps: saved versions and their panel, uploaded pictures (by hash, in memory and IndexedDB), the built-in smart forms and the dev-only Local forms, and making a form from outside safe to open. | Yes |
+| `storage.ts` | 32.9 | What the studio keeps: saved versions (the list), uploaded pictures (by hash, in memory and IndexedDB), the built-in smart forms (and whether a form is still one of them) and the dev-only Local forms, and making a form from outside safe to open. | Yes |
 | `styles.css` | 23.9 | Styles for the page, toolbar, panels and Fill step. | Yes |
-| **src: 18 files** | **1086.8** | | |
+| **src: 18 files** | **1087.3** | | |
 
 ### src/fill/gen/
 

@@ -5,8 +5,7 @@
 //   src/canvas/review.ts               DESIGN REVIEW: plain rules that look over a form and its layout, and say what to fix. No g
 
 import { h } from "./dom";
-import { activeRules, isActive, isRequired, hasOptions, FORMATS, type Field, type Rule, type Template, type Values } from "./model";
-import { allFields, locate, rulesOf, wouldCycle, dependents, moveField } from "./editor";
+import { activeRules, isActive, isRequired, hasOptions, FORMATS, allFields, locate, rulesOf, wouldCycle, dependents, moveField, type Field, type Rule, type Template, type Values } from "./model";
 import { BOTTOM, H, type Laid } from "./layout";
 import { hasImage } from "./storage";
 
