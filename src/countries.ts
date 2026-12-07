@@ -320,9 +320,8 @@ const listNameOf = (o: string[]) => Object.entries(LISTS).find(([, l]) => l.leng
 /** The base form with one country's changes for it, and what could not be applied ("stale": the base no longer has that question). */
 export function applyChanges(base: Template, ch: FormChanges, where = "the form"): { form: Template; stale: string[] } {
   const form = structuredClone(base), stale: string[] = [];
-  for (const [id, c] of Object.entries(ch.change ?? {})) {
-    const f = locate(form, id)?.field;
-    if (!f) { stale.push(`${where}: "${id}" is changed, but the form has no such question`); continue; }
+  const later: string[] = []; // changes to a question this version adds itself: applied after add and putSections, stale only if still missing then
+  const change = (id: string, c: NonNullable<FormChanges["change"]>[string], f: Field) => {
     if (c.label !== undefined) f.label = c.label;
     if (c.required !== undefined) { delete f.required; delete f.requiredIf; if (c.required) f.required = true; } // as the canvas's Mandatory: No / Always replaces any condition
     if (c.max !== undefined) { if (c.max === null) delete f.max; else f.max = c.max; }
@@ -337,7 +336,8 @@ export function applyChanges(base: Template, ch: FormChanges, where = "the form"
       if (k === "height" && f.kind !== "long") { stale.push(`${where}: "${id}" cannot have a height (only paragraph boxes)`); continue; }
       if (c[k] === null) delete f[k]; else f[k] = c[k];
     }
-  }
+  };
+  for (const [id, c] of Object.entries(ch.change ?? {})) { const f = locate(form, id)?.field; if (f) change(id, c, f); else later.push(id); }
   const keys = sectionKeys(form), byKey = new Map([...keys].map(([k, i]) => [k, form.sections[i]])); // (by the section itself: deleting and ordering sections shifts the positions)
   for (const [key, c] of Object.entries(ch.sections ?? {})) {
     const s = byKey.get(key);
@@ -366,6 +366,7 @@ export function applyChanges(base: Template, ch: FormChanges, where = "the form"
     form.sections[after?.si ?? 0].fields.splice(after ? after.qi + 1 : 0, 0, structuredClone(a.question));
   }
   const gone = putSections(form, ch, keys, stale, where); // sections deleted, ordered and new
+  for (const id of later) { const f = locate(form, id)?.field; if (f) change(id, ch.change![id], f); else stale.push(`${where}: "${id}" is changed, but the form has no such question`); }
   for (const [id, c] of Object.entries(ch.change ?? {})) { // conditions: after the questions are all in place, so a rule can name a question this version added
     if (c.requiredIf === undefined && c.activeIf === undefined) continue;
     const f = locate(form, id)?.field;
