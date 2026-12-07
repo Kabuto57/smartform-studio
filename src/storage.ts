@@ -343,6 +343,7 @@ export function cleanSizes(x: unknown): HeaderSizes | undefined {
 
 /** The keys of a Style, and the ones a section may set itself. */
 const STYLE_COLORS = ["textColor", "bandColor", "bandText", "borderColor"] as const;
+const NOTES_MAX = 50; // the most Review notes one style object gives
 const SECTION_STYLE = ["bandColor", "bandText", "sectionPad", "questionGap"];
 /** A look (see Style) read from anywhere (the UI, a form file, a changes file): sizes and spacing clamped (6..36, 0..60 points), colours only "#RRGGBB" (kept in lower case),
  *  text and border colours near the mandatory red refused, a value equal to the default dropped, other keys dropped. `notes` says what was ignored, in words, for the Review list. */
@@ -353,19 +354,20 @@ export function readStyle(x: unknown, section = false): { style?: Style; notes: 
   const o: Style = {};
   for (const k of Object.keys(x)) {
     const v = x[k];
-    if (section && !SECTION_STYLE.includes(k)) { notes.push(`"${k}" cannot be set for a section (only header colours and spacing), so it was ignored`); continue; }
-    if (k in STYLE_RANGE) {
+    if (section && !SECTION_STYLE.includes(k)) { notes.push(`"${k.slice(0, 40)}" cannot be set for a section (only header colours and spacing), so it was ignored`); continue; }
+    if (Object.hasOwn(STYLE_RANGE, k)) { // (own keys only: "constructor" or "__proto__" in a file is just an unknown setting)
       const [lo, hi] = STYLE_RANGE[k as keyof typeof STYLE_RANGE];
       if (typeof v !== "number" || !Number.isFinite(v)) { notes.push(`${k} must be a number from ${lo} to ${hi}, so it was ignored`); continue; }
       const n = Math.min(hi, Math.max(lo, Math.round(v * 100) / 100));
       if (n !== v) notes.push(`${k} ${v} was kept within ${lo} to ${hi} (now ${n})`);
-      if (section || n !== STYLE_DEFAULT[k as keyof typeof STYLE_DEFAULT]) (o as Obj)[k] = n; // (a section's own number stays even when it is the default: it may be undoing the form's)
+      if (section || !Object.hasOwn(STYLE_DEFAULT, k) || n !== STYLE_DEFAULT[k as keyof typeof STYLE_DEFAULT]) (o as Obj)[k] = n; // (a section's own number stays even when it is the default: it may be undoing the form's)
     } else if ((STYLE_COLORS as readonly string[]).includes(k)) {
       if (!hexRGB(v)) { notes.push(`${k} must be a colour like #1a2b3c, so it was ignored`); continue; }
-      if ((k === "textColor" || k === "borderColor") && tooRed(v)) { notes.push(`${k} ${v} is too close to the red that means mandatory, so it was ignored`); continue; }
+      if (tooRed(v)) { notes.push(`${k} ${v} is too close to the red that means mandatory, so it was ignored`); continue; }
       (o as Obj)[k] = (v as string).toLowerCase();
-    } else notes.push(`"${k}" is not a style setting, so it was ignored`);
+    } else notes.push(`"${k.slice(0, 40)}" is not a style setting, so it was ignored`);
   }
+  if (notes.length > NOTES_MAX) notes.splice(NOTES_MAX, notes.length, `... and ${notes.length - NOTES_MAX} more`);
   return { style: Object.keys(o).length ? o : undefined, notes };
 }
 export const cleanStyle = (x: unknown, section = false) => readStyle(x, section).style;

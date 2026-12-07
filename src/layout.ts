@@ -1064,7 +1064,7 @@ const lum = (c: RGB) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
 export function styleOf(form: Template, s?: Section) {
   const f: Style = form.style ?? {}, o: Style = s?.style ?? {}, n = (k: keyof typeof STYLE_RANGE, v: unknown) => clamp(v, STYLE_RANGE[k][0], STYLE_RANGE[k][1], STYLE_DEFAULT[k]);
   const col = (v: unknown, red = false) => (red && tooRed(v) ? undefined : hexRGB(v));
-  const band = col(o.bandColor ?? f.bandColor), bandText = col(o.bandText ?? f.bandText);
+  const band = col(o.bandColor ?? f.bandColor, true), bandText = col(o.bandText ?? f.bandText, true);
   return { section: n("sectionSize", f.sectionSize), label: n("labelSize", f.labelSize), text: n("textSize", f.textSize), gap: n("sectionGap", f.sectionGap),
     question: n("questionGap", o.questionGap ?? f.questionGap), pad: n("sectionPad", o.sectionPad ?? f.sectionPad),
     color: col(f.textColor, true), border: col(f.borderColor, true), band, bandText: bandText ?? (band ? (lum(band) < 0.55 ? WHITE : INK) : undefined) };
