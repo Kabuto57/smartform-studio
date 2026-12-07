@@ -77,7 +77,8 @@ export interface Laid {
   blocks: (Box & { id: string; si: number })[];  // static design blocks, for hit-testing (never in `questions`)
   logo?: Box;                                    // the header logo on the first page
   buttons?: HeaderButtons;                       // the Check form / Reset form edits, only when the form has some (so an unedited form lays out as before)
-  rows: { si: number; ids: string[]; cols: number[]; of: number }[]; // the grid: each row's questions and their columns
+  leaders: Record<string, string>; // a later line of a combined box -> the question whose width and box it shares
+  rows: { si: number; ids: string[]; cols: number[]; max?: number[]; of: number }[]; // the grid: each row's questions and their columns
   qrExtra: Shape[];                            // the hidden page template for codes 3 and up (not one of `pages`)
   headerShift: number;                         // how far the Check form / Reset form buttons moved left to make room for the application date in the header
   lastQuestionPage: number;
@@ -101,7 +102,7 @@ const words = (t: string) => (t.toLowerCase().match(/[a-z0-9]+/g) ?? []);
 const STOP = new Set(["to", "the", "of", "a", "an", "and", "or", "for", "in", "on", "by", "with", "as", "is"]);
 
 /** One thing in a section: it is `h` tall and drawn with its top-left corner at (x, top), `w` wide. */
-interface Part { h: number; sep: "light" | "dark" | "none"; paint: (x: number, top: number, w: number) => void; ids?: string[] }
+interface Part { h: number; sep: "light" | "dark" | "none"; paint: (x: number, top: number, w: number) => void; ids?: string[]; cols?: number[]; max?: number[] }
 /** A question in the list a section is made of: `items` is set for a box with lines (the first question holds the rest); `label` overrides the wording shown ("" = no label). */
 interface It { q: Field; items?: Field[]; label?: string }
 /** Something small on a row of choices: `flex` = it takes the room left on its line (at least that wide). */
@@ -116,7 +117,7 @@ const todayText = () => { const t = new Date(); return `${String(t.getDate()).pa
 function layOnce(form: Template, given: Values): Laid {
   // a fixed copy's starting answers: `default` (the word "today" on a date is the day the form is made), unless the answers already say
   const answers: Values = { ...Object.fromEntries(form.sections.flatMap(s => s.fields).filter(q => q.default !== undefined && !(q.id in given)).map(q => [q.id, q.default === "today" ? todayText() : q.default!])), ...given };
-  const out: Laid = { pages: [], fields: [], links: [], sections: [], texts: [], questions: [], blocks: [], rows: [], qrExtra: [], lastQuestionPage: 0, spare: 0, headerShift: 0, qr: { page: 0, slots: [], button: [0, 0] } };
+  const out: Laid = { pages: [], fields: [], links: [], sections: [], texts: [], questions: [], blocks: [], rows: [], leaders: {}, qrExtra: [], lastQuestionPage: 0, spare: 0, headerShift: 0, qr: { page: 0, slots: [], button: [0, 0] } };
   const questions = form.sections.flatMap(s => s.fields);
   const byId = new Map(questions.map(q => [q.id, q]));
   // questions combined into one box with lines: the first holds the rest (each stays its own field); a "(line 2)" question after a text question joins it too
@@ -130,6 +131,7 @@ function layOnce(form: Template, given: Values): Laid {
     for (let k = i + 1; k < s.fields.length && more.length < LINES_MAX - 1; k++) { const g = s.fields[k]; if (g.kind === "text" && !g.lines?.length && LINE_RE.test(g.label)) more.push(g); else break; }
     if (more.length) { groups.set(q.id, [q, ...more]); more.forEach(g => followers.add(g.id)); }
   });
+  for (const [lead, g] of groups) g.slice(1).forEach(x => { out.leaders[x.id] = lead; }); // (a later line follows its first line's width)
   const dateQ = byId.get("application_date")?.kind === "date" ? byId.get("application_date") : undefined; // drawn in the page header
   out.headerShift = dateQ && !isFixed(form) ? 80 + 3 + width("Application date", LABEL) + 8 + 12 : 0; // the buttons move left by this much
   let page = -1, top = 0, curSi = 0;
@@ -244,16 +246,20 @@ function layOnce(form: Template, given: Values): Laid {
 
   /** Cells side by side, widths in proportion to what each needs; labels in a row get the same height. */
   function rowOf(cells: { it: It; w: number }[], w: number, gap = COLUMN_GAP, minLab = 0, each = 0): Part {
-    const total = cells.reduce((a, c) => a + c.w, 0), room = w - gap * (cells.length - 1);
-    const ws = cells.map(c => each || (room * c.w) / total);
+    const room = w - gap * (cells.length - 1), cw = (w - 11 * gap) / 12; // (a column of the 12-column grid)
+    const set = cells.map(c => (!each && c.it.q.cols ? Math.min(12, c.it.q.cols) : 0)); // cells whose columns were set by hand take exactly those; the others share what is left by need
+    const left = room - set.reduce((a, k) => a + (k ? k * cw + (k - 1) * gap : 0), 0), total = cells.reduce((a, c, i) => a + (set[i] ? 0 : c.w), 0);
+    const ws = cells.map((c, i) => each || (set[i] ? set[i] * cw + (set[i] - 1) * gap : (Math.max(left, 40 * set.filter(k => !k).length) * c.w) / total));
+    const nCols = ws.map((x, i) => set[i] || Math.max(1, Math.round((x + gap) / (cw + gap))));
     const lines = cells.map((c, i) => cellLines(c.it, ws[i])), lh = Math.max(minLab, ...lines.map(labH));
     const h = lh + Math.max(...cells.map(c => boxH(c.it)));
-    return { h, sep: "light", ids: cells.map(c => c.it.q.id), paint: (x, y) => { let cx = x; cells.forEach((c, i) => { drawCell(c.it, cx, y, ws[i], lines[i], lh); cx += ws[i] + gap; }); } };
+    return { h, sep: "light", ids: cells.map(c => c.it.q.id), cols: nCols, max: nCols.map((_, i) => 12 - nCols.reduce((a, c, j) => a + (j === i ? 0 : c), 0)), paint: (x, y) => { let cx = x; cells.forEach((c, i) => { drawCell(c.it, cx, y, ws[i], lines[i], lh); cx += ws[i] + gap; }); } };
   }
   /** Questions one under another in a column (the name / address blocks). */
-  function stackOf(its: It[], w: number, gap = 3) {
-    const lines = its.map(it => cellLines(it, w)), hs = its.map((it, i) => labH(lines[i]) + boxH(it));
-    return { h: hs.reduce((a, b) => a + b, 0) + gap * (its.length - 1), paint: (x: number, y: number) => { its.forEach((it, i) => { drawCell(it, x, y, w, lines[i], labH(lines[i])); y -= hs[i] + gap; }); } };
+  function stackOf(its: It[], w: number | number[], gap = 3) {
+    const wi = (i: number) => (typeof w === "number" ? w : w[i]);
+    const lines = its.map((it, i) => cellLines(it, wi(i))), hs = its.map((it, i) => labH(lines[i]) + boxH(it));
+    return { h: hs.reduce((a, b) => a + b, 0) + gap * (its.length - 1), paint: (x: number, y: number) => { its.forEach((it, i) => { drawCell(it, x, y, wi(i), lines[i], labH(lines[i])); y -= hs[i] + gap; }); } };
   }
   // ---- rows of small things: choices, ticks, a label and its box (the mockups' `.row`: 9 pt between items, a label sits 2 pt before its box)
   const radioField = new Map<string, PdfField>();
@@ -528,6 +534,8 @@ function layOnce(form: Template, given: Values): Laid {
   /** `frac`: how many of the page's 12 columns the section is wide. `minLab`: label lines of the paragraph boxes in a side-by-side pair. */
   function partsOf(fields: Field[], w: number, frac: number, minLab = 0): Part[] {
     const parts: Part[] = [];
+    const span = (k: number) => (k * (w - 11 * COLUMN_GAP)) / 12 + (k - 1) * COLUMN_GAP, fw = (q: Field) => (q.cols && q.cols < 12 ? span(q.cols) : w); // choices and tick boxes are not in the grid's rows: the width they were given is the room they wrap in
+    const sized = (q: Field, p: Part): Part => ({ ...p, cols: (p.ids ?? []).map(() => q.cols ?? 12), max: (p.ids ?? []).map(() => 12) });
     let its: It[] = fields.filter(q => !followers.has(q.id)).map(itemOf);
     const checks = its.filter(it => it.q.kind === "check").length, docList = checks >= 4;
     const nameCol = Math.max(148, ...its.filter(it => it.q.kind === "check" && 4.4 * it.q.label.length + 30 <= 210).map(it => 4.4 * it.q.label.length + 30)); // (the mockups' guess of a tick box's name)
@@ -537,14 +545,15 @@ function layOnce(form: Template, given: Values): Laid {
       let row: { it: It; w: number }[] = [], used = 0, fc = 0;
       for (const it of grid) {
         const nw = needW(it, frac);
-        if (row.length && (used + nw + 6 > room || fc >= 12)) { rows.push(row); row = []; used = 0; fc = 0; }
+        const c = it.q.cols ?? 0; // columns set by hand: the row is full at 12 of them, whatever the words need
+        if (row.length && ((used + nw + 6 > room && !(c && fc)) || fc >= 12 || fc + c > 12)) { rows.push(row); row = []; used = 0; fc = 0; }
         row.push({ it, w: nw }); used += nw + 6;
-        fc = it.q.cols && !it.items ? fc + it.q.cols : 0;
+        fc = c ? fc + c : 0;
       }
       if (row.length) rows.push(row);
       for (const r of rows) {
         const sum = r.reduce((a, c) => a + c.w + 6, 0);
-        if (r.every(c => isShort(c.it)) && sum <= room * 0.55 && grid.length <= 3) { // a short section: each label beside its box
+        if (r.every(c => isShort(c.it)) && sum <= room * 0.55 && grid.length <= 3 && !r.some(c => c.it.q.cols)) { // a short section: each label beside its box
           const f = nowrap(r.flatMap((c, i): Atom[] => [...(i ? [SPACE(10)] : []), ...split(c.it.q, itLabel(c.it), Math.max(inlineW(c.it.q) * 1.6, 90), { shrink: true })]), w);
           parts.push({ h: f.h, sep: "light", ids: r.map(c => c.it.q.id), paint: (x, y) => f.paint(x, y) });
         } else parts.push(rowOf(r, w, COLUMN_GAP, minLab));
@@ -565,8 +574,8 @@ function layOnce(form: Template, given: Values): Laid {
           if (one.length === 2) {
             const [a0, a1] = one.map(x => tickAtom(x, true));
             parts.push({ h: BOX, sep: "dark", ids: one.map(x => x.id), paint: (x, y) => { a0.paint(x, y); a1.paint(x + w / 2, y); } });
-          } else parts.push(tickPart(q, [], w, true, nameCol));
-        } else parts.push(tickPart(q, kids, w, docList, nameCol));
+          } else parts.push(sized(q, tickPart(q, [], fw(q), true, nameCol)));
+        } else parts.push(sized(q, tickPart(q, kids, fw(q), docList, nameCol)));
         i = j - 1;
         continue;
       }
@@ -574,19 +583,19 @@ function layOnce(form: Template, given: Values): Laid {
         flush();
         const extras: Field[] = [];
         while (i + 1 < its.length && its[i + 1].q.kind !== "radio" && !its[i + 1].items && specifyFor(q, its[i + 1].q)) extras.push(its[++i].q);
-        if (extras.length > 2 && !longChoice(q) && extras.every(x => owner(q, x))) { parts.push(ownedRadio(q, extras, w)); continue; }
+        if (extras.length > 2 && !longChoice(q) && extras.every(x => owner(q, x))) { parts.push(sized(q, ownedRadio(q, extras, fw(q)))); continue; }
         // a box whose label only repeats the question and its choices shows no label
         const asked = new Set(words(`${q.label} ${(q.options ?? []).join(" ")}`));
         const shownText = (x: Field) => (words(x.label).every(t => asked.has(t)) ? "" : x.label);
         const spec = extras.filter(isSpecify).slice(0, 1), rest = extras.filter(x => !spec.includes(x));
         const rowW = 3.4 * q.label.length + guessRadio(q) + rest.reduce((a, x) => a + 3.4 * shownText(x).length + inlineW(x) + 14, 0) + (spec.length ? 120 : 0);
         const inRow = rest.length > 0 && rest.length <= 2 && rowW <= (430 * frac) / 12;
-        const row = radioRow(q, (inRow ? [...spec, ...rest] : spec).map(x => ({ x, text: shownText(x) })), w);
-        parts.push({ h: row.h, sep: "light", ids: [q.id, ...extras.map(x => x.id)], paint: (x, y) => row.paint(x, y) });
+        const row = radioRow(q, (inRow ? [...spec, ...rest] : spec).map(x => ({ x, text: shownText(x) })), fw(q));
+        parts.push(sized(q, { h: row.h, sep: "light", ids: [q.id, ...extras.map(x => x.id)], paint: (x, y) => row.paint(x, y) }));
         grid.push(...(inRow ? [] : rest).map(x => ({ q: x, label: shownText(x) === "" ? "" : undefined } as It)));
         continue;
       }
-      if (q.kind === "checks") { flush(); parts.push(flowPart([label(q, q.label), ...optionAtoms(q)], [q.id], w)); continue; }
+      if (q.kind === "checks") { flush(); parts.push(sized(q, flowPart([label(q, q.label), ...optionAtoms(q)], [q.id], fw(q)))); continue; }
       // originals / copies
       const dr: { name: string; box?: Field; o: Field; c: Field }[] = [];
       let k = i;
@@ -617,8 +626,11 @@ function layOnce(form: Template, given: Values): Laid {
         const most = it.items.length >= 4 ? 3 : it.items.length === 3 ? 2 : 1, side: It[] = [];
         let k2 = i + 1;
         while (side.length < most && isShort(its[k2])) side.push(its[k2++]);
-        const aw = w * 0.6 - 3, A = stackOf([it], aw), S = stackOf(side, w - aw - 6);
-        parts.push({ h: Math.max(A.h, S.h), sep: "light", ids: [it, ...side].map(x => x.q.id), paint: (x, y) => { A.paint(x, y); S.paint(x + aw + 6, y); } });
+        const cw = (w - 11 * COLUMN_GAP) / 12, span = (k: number) => k * cw + (k - 1) * COLUMN_GAP; // the 12-column grid: the address takes the columns it was given (else 60%), the questions beside it the rest, each as wide as it was given at most
+        const aCols = it.q.cols && it.q.cols < 12 ? Math.max(3, Math.min(9, it.q.cols)) : 0, aw = aCols ? span(aCols) : w * 0.6 - 3, sw = w - aw - 6;
+        const aN = aCols || Math.round((aw + COLUMN_GAP) / (cw + COLUMN_GAP)), sN = 12 - aN, sideN = side.map(x => Math.min(sN, x.q.cols || sN));
+        const A = stackOf([it], aw), S = stackOf(side, side.map((_, i) => Math.min(sw, span(sideN[i]))));
+        parts.push({ h: Math.max(A.h, S.h), sep: "light", ids: [it, ...side].map(x => x.q.id), cols: [aN, ...sideN], max: [9, ...side.map(() => sN)], paint: (x, y) => { A.paint(x, y); S.paint(x + aw + 6, y); } });
         i = k2 - 1;
         continue;
       }
@@ -733,7 +745,7 @@ function layOnce(form: Template, given: Values): Laid {
       if (g) ln(inner.x, top - 3, inner.x + inner.w, top - 3, p.sep === "dark" ? 0.75 : 0.5, p.sep === "dark" ? DARK : LIGHT);
       top -= g;
       p.paint(inner.x, top, inner.w);
-      out.rows.push({ si: index, ids: p.ids ?? [], cols: (p.ids ?? []).map(() => Math.max(1, Math.round(12 / Math.max(1, (p.ids ?? []).length)))), of: 12 });
+      out.rows.push({ si: index, ids: p.ids ?? [], cols: p.cols ?? (p.ids ?? []).map(() => Math.max(1, Math.round(12 / Math.max(1, (p.ids ?? []).length)))), max: p.max, of: 12 });
       top -= p.h;
       first = false;
     }

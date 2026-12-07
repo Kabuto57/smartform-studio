@@ -59,7 +59,7 @@ Notes on the diagram, checked against the code:
 
 ## File map
 
-Every tracked file: 104 files, 3851.0 KB in total (sizes are the real file sizes divided by 1024; a folder total is added from exact bytes, so it can differ by 0.1 from the sum of the rounded rows). "Needed to run?" means:
+Every tracked file: 105 files, 3887.8 KB in total (sizes are the real file sizes divided by 1024; a folder total is added from exact bytes, so it can differ by 0.1 from the sum of the rounded rows). "Needed to run?" means:
 
 - **Yes**: the app will not build or run without it.
 - **Build only**: needed for `npm run build` (type-checking), not by the browser.
@@ -77,21 +77,21 @@ Totals by folder:
 
 | Folder | Files | KB |
 |---|---:|---:|
-| Root | 7 | 86.8 |
+| Root | 7 | 87.9 |
 | .github/workflows | 1 | 0.6 |
 | countries | 6 | 0.2 |
-| laptop | 4 | 1086.7 |
+| laptop | 4 | 1092.6 |
 | local | 1 | 134.1 |
 | pdfbuild/js | 8 | 15.6 |
 | scripts | 2 | 9.9 |
 | src | 11 | 151.4 |
-| src/canvas | 26 | 686.6 |
+| src/canvas | 26 | 699.8 |
 | src/countries | 2 | 71.7 |
 | src/fill | 3 | 18.1 |
 | src/fill/gen | 16 | 1348.9 |
 | src/form | 10 | 91.9 |
 | src/smartform | 8 | 165.0 |
-| **All** | **105** | **3867.5** |
+| **All** | **105** | **3887.8** |
 
 Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_modules/`, `dist/` and any file in `local/` other than `sg-lc.json` are not in git.
 
@@ -100,7 +100,7 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
 | `.gitignore` | 0.1 | Keeps node_modules, dist, public/standard_fonts, logs and everything in local/ except local/sg-lc.json out of git. | Optional |
-| `README.md` | 21.0 | This file. | Optional |
+| `README.md` | 22.1 | This file. | Optional |
 | `index.html` | 11.9 | The page: toolbar, steps, panels, help text. Loads src/main.ts. | Yes |
 | `package-lock.json` | 51.5 | Exact dependency versions. Recommended. `npm install` recreates it if missing (CI uses `npm ci`, which needs it). | Optional |
 | `package.json` | 0.8 | Scripts (dev, laptop, build, preview) and the 5 dependencies (pdf-lib, pdfjs-dist, @types/node, typescript, vite). | Yes |
@@ -133,7 +133,7 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 |---|---:|---|---|
 | `README.md` | 6.8 | Step-by-step guide for the laptop, with the part list and the checksum (written by `npm run laptop`). | Optional |
 | `studio-part-1.txt` | 781.3 | GENERATED. First part of the project as text, for copying by hand. Do not edit. | Optional |
-| `studio-part-2.txt` | 278.7 | GENERATED. Second part. Do not edit. | Optional |
+| `studio-part-2.txt` | 284.6 | GENERATED. Second part. Do not edit. | Optional |
 | `unpack.py` | 19.9 | Checks the parts, writes the project files, then (with `--run`) runs npm ci, npm run build and starts the Studio on 127.0.0.1:8080. | Optional |
 | **laptop: 4 files** | **1086.7** | | |
 
@@ -187,8 +187,8 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
-| `canvas.css` | 44.3 | Styles for the Design canvas, panels, inspector and code pane. | Yes |
-| `canvas.ts` | 192.5 | The Design editor: add/outline/pages panels, drag and resize, inspector, modes. | Yes |
+| `canvas.css` | 44.5 | Styles for the Design canvas, panels, inspector and code pane. | Yes |
+| `canvas.ts` | 203.2 | The Design editor: add/outline/pages panels, drag and resize, inspector, modes. | Yes |
 | `clean-form.ts` | 8.8 | Makes a form from outside (saved copy, imported PDF, country file) safe, or drops bad parts. | Yes |
 | `code-pane.ts` | 5.0 | The code pane beside the pages: shows the form file, reads edits back. | Yes |
 | `conditions.ts` | 36.4 | Rules in plain words: Optional / Always required / Only if, and the IF / THEN cards. | Yes |
@@ -200,7 +200,7 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 | `image-store.ts` | 8.7 | Stores uploaded pictures by SHA-256 hash in memory and IndexedDB; cleans each file on the way in. | Yes |
 | `images-of.ts` | 0.4 | Lists the picture hashes a form uses. | Yes |
 | `latest.ts` | 0.5 | Helper: when async jobs overlap, only the newest one is applied. | Yes |
-| `layout.ts` | 78.2 | The layout engine: where every section, question and box goes on the pages. | Yes |
+| `layout.ts` | 80.6 | The layout engine: where every section, question and box goes on the pages. | Yes |
 | `legacy-copy.ts` | 1.2 | Converts an older saved form shape to the current one when it is opened. | Yes |
 | `lines.ts` | 1.7 | Several one-line questions combined in one box ("lines"). | Yes |
 | `metrics.json` | 25.9 | Helvetica/Arial character widths, used by layout.ts to measure text. | Yes |

@@ -1275,7 +1275,7 @@ function selectionBox() {
   return box && ov ? { box, ov } : undefined;
 }
 
-type Edge = "e" | "w" | "s" | "b" | "bs" | "l"; // right, left, bottom edge of the question; "b", "bs": the right end and the bottom of the answer box (its own length, its height); "l": the right edge of the label (the box beside it)
+type Edge = "e" | "w" | "s" | "n" | "ne" | "nw" | "se" | "sw" | "b" | "bs" | "l"; // right, left, bottom edge of the question; "b", "bs": the right end and the bottom of the answer box (its own length, its height); "l": the right edge of the label (the box beside it)
 const BESIDE_GAP = 14.7; // layout.ts's gap between a label and a box set beside it
 const GRID = (cw: number, k: number) => k * cw + (k - 1) * COLUMN_GAP; // width of k grid columns of width cw
 
@@ -1300,6 +1300,8 @@ function answerRect(id: string, page: number) {
   const w = laid?.fields.find(x => x.name === id)?.widgets.find(x => x.page === page);
   return w ? { x: w.rect[0], y: w.rect[1], w: w.rect[2] - w.rect[0], h: w.rect[3] - w.rect[1] } : undefined;
 }
+/** The question that owns a question's width: a later line of a combined box ("lines") shares its first line's cols and box. */
+const gridOf = (f: Field) => { const l = laid?.leaders[f.id]; return (l && locate(t(), l)?.field) || f; };
 const hasBox = (f: Field) => f.kind === "text" || f.kind === "long" || f.kind === "date" || f.kind === "select";
 
 // Plain words for the numbers the canvas shows (the toolbar at rest, and the label while dragging).
@@ -1317,7 +1319,7 @@ function statText(): string {
   if (!sel || sel.text !== undefined) return "";
   const s = t().sections[sel.si];
   if (!sel.id) return `${sectionWidthSay(s.width)} · ${heightSay(s.min_height)}`;
-  const f = locate(t(), sel.id)?.field, row = laid?.rows.find(r => r.ids.includes(sel!.id!));
+  const f0 = locate(t(), sel.id)?.field, f = f0 && gridOf(f0), row = f && laid?.rows.find(r => r.ids.includes(f.id));
   if (!f) return "";
   const n = row?.cols[row.ids.indexOf(f.id)], of = row?.of ?? 12;
   return [widthSay(n ?? "?", of), ...(hasBox(f) ? [boxSay(f.box ?? 0, n ?? "?", !(f.box && n && f.box < n))] : []), ...(f.kind === "long" ? [`Height: ${f.height ?? 50} points`] : []), ...(f.beside ? [`Label beside a box ${Math.round(f.beside)} points wide`] : []), ...(f.kind === "text" || f.kind === "long" ? [charsSay(f)] : [])].join(" · ");
@@ -1339,15 +1341,28 @@ function drawHandles() {
   const handle = (edge: Edge, label: string) => {
     const a = edge === "b" || edge === "bs" ? answerRect(sel!.id!, box.page) : undefined, lb = edge === "l" ? partRects(box as never, f!).lb : undefined;
     const x = edge === "e" ? box.x + box.w : edge === "w" ? box.x : edge === "b" ? (a?.x ?? 0) + (a?.w ?? 0) : edge === "bs" ? (a?.x ?? 0) + (a?.w ?? 0) / 2 : edge === "l" ? (lb?.x ?? 0) + (lb?.w ?? 0) : box.x + box.w / 2;
-    const y = edge === "e" || edge === "w" ? box.y + box.h / 2 : edge === "b" ? (a ? a.y + a.h / 2 : box.y) : edge === "bs" ? a?.y ?? box.y : edge === "l" ? (lb?.y ?? 0) + (lb?.h ?? 0) / 2 : box.y;
+    const y = edge === "e" || edge === "w" ? box.y + box.h / 2 : edge === "b" ? (a ? a.y + a.h * (part === "box" ? 0.5 : 0.2) : box.y) : edge === "bs" ? a?.y ?? box.y : edge === "l" ? (lb?.y ?? 0) + (lb?.h ?? 0) / 2 : box.y;
     const el = hit(`cv-handle ${edge}`, x, y, 0, 0, { title: label, "aria-label": label }); // sized in CSS: the same at any zoom
     el.onpointerdown = e => resize(e, el, edge);
+    if (edge === "b" && part !== "box") el.classList.add("lo"); // beside the question's own right-edge handle: low and a little inside, so the two can be told apart
     ov.append(el);
   };
-  if (isFixed(t())) { // placed by hand: a right edge sets the width, a bottom edge the height (a paragraph box or a whole section)
-    if (free) { handle("e", "Drag the right edge to set the width"); if (!f || f.kind === "long") handle("s", "Drag the bottom edge to set the height"); }
+  if (isFixed(t())) { // placed by hand: every side and corner of a paragraph box, a text item or a section; the sides of a one-line question (its height is fixed); the label / box split of a question with its label beside its box
+    if (free) {
+      const tall = !f || f.kind === "long", at = (edge: Edge, x: number, y: number, say: string) => { const el = hit(`cv-handle ${edge}`, x, y, 0, 0, { title: say, "aria-label": say }); el.onpointerdown = e => resize(e, el, edge); ov.append(el); };
+      const mx = box.x + box.w / 2, my = box.y + box.h / 2, r = box.x + box.w, top = box.y + box.h;
+      at("w", box.x, my, "Drag the left edge to set the width"); at("e", r, my, "Drag the right edge to set the width");
+      if (tall) {
+        at("n", mx, top, "Drag the top edge to set the height"); at("s", mx, box.y, "Drag the bottom edge to set the height");
+        at("nw", box.x, top, "Drag the corner to set the width and height"); at("ne", r, top, "Drag the corner to set the width and height");
+        at("sw", box.x, box.y, "Drag the corner to set the width and height"); at("se", r, box.y, "Drag the corner to set the width and height");
+      }
+      const a = f && hasBox(f) && !f.at?.after && !f.at?.below ? answerRect(f.id, box.page) : undefined;
+      if (a && a.x - box.x > 1) at("l", a.x, a.y + a.h / 2, "Drag to set how wide the label is (the answer box keeps its right end)");
+    }
   } else if (f) {
-    if (free && part === "box") {
+    if (!laid!.rows.some(r => r.ids.includes(gridOf(f).id))) { /* not in a row of the grid (the header's date): its size is the form's, no handles */ }
+    else if (free && part === "box") {
       if (answerRect(f.id, box.page)) handle("b", "Drag the right edge to set how long the answer box is (the question keeps its width)");
       if (f.kind === "long" && answerRect(f.id, box.page)) handle("bs", "Drag the bottom edge to set the box's height");
     } else if (free && part === "label") {
@@ -1356,6 +1371,7 @@ function drawHandles() {
       handle("w", "Drag the left edge to set the question's width (snaps to the 12-column grid)");
       handle("e", "Drag the right edge to set the question's width (snaps to the 12-column grid)");
       if (f.kind === "long") handle("s", "Drag to set the box's height");
+      if (hasBox(f) && answerRect(f.id, box.page)) handle("b", "Drag to set how long the answer box is (the question keeps its width)"); // also here, so the box length is found without selecting the box first
     }
   } else if (free) {
     if (!t().sections[sel!.si]?.signoff) { // signature blocks stay full width
@@ -1388,14 +1404,16 @@ function toolbar() {
   const lockBtn = btn(free ? "Lock" : "Unlock", free ? "Lock: stop it being moved or resized in the Studio (not saved in the form)" : "Unlock it", () => toggleLock(sel!), { "aria-pressed": String(!free) });
   const num = (label: string, value: string, placeholder: string, set: (n: number) => void, extra: Record<string, string> = {}, shown = label) =>
     h("label", { className: "cv-tf" }, shown, h("input", { type: "number", value, placeholder, "aria-label": label, ...extra, onchange: (e: Event) => set(parseInt((e.target as HTMLInputElement).value, 10)) }));
-  const parts: Node[] = [];
-  if (f) {
-    const row = laid?.rows.find(r => r.ids.includes(f.id)), of = row?.of ?? 12, n = row?.cols[row.ids.indexOf(f.id)] ?? of;
+  const parts: Node[] = [], fixed = isFixed(t()); // placed by hand: the grid's Width / Box (and a section's Width / Min height) do nothing, so they are not offered
+  if (sel!.text !== undefined) { // printed words: only the lock and delete (the section toolbar below would rename section 1)
+    parts.push(lockBtn, btn("Delete", "Delete (Delete key)", deleteSelection, { className: "danger" }));
+  } else if (f) {
+    const g = gridOf(f), row = laid?.rows.find(r => r.ids.includes(g.id)), of = row?.of ?? 12, n = row?.cols[row.ids.indexOf(g.id)] ?? of;
     parts.push(
-      h("label", { className: "cv-tf" }, "Width", h("select", { "aria-label": "Width", disabled: !free, onchange: (e: Event) => { const v = parseInt((e.target as HTMLSelectElement).value, 10); edit(() => { if (v) f.cols = v; else delete f.cols; }); } },
-        h("option", { value: "0", selected: !f.cols }, "Auto"), ...Array.from({ length: of }, (_, i) => h("option", { value: String(i + 1), selected: f.cols === i + 1 }, `${i + 1} of ${of}`)))),
-      ...(hasBox(f) ? [h("label", { className: "cv-tf" }, "Box", h("select", { "aria-label": "Answer box length", disabled: !free, onchange: (e: Event) => { const v = parseInt((e.target as HTMLSelectElement).value, 10); edit(() => { if (v) f.box = v; else delete f.box; }); } },
-        h("option", { value: "0", selected: !f.box }, "Full width"), ...Array.from({ length: Math.max(0, n - 1) }, (_, i) => h("option", { value: String(i + 1), selected: f.box === i + 1 }, `${i + 1} of ${n} columns`))))] : []),
+      ...(fixed ? [] : [h("label", { className: "cv-tf" }, "Width", h("select", { "aria-label": "Width", disabled: !free, onchange: (e: Event) => { const v = parseInt((e.target as HTMLSelectElement).value, 10); edit(() => { if (v) g.cols = v; else delete g.cols; }); } },
+        h("option", { value: "0", selected: !g.cols }, "Auto"), ...Array.from({ length: of }, (_, i) => h("option", { value: String(i + 1), selected: g.cols === i + 1 }, `${i + 1} of ${of}`))))]),
+      ...(hasBox(f) && !fixed ? [h("label", { className: "cv-tf" }, "Box", h("select", { "aria-label": "Answer box length", disabled: !free, onchange: (e: Event) => { const v = parseInt((e.target as HTMLSelectElement).value, 10); edit(() => { if (v) g.box = v; else delete g.box; }); } },
+        h("option", { value: "0", selected: !g.box }, "Full width"), ...Array.from({ length: Math.max(0, n - 1) }, (_, i) => h("option", { value: String(i + 1), selected: g.box === i + 1 }, `${i + 1} of ${n} columns`))))] : []),
       ...(f.kind === "text" || f.kind === "long" ? [num("Most characters", f.max ? String(f.max) : "", "no limit", v => edit(() => { if (v > 0) f.max = v; else delete f.max; }), { min: "1" }, "Max chars")] : []),
       btn("Condition", "Click, on the page, the question that decides this", () => startPick(f.id)),
       btn("Required", "Required: always", () => edit(() => { if (f.required) delete f.required; else { f.required = true; delete f.requiredIf; } }), { "aria-pressed": String(!!f.required), className: "req" }),
@@ -1405,9 +1423,9 @@ function toolbar() {
       btn("Delete", "Delete (Delete key)", deleteSelection, { className: "danger" }));
   } else {
     parts.push(
-      h("label", { className: "cv-tf" }, "Width", h("select", { "aria-label": "Section width", disabled: !free || !!s.signoff, onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; edit(() => { if (v) s.width = v as Section["width"]; else delete s.width; }); } },
+      ...(fixed ? [] : [h("label", { className: "cv-tf" }, "Width", h("select", { "aria-label": "Section width", disabled: !free || !!s.signoff, onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; edit(() => { if (v) s.width = v as Section["width"]; else delete s.width; }); } },
         h("option", { value: "", selected: !s.width }, "Auto"), h("option", { value: "half", selected: s.width === "half" }, "Half"), h("option", { value: "full", selected: s.width === "full" }, "Full"))),
-      num("Minimum height", s.min_height ? String(s.min_height) : "", "fits", v => edit(() => { const m = minHeightFor(v, contentHeight(sel!.si) ?? 0); if (m) s.min_height = m; else delete s.min_height; }), { step: "5", min: "0" }, "Min height"),
+      num("Minimum height", s.min_height ? String(s.min_height) : "", "fits", v => edit(() => { const m = minHeightFor(v, contentHeight(sel!.si) ?? 0); if (m) s.min_height = m; else delete s.min_height; }), { step: "5", min: "0" }, "Min height")]),
       h("label", { className: "cv-tf" }, "Title", h("input", { type: "text", value: s.title, "aria-label": "Section title", maxLength: SECTION_MAX.title, ...no("section-title"), onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value; if (v !== s.title) renameSection(s, v); } })),
       btn("Duplicate", "Duplicate (Ctrl/Cmd+D)", duplicate, no("section-new")), lockBtn,
       btn("Up", "Move earlier (Alt+Up)", () => free && nudge(-1), no("section-order")), btn("Down", "Move later (Alt+Down)", () => free && nudge(1), no("section-order")),
@@ -1438,7 +1456,7 @@ function resize(e: PointerEvent, el: HTMLElement, edge: Edge) {
   e.stopPropagation();
   if (isFixed(t())) return fixedResize(e, el, edge);
   const at = selectionBox()!, { box, ov } = at, page = ov.parentElement!;
-  const f = sel!.id ? locate(t(), sel!.id)!.field : undefined, s = t().sections[sel!.si];
+  const f = sel!.id ? gridOf(locate(t(), sel!.id)!.field) : undefined, s = t().sections[sel!.si];
   const scale = () => page.getBoundingClientRect().width / W;
   const first = (edge === "b" || edge === "bs" || edge === "l") && f ? answerRect(f.id, box.page) ?? box : box; // the part being dragged
   const ghost = hit("cv-ghostbox", first.x, first.y, first.w, first.h, {}), tag = h("span", { className: "cv-tag" });
@@ -1471,8 +1489,11 @@ function resize(e: PointerEvent, el: HTMLElement, edge: Edge) {
     if (f && (edge === "e" || edge === "w")) {
       const sign = edge === "e" ? 1 : -1;
       const edges = Array.from({ length: of }, (_, i) => box.x + GRID(colW, i + 1)); // where the right edge would be for 1..of columns
-      const n = pickEdge(edges, box.x + box.w + sign * dx, guide.xs) + 1;
-      place(box.x, box.y, GRID(colW, n), box.h, `${widthSay(n, of)}${maxSay}`);
+      const wanted = pickEdge(edges, box.x + box.w + sign * dx, guide.xs) + 1;
+      const free = row?.max?.[row.ids.indexOf(f.id)] ?? cellN; // the most columns the neighbours leave it (a row the layout draws its own way, such as two tick boxes side by side, stays as it is)
+      const n = Math.max(1, Math.min(wanted, Math.max(free, cellN)));
+      const wide = row && row.ids.filter(i => i !== f.id).sort((a, b) => row.cols[row.ids.indexOf(b)] - row.cols[row.ids.indexOf(a)])[0], next = wide ? locate(t(), wide)?.field : undefined; // the widest neighbour is the one to narrow
+      place(box.x, box.y, GRID(colW, n), box.h, wanted > n ? `Row is full: make ${next ? `"${next.label}"` : "the other question"} narrower first (${n} of ${of} columns)` : `${widthSay(n, of)}${maxSay}`);
       lines([box.x + GRID(colW, n)].filter(x => alignedWith(x, guide.xs) !== undefined), []);
       result = () => edit(() => { f.cols = n; });
     } else if (f && edge === "l") { // the label with the box beside it: `beside` is the box's width in points, one of 1..N columns of the question's cell
@@ -1548,27 +1569,79 @@ function fixedDrag(e: PointerEvent, el: HTMLElement, what: { kind: "field"; id: 
     });
   });
 }
-/** The right edge (width) or bottom edge (height) of the selected question or section, dragged. */
+/** The selected question, text item or section of a form placed by hand: its frame (a question's `at`, measured from its section's top left, y down; the others' `frame`, y up from the page foot). */
+function placed(f: Template, s: NonNullable<Sel>): { o: { x: number; y: number; w: number; h?: number }; rel: boolean } | undefined {
+  if (s.block || s.logo) return undefined;
+  if (s.text !== undefined) { const fr = f.texts?.[s.text]?.frame; return fr && { o: fr, rel: false }; }
+  if (s.id) { const at = locate(f, s.id)?.field.at; return at && { o: at, rel: true }; }
+  const fr = f.sections[s.si]?.frame;
+  return fr && { o: fr, rel: false };
+}
+/** The right / left / top / bottom edge, a corner, or the label's split from the answer box, dragged on a form placed by hand. Writes the frame (points, half-point steps). */
 function fixedResize(e: PointerEvent, el: HTMLElement, edge: Edge) {
   const { box, ov } = selectionBox()!, page = ov.parentElement!, scale = () => page.getBoundingClientRect().width / W;
-  const q = sel!.id ? locate(t(), sel!.id)?.field : undefined, si = sel!.si;
-  const ghost = hit("cv-ghostbox", box.x, box.y, box.w, box.h, {}), tag = h("span", { className: "cv-tag" });
+  const q = sel!.id ? locate(t(), sel!.id)?.field : undefined, tall = !q || q.kind === "long";
+  const a = edge === "l" && q ? answerRect(q.id, box.page) : undefined; // the answer box beside its label
+  const first = a ?? box, ghost = hit("cv-ghostbox", first.x, first.y, first.w, first.h, {}), tag = h("span", { className: "cv-tag" });
   ghost.append(tag);
   ov.append(ghost);
-  let w = box.w, hh = box.h;
+  const L = edge.includes("w"), R = edge.includes("e"), T = edge.includes("n"), B = edge.includes("s");
+  let x = box.x, w = box.w, bottom = box.y, hh = box.h, lab = 0;
   const x0 = e.clientX, y0 = e.clientY;
   track(e, el, ev => {
-    if (edge === "e") w = Math.max(12, box.w + (ev.clientX - x0) / scale()); else hh = Math.max(8, box.h + (ev.clientY - y0) / scale());
-    Object.assign(ghost.style, { left: pct(box.x, W), top: pct(H - box.y - hh, H), width: pct(w, W), height: pct(hh, H) });
-    tag.textContent = edge === "e" ? `Width: ${Math.round(w)} points` : `Height: ${Math.round(hh)} points`;
+    const dx = (ev.clientX - x0) / scale(), dyUp = -(ev.clientY - y0) / scale();
+    if (edge === "l" && a) {
+      const was = a.x - box.x; lab = Math.round(Math.max(8, Math.min(box.w - 24, was + dx)));
+      Object.assign(ghost.style, { left: pct(box.x + lab, W), width: pct(a.x + a.w - (box.x + lab), W) });
+      tag.textContent = `Label ${lab} points, answer box ${Math.round(box.w - lab)} points`;
+      return;
+    }
+    x = box.x; w = box.w; bottom = box.y; hh = box.h;
+    if (R) w = Math.max(12, box.w + dx);
+    if (L) { w = Math.max(12, box.w - dx); x = box.x + box.w - w; }
+    if (T) hh = Math.max(8, box.h + dyUp);
+    if (B) { hh = Math.max(8, box.h - dyUp); bottom = box.y + box.h - hh; }
+    Object.assign(ghost.style, { left: pct(x, W), top: pct(H - bottom - hh, H), width: pct(w, W), height: pct(hh, H) });
+    tag.textContent = T || B ? `${Math.round(w)} × ${Math.round(hh)} points` : `Width: ${Math.round(w)} points`;
   }, ok => {
     ghost.remove();
     if (!ok) return;
     edit(f => {
-      const tgt = q ? locate(f, q.id)!.field.at! : sel!.text !== undefined ? f.texts![sel!.text].frame : f.sections[si].frame!;
-      if (edge === "e") tgt.w = half(w); else tgt.h = half(hh);
+      const p = placed(f, sel!);
+      if (!p) return;
+      const { o, rel } = p;
+      if (edge === "l") { if (lab) locate(f, sel!.id!)!.field.at!.lab = lab; return; }
+      if (L || R) { o.x = half(o.x + (x - box.x)); o.w = half(rel ? o.w + (w - box.w) : w); }
+      if (T || B) {
+        const dTop = bottom + hh - (box.y + box.h);
+        if (rel) { o.y = half(o.y - dTop); if (tall) o.h = half((o.h ?? 50) + (hh - box.h)); } else { o.y = half(o.y + dTop); o.h = half(hh); }
+      }
     });
   });
+}
+/** Arrow keys on a form placed by hand: the selected question, text item or section moves 1 point (Shift: 10). */
+function fixedNudge(e: KeyboardEvent) {
+  const by = e.shiftKey ? 10 : 1, dx = e.key === "ArrowRight" ? by : e.key === "ArrowLeft" ? -by : 0, down = e.key === "ArrowDown" ? by : e.key === "ArrowUp" ? -by : 0;
+  if (!placed(t(), sel!)) return;
+  edit(f => { const { o, rel } = placed(f, sel!)!; o.x = half(o.x + dx); o.y = half(rel ? o.y + down : o.y - down); });
+}
+/** Position and size of the selection on a form placed by hand, in points: X and Y (a question: from its section's top left; the others: from the page's top left), Width, Height. */
+function placeGroup(): Node {
+  const s = sel!, p = placed(t(), s), free = !isLocked(s), box = selectionBox()?.box, q = s.id ? locate(t(), s.id)?.field : undefined;
+  if (!p) return document.createDocumentFragment();
+  const num = (label: string, key: "x" | "y" | "w" | "h", v: number | undefined, hint?: string) => h("label", { className: "cv-field" }, h("span", {}, label),
+    h("input", { type: "number", step: "0.5", value: v === undefined ? "" : String(Math.round(v * 2) / 2), disabled: !free, "aria-label": label, onchange: (ev: Event) => {
+      const n = parseFloat((ev.target as HTMLInputElement).value);
+      if (!Number.isFinite(n)) return;
+      edit(f => { const g = placed(f, s)!, o = g.o; if (key === "x") o.x = half(n); else if (key === "y") o.y = half(g.rel ? n : H - n); else if (key === "w") o.w = half(Math.max(12, n)); else o.h = half(Math.max(8, n)); });
+    } }), hint ? h("small", {}, hint) : "");
+  const where = s.id ? "from its section's top left" : "from the page's top left";
+  return group("Position and size",
+    ...(!free ? [h("p", { className: "cv-locknote" }, "Locked: unlock it (outline or toolbar) to change its width, height or place.")] : []),
+    num("X (points)", "x", p.o.x, `Across, ${where}. Arrow keys move the selection 1 point (Shift: 10).`),
+    num("Y (points)", "y", p.rel ? p.o.y : H - p.o.y, `Down, ${where}.`),
+    num("Width (points)", "w", p.o.w),
+    ...(!q || q.kind === "long" ? [num("Height (points)", "h", p.o.h && p.o.h > 0 ? p.o.h : box?.h)] : []));
 }
 
 /** One drag, from its pointerdown to exactly one end. It ends on a release anywhere (the window listens, not the element: a re-render can replace the element),
@@ -2205,7 +2278,7 @@ const deleteLogo = () => edit(f => { delete f.logo; sel = undefined; });
 /** A fixed copy's printed words: the text is edited here (one undo step per edit). */
 function textPanel(ti: number): Node[] {
   const it = t().texts![ti];
-  return [headCard(glyph("Heading"), `Printed text ${ti + 1}`, `page ${it.frame.page + 1}`), group("Text", textBox("Words", it.text, v => { it.text = v; }, { long: true, hint: "Printed on the page; it is not a question and does not appear in the Fill step." }))];
+  return [headCard(glyph("Heading"), `Printed text ${ti + 1}`, `page ${it.frame.page + 1}`), group("Text", textBox("Words", it.text, v => { it.text = v; }, { long: true, hint: "Printed on the page; it is not a question and does not appear in the Fill step." })), placeGroup()];
 }
 function logoPanel(): Node[] {
   return [headCard(glyph("Logo"), "Header logo", "page 1 · every page"), ...designCountry("logo", "logo"), group("Header logo", ...logoControls())];
@@ -2263,7 +2336,7 @@ function sectionPanel(s: Section, si: number): Node[] {
     ),
     ...(host.country?.()?.changedSections.has(si) ? [group(cvTitle(host.country!()!), h("p", { className: "cv-lead" }, "This section's width or minimum height differs from the form it is built on."),
       h("button", { type: "button", className: "cv-small", onclick: () => backSection(si) }, host.country!()!.base ? "Back to lc-form" : "Back to All"))] : []),
-    group("Position and size",
+    isFixed(t()) ? placeGroup() : group("Position and size",
       ...(isLocked({ si }) ? [h("p", { className: "cv-locknote" }, "Locked: unlock it (outline or toolbar) to change its width, height or place.")] : []),
       segmented("Width", [["Auto", undefined], ["Full", "full"], ["Half", "half"]] as [string, Section["width"]][], s.width, v => edit(() => { if (v) s.width = v; else delete s.width; }),
         "Auto: two short sections of similar height sit side by side. Half: always half the page (two halves in a row pair up).", v => isLocked({ si }) || (v === "half" && off("section-half", { signoff: !!s.signoff }))),
@@ -2290,8 +2363,8 @@ function sectionPanel(s: Section, si: number): Node[] {
 
 function questionPanel(f: Field): Node[] {
   const cv = host.country?.();
-  const at = locate(t(), f.id)!, row = laid?.rows.find(r => r.ids.includes(f.id));
-  const autoCols = row?.cols[row.ids.indexOf(f.id)], of = row?.of ?? 12, n = autoCols ?? of;
+  const at = locate(t(), f.id)!, g = gridOf(f), row = laid?.rows.find(r => r.ids.includes(g.id));
+  const autoCols = row?.cols[row.ids.indexOf(g.id)], of = row?.of ?? 12, n = autoCols ?? of;
   const page = laid?.questions.find(q => q.id === f.id)?.page;
   const free = !isLocked({ si: at.si, id: f.id });
   const opts = hasOptions(f.kind) ? textBox("Options, one per line", (f.options ?? []).join("\n"), v => { f.options = v.split("\n").map(o => o.trim()).filter(Boolean); }, { long: true }) : "";
@@ -2330,12 +2403,12 @@ function questionPanel(f: Field): Node[] {
         f.with ? h("label", { className: "cv-field" }, h("span", {}, "Both together at most (characters)"), h("input", { type: "number", min: "1", value: f.total ?? 65, onchange: (e: Event) => edit(() => { const v = parseInt((e.target as HTMLInputElement).value, 10); if (v > 0) f.total = v; }) })) : "",
       ] : []),
     ),
-    group("Position and size",
+    isFixed(t()) ? placeGroup() : group("Position and size",
       ...(!free ? [h("p", { className: "cv-locknote" }, "Locked: unlock it (outline or toolbar) to change its width, height or place.")] : []),
-      segmented("Width", WIDTHS, f.cols, v => edit(() => { if (v) f.cols = v; else delete f.cols; }),
-        `Share of the row, out of ${of} columns${of < 12 ? " (a half-width section)" : ""}. ${f.cols ? "" : `Auto gives it ${autoCols ?? "?"} now, from its wording and most characters, and widens text boxes to fill the row.`}`, !free),
-      hasBox(f) ? h("label", { className: "cv-field" }, h("span", {}, "Answer box"), h("select", { "aria-label": "Answer box width", disabled: !free, onchange: (e: Event) => { const v = parseInt((e.target as HTMLSelectElement).value, 10); edit(() => { if (v) f.box = v; else delete f.box; }); } },
-        h("option", { value: "0", selected: !f.box }, "Full width"), ...Array.from({ length: Math.max(0, n - 1) }, (_, i) => h("option", { value: String(i + 1), selected: f.box === i + 1 }, `${i + 1} of ${n} columns`)))) : "",
+      segmented("Width", WIDTHS, g.cols, v => edit(() => { if (v) g.cols = v; else delete g.cols; }),
+        `Share of the row, out of ${of} columns${of < 12 ? " (a half-width section)" : ""}. ${g.cols ? "" : `Auto gives it ${autoCols ?? "?"} now, from its wording and most characters, and widens text boxes to fill the row.`}`, !free),
+      hasBox(f) ? h("label", { className: "cv-field" }, h("span", {}, "Answer box"), h("select", { "aria-label": "Answer box width", disabled: !free, onchange: (e: Event) => { const v = parseInt((e.target as HTMLSelectElement).value, 10); edit(() => { if (v) g.box = v; else delete g.box; }); } },
+        h("option", { value: "0", selected: !g.box }, "Full width"), ...Array.from({ length: Math.max(0, n - 1) }, (_, i) => h("option", { value: String(i + 1), selected: g.box === i + 1 }, `${i + 1} of ${n} columns`)))) : "",
       f.kind === "long" ? h("label", { className: "cv-field" }, h("span", {}, "Box height (points)"), h("input", { type: "number", min: "20", max: "600", value: f.height ?? 50, disabled: !free, onchange: (e: Event) => edit(() => {
         const v = Math.round(Math.max(20, Math.min(600, parseInt((e.target as HTMLInputElement).value, 10) || 50))); // the same limits as dragging the bottom edge
         if (v === 50) delete f.height; else f.height = v;
@@ -2579,6 +2652,7 @@ function focusLabel() {
 /** Arrow keys on the selection: Left / Right one column narrower / wider (Shift: its answer box; a section: half / full), Up / Down one place earlier / later. A locked one stays. */
 function arrow(e: KeyboardEvent) {
   if (!sel || isLocked(sel)) return;
+  if (isFixed(t()) && !sel.block && !sel.logo) return fixedNudge(e); // placed by hand: a nudge of 1 point (Shift: 10)
   if (e.key === "ArrowUp" || e.key === "ArrowDown") return nudge(e.key === "ArrowUp" ? -1 : 1);
   if (sel.block || sel.logo || sel.text !== undefined) return;
   const by = e.key === "ArrowRight" ? 1 : -1;
@@ -2587,7 +2661,7 @@ function arrow(e: KeyboardEvent) {
     if (s.signoff) return;
     return edit(() => { s.width = by > 0 ? "full" : "half"; });
   }
-  const f = locate(t(), sel.id)!.field, row = laid?.rows.find(r => r.ids.includes(f.id));
+  const f = gridOf(locate(t(), sel.id)!.field), row = laid?.rows.find(r => r.ids.includes(f.id));
   if (!row) return;
   const n = row.cols[row.ids.indexOf(f.id)];
   if (e.shiftKey && hasBox(f)) {

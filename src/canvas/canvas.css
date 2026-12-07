@@ -137,14 +137,17 @@ body.resizing { cursor: col-resize; user-select: none; }
 .cv-btn:hover { box-shadow: 0 0 0 1.5px var(--proof); }
 /* the selection's handles, the grid while resizing, and the new size */
 .cv-handle { z-index: 6; width: 8px !important; height: 8px !important; transform: translate(-50%, -50%); background: #fff; border: 1.5px solid var(--blue); border-radius: 2px; box-shadow: 0 1px 2px rgba(15, 23, 42, .25); touch-action: none; }
-.cv-handle::before { content: ""; position: absolute; inset: -6px; } /* a roomier target than the 8px square */
+.cv-handle::before { content: ""; position: absolute; inset: -9px; } /* a roomier target than the 8px square */
 .cv-handle.e, .cv-handle.w, .cv-handle.b, .cv-handle.l { cursor: ew-resize; }
 .cv-handle:hover, .cv-handle:active { background: var(--blue); }
 .cv-hit.sel.locked { box-shadow: 0 0 0 1.5px var(--grey); cursor: not-allowed; }
 .cv-guide { position: absolute; z-index: 9; pointer-events: none; background: var(--pink); }
 .cv-guide.v { top: 0; bottom: 0; width: 1px; }
 .cv-guide.h { left: 0; right: 0; height: 1px; }
-.cv-handle.s, .cv-handle.bs { cursor: ns-resize; }
+.cv-handle.s, .cv-handle.bs, .cv-handle.n { cursor: ns-resize; }
+.cv-handle.b.lo { margin-left: -15px; }
+.cv-handle.ne, .cv-handle.sw { cursor: nesw-resize; }
+.cv-handle.nw, .cv-handle.se { cursor: nwse-resize; }
 .cv-col { background: var(--proof-wash); box-shadow: inset 1px 0 var(--proof-mid), inset -1px 0 var(--proof-mid); pointer-events: none; z-index: 3; }
 .cv-ghostbox { border: 1.5px solid var(--blue); background: var(--proof-wash); z-index: 7; pointer-events: none; }
 .cv-tag { position: absolute; right: 0; top: -22px; background: var(--ink); color: var(--on-accent); font: 700 11px/16px system-ui, sans-serif; padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
