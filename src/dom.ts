@@ -1,4 +1,6 @@
 // Small DOM helpers shared by the pages.
+/** Prefix of every localStorage key and IndexedDB name: this app shares an origin with other Pages apps. */
+export const NS = "smartform-studio:";
 type Kid = Node | string | false | undefined | null;
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: Kid[]) {
   const el = document.createElement(tag);

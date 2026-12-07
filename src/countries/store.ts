@@ -2,6 +2,7 @@
 //   1. the repo folder countries/ (one JSON file per country, published with the site),
 //   2. country files edited in this browser (localStorage). The browser's copy wins: it is the one being worked on;
 //      "Download country file" turns it into the file to commit to countries/.
+import { NS } from "../dom";
 import { readCountry, type CountryFile } from "./merge";
 
 /** The countries the studio offers, in this order (the smart-form matrix). A stray file or browser copy of another country is not offered. */
@@ -11,10 +12,10 @@ export const COUNTRY_NAMES: Record<string, string> = { SG: "Singapore", CN: "Chi
 export const inButtonOrder = (codes: Iterable<string>) => [...new Set(codes)].sort((a, b) => (COUNTRY_MATRIX as readonly string[]).indexOf(a) - (COUNTRY_MATRIX as readonly string[]).indexOf(b));
 /** "Singapore, Indonesia, Taiwan" ("All" for none). */
 export const countryNames = (codes: string[]) => (codes.length ? codes.map(c => COUNTRY_NAMES[c] ?? c).join(", ") : "All");
-const STORE = "studio-countries"; // localStorage: { "HK": CountryFile, ... }
+const STORE = `${NS}studio-countries`; // localStorage: { "HK": CountryFile, ... }
 const files = import.meta.glob<unknown>(["../../countries/*.json", "!../../countries/BASE.json"], { eager: true, import: "default" });
 const baseFile = import.meta.glob<unknown>("../../countries/BASE.json", { eager: true, import: "default" });
-const BASE_STORE = "studio-base"; // localStorage: the Base file's changes, as one CountryFile with country ""
+const BASE_STORE = `${NS}studio-base`; // localStorage: the Base file's changes, as one CountryFile with country ""
 
 /** The country files in the repo, by country code. A file that cannot be read is left out (see problems()). */
 export function publishedCountries(): Record<string, CountryFile> {

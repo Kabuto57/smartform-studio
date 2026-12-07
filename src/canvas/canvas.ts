@@ -22,7 +22,7 @@
 //   (Ctrl/Cmd+V); every picture goes through image-store's putImage. A block is selected on the page or in the Layout tab and has its own
 //   properties; Alt+Up/Down moves it, and it copies, pastes, duplicates and deletes like a question. In Base and country versions blocks, the logo
 //   and a label beside its box are recorded in the changes file (countries/merge.ts; only each picture's hash, never the picture).
-import { h } from "../dom";
+import { h, NS } from "../dom";
 import { BUTTONS, FORMATS, KINDS, hasOptions, type Block, type ButtonName, type Check, type Field, type HeaderSizes, type Kind, type Rule, type Section, type Template, type Values } from "../pdf";
 import { codePane, markLine, showCode } from "./code-pane";
 import { cardKey, conditionsOf, linkTarget, setAnswers as setCardAnswers, setThen as setCardThen, setValue as setCardValue, unlinkTarget, type IfThen } from "./if-then";
@@ -100,8 +100,8 @@ let answersShown: Values = {}, previewKey: string | undefined; // IF -> THEN "Sh
 let ifMsg: RulesCtx["ifMessage"]; // the refusal under that card
 let ruleHint: { id: string; text: string } | undefined; // "Suggested: ..." after Only if... filled the first card
 let ruleNote: { id: string; text: string } | undefined; // what the rule pickers refused
-const remembered = (key: string) => { try { return localStorage.getItem(`cv-${key}`); } catch { return null; } };
-const remember = (key: string, v: string) => { try { localStorage.setItem(`cv-${key}`, v); } catch { /* not remembered */ } };
+const remembered = (key: string) => { try { return localStorage.getItem(`${NS}cv-${key}`); } catch { return null; } };
+const remember = (key: string, v: string) => { try { localStorage.setItem(`${NS}cv-${key}`, v); } catch { /* not remembered */ } };
 let codeOpen = remembered("code") === "1";
 const LEFT_TABS = ["add", "layout", "pages", "versions"] as const;
 type LeftTab = typeof LEFT_TABS[number];
@@ -385,7 +385,7 @@ const STAGE_MIN = 420, CV_PAD = 20;
 function divider(name: string, pane: HTMLElement, label: string, min: number, max: number, def: number, grow: 1 | -1) {
   const others = () => [...root.children].filter(c => c !== pane && !c.classList.contains("cv-stage")).reduce((n, c) => n + (c as HTMLElement).offsetWidth, 0); // the other panels and the dividers showing
   return resizer({
-    label, min, def, grow, className: `cv-split ${name}`, store: `cv-${name}`,
+    label, min, def, grow, className: `cv-split ${name}`, store: `${NS}cv-${name}`,
     max: () => roomFor(max, root.clientWidth - CV_PAD, others(), STAGE_MIN),
     get: () => pane.getBoundingClientRect().width,
     set: w => root.style.setProperty(`--${name}`, `${w}px`),

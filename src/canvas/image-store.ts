@@ -1,6 +1,7 @@
 // UPLOADED IMAGES by SHA-256 hash. A form refers to a picture by its hash only; the bytes live here, in memory and in this browser's
 // IndexedDB ("studio-images"), so they survive a reload. Intake (putImage) treats the file as untrusted: it is sniffed, decoded, shrunk,
 // re-encoded (which drops metadata and anything hidden in the file) and capped before it is hashed and stored.
+import { NS } from "../dom";
 export type Mime = "image/png" | "image/jpeg";
 const store = new Map<string, { bytes: Uint8Array; mime: Mime; url?: string }>();
 
@@ -31,7 +32,7 @@ const db = () => (handle ? Promise.resolve(handle) : dbp ??= new Promise<IDBData
   const fail = () => { clearTimeout(timer); sessionOnly = true; res(undefined); };
   const timer = setTimeout(() => { if (handle) return res(handle); sessionOnly = true; dbp = undefined; res(undefined); }, OPEN_WAIT); // (an earlier, slower open may have answered meanwhile)
   try {
-    const r = indexedDB.open("studio-images", 1);
+    const r = indexedDB.open(`${NS}studio-images`, 1);
     r.onupgradeneeded = () => r.result.createObjectStore("img");
     r.onsuccess = () => {
       clearTimeout(timer);

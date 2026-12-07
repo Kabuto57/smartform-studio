@@ -1,11 +1,12 @@
+import { NS } from "../dom";
 // VERSION HISTORY (browser only): saved snapshots of one form in one scope (All or a country), one of them flagged default.
 // A snapshot's `data` is JSON text: for a smart form the changes-file entry for that form and scope (FormChanges), for any other form the cleaned Template.
 // It is read back like a file (readCountry / cleanForm): everything here is untrusted, a bad entry is left out and said, never thrown.
 // The version list is kept in localStorage under KEY; Git stays the shared history through the changes file.
 export interface Version { id: string; scope: string; form: string; time: number; n: number; name?: string; default?: boolean; data: string }
 
-export const KEY = "studio-versions";
-export const UNREADABLE = "studio-versions-unreadable"; // a copy of what could not be read, kept before anything is written over it
+export const KEY = `${NS}studio-versions`;
+export const UNREADABLE = `${NS}studio-versions-unreadable`; // a copy of what could not be read, kept before anything is written over it
 export const MAX_PER = 50;            // per form + scope; the oldest non-default is dropped first
 export const MAX_ONE = 400_000;       // characters of one snapshot
 export const MAX_ALL = 3_000_000;     // characters of the whole list (localStorage holds about 5 MB)

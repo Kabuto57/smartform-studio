@@ -3,7 +3,7 @@
 // the canvas, the PDFs and the exported form file all match. An uploaded PDF keeps its own layout instead.
 import "./styles.css";
 import "./canvas/canvas.css";
-import { download as saveFile, h } from "./dom";
+import { download as saveFile, h, NS } from "./dom";
 import { BAD_CHARS, FORMATS, KINDS, buildPdf, hasOptions, importPdf, isActive, isRequired, slug } from "./pdf";
 import type { Field, Template, Value, Values } from "./pdf";
 import { GUARANTEE, sampleFor } from "./sample";
@@ -39,7 +39,7 @@ const withQr = async (pdf: Promise<Uint8Array>, q = live()) => (q ? addQr(await 
 const text = () => import("./text"); // pdf.js is big: load it only when a PDF without fields needs reading
 
 type View = "design" | "fill";
-const STORE = "pdf-template-studio";
+const STORE = `${NS}pdf-template-studio`;
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 const $ = <T extends HTMLElement>(s: string) => document.querySelector(s) as T;
 
@@ -53,7 +53,7 @@ const SHOWCASE = smartForm("lc_form.py");
 /** The selected countries, in the list's order (by code); none means all countries: Base. With several, the canvas shows the first one's form. */
 let scope: string[] = [];
 try {
-  const s = localStorage.getItem("studio-scope"), old = localStorage.getItem("studio-country"); // (the old key held one country)
+  const s = localStorage.getItem(`${NS}studio-scope`), old = localStorage.getItem(`${NS}studio-country`); // (the old key held one country)
   scope = s ? JSON.parse(s) : old ? [old] : [];
 } catch { /* not remembered */ }
 scope = (Array.isArray(scope) ? scope : []).filter(cc => typeof cc === "string" && (COUNTRY_MATRIX as readonly string[]).includes(cc) && allCountries()[cc]);
@@ -88,7 +88,7 @@ if (saved) {
   try { const c = cleanForm(JSON.parse(saved)); dryRun(c); t = c; } catch (err) { unreadableForm = { why: (err as Error).message }; held = true; }
 }
 pristine = JSON.stringify(t);
-const KEEP = "pdf-template-studio-unreadable";
+const KEEP = `${NS}pdf-template-studio-unreadable`;
 /** Puts a copy of a saved form that could not be opened under its own key (-2, -3 ... if that key holds something else). Returns the key, or undefined if it could not be written. */
 function keepUnreadable(raw: string): string | undefined {
   try {
@@ -799,7 +799,7 @@ async function setScope(next: string[]) {
   const before = wanted; // what the panel showed before this request: where it goes back to if this one fails (not `scope`, which is behind while an earlier request is in flight)
   wanted = next;
   const was = country, first = next[0] ?? "", smart = !!t.file && SMART_FORMS.some(f => f.file === t.file);
-  const remember = () => { scope = next; country = first; merged = undefined; try { localStorage.setItem("studio-scope", JSON.stringify(scope)); } catch { /* not remembered */ } };
+  const remember = () => { scope = next; country = first; merged = undefined; try { localStorage.setItem(`${NS}studio-scope`, JSON.stringify(scope)); } catch { /* not remembered */ } };
   const opens = smart && first !== was; // another first country: the form on screen, as this version has it
   try {
     if (opens) {
