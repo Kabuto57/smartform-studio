@@ -1600,6 +1600,14 @@ function addScripts(form: Template, answers: Values, laid: ReturnType<typeof lay
   return { fields, docScript: js(docScript) };
 }
 
+/** The path of a rounded rectangle (corner radius r) or, `oval`, of the ellipse that fills the box: four Bezier curves each. */
+function bezier(x: number, y: number, w: number, h: number, r: number, oval: boolean) {
+  const k = 0.5523, rx = oval ? w / 2 : r, ry = oval ? h / 2 : r, c = (...v: number[]) => v.map(fmt).join(" ");
+  const x2 = x + w, y2 = y + h;
+  return [`${c(x + rx, y)} m`, `${c(x2 - rx, y)} l`, `${c(x2 - rx + k * rx, y, x2, y + ry - k * ry, x2, y + ry)} c`, `${c(x2, y2 - ry)} l`, `${c(x2, y2 - ry + k * ry, x2 - rx + k * rx, y2, x2 - rx, y2)} c`,
+    `${c(x + rx, y2)} l`, `${c(x + rx - k * rx, y2, x, y2 - ry + k * ry, x, y2 - ry)} c`, `${c(x, y + ry)} l`, `${c(x, y + ry - k * ry, x + rx - k * rx, y, x + rx, y)} c h`].join(" ");
+}
+
 /** A page's drawing as PDF drawing commands (layout.py's Page.ops). */
 export function opsOf(shapes: Shape[], image?: AddOptions["image"]): string[] {
   return shapes.map(s => {
@@ -1609,8 +1617,11 @@ export function opsOf(shapes: Shape[], image?: AddOptions["image"]): string[] {
     let op = "q ";
     if (s.fill) op += `${rgbText(s.fill)} rg `;
     if (s.border) op += `${rgbText(s.border)} RG ${fmt(s.bw ?? 1)} w `;
-    if (s.dash) op += "[2 2] 0 d ";
-    return `${op}${fmt(s.x)} ${fmt(s.y)} ${fmt(s.w)} ${fmt(s.h)} re ${s.fill && s.border ? "B" : s.fill ? "f" : "S"} Q`;
+    if (s.t === "rect" && s.dash) op += "[2 2] 0 d ";
+    const paint = s.fill && s.border ? "B" : s.fill ? "f" : "S";
+    if (s.t === "ellipse") return `${op}${bezier(s.x, s.y, s.w, s.h, Math.min(s.w, s.h) / 2, true)} ${paint} Q`; // a page item: an ellipse
+    if (s.r) return `${op}${bezier(s.x, s.y, s.w, s.h, s.r, false)} ${paint} Q`; // a page item: rounded corners
+    return `${op}${fmt(s.x)} ${fmt(s.y)} ${fmt(s.w)} ${fmt(s.h)} re ${paint} Q`;
   });
 }
 

@@ -10,7 +10,7 @@
 //   src/smartform/edited.ts            IS THIS FORM STILL THE SMART FORM IT CAME FROM? An edited form (a country version, edits i
 
 import { NS } from "./dom";
-import { H, HEADER_SIZE, STYLE_DEFAULT, STYLE_RANGE, W, hexRGB, tooRed } from "./layout";
+import { H, HEADER_SIZE, STYLE_DEFAULT, STYLE_RANGE, W, hexRGB, readShapes, tooRed } from "./layout";
 import {
   slug, validLines, type Template, type Block, type ButtonEdit, type Field, type HeaderButtons, type HeaderSizes, type Logo, type Rule, type RuleEdit, type Section,
   type Style, type Values,
@@ -346,7 +346,7 @@ const STYLE_COLORS = ["textColor", "bandColor", "bandText", "borderColor"] as co
 const NOTES_MAX = 50; // the most Review notes one style object gives
 const SECTION_STYLE = ["bandColor", "bandText", "sectionPad", "questionGap"];
 /** A look (see Style) read from anywhere (the UI, a form file, a changes file): sizes and spacing clamped (6..36, 0..60 points), colours only "#RRGGBB" (kept in lower case),
- *  text and border colours near the mandatory red refused, a value equal to the default dropped, other keys dropped. `notes` says what was ignored, in words, for the Review list. */
+ *  colours near the mandatory red refused, a value equal to the default dropped, other keys dropped. `notes` says what was ignored, in words, for the Review list. */
 export function readStyle(x: unknown, section = false): { style?: Style; notes: string[] } {
   const notes: string[] = [];
   if (x === undefined || x === null) return { notes };
@@ -434,6 +434,7 @@ export function cleanForm(raw: unknown): Template {
   }
   for (const [k, clean] of [["buttons", cleanButtons], ["rule", cleanRule], ["sizes", cleanSizes]] as const) { const v = k in raw ? clean(raw[k]) : undefined; if (v) (out as unknown as Obj)[k] = v; else delete out[k]; }
   { const st = cleanStyle(raw.style); if (st) out.style = st; else delete out.style; }
+  if ("shapes" in raw) { const r = readShapes(raw.shapes).shapes; if (r.length) out.shapes = r; else delete out.shapes; } // page items: only the well-formed ones, in range, capped per page
   if ("logo" in raw) { const l = cleanLogo(raw.logo); if (l) out.logo = l; else delete out.logo; }
   if ("texts" in raw) { // a fixed copy's printed words: only the well-formed ones
     const ok = Array.isArray(raw.texts) ? raw.texts.filter((x): x is Obj => isObj(x) && typeof x.text === "string" && isObj(x.frame) && ["page", "x", "y", "w", "h"].every(k => optNum((x.frame as Obj)[k]) !== undefined)) : [];

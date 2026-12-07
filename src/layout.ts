@@ -5,7 +5,7 @@
 // Shapes are kept as objects (not PDF drawing commands), and it also records where each section and question was
 // drawn (`sections`, `questions`), for the canvas to select and drag.
 import METRICS from "./metrics.json";
-import { BUTTONS, LINES_MAX, validLines, activeRules, isActive, isRequired, type Block, type Field, type Frame, type HeaderButtons, type HeaderSizes, type Logo, type MoveRule, type Rule, type RuleEdit, type Section, type Style, type Template, type Values } from "./model";
+import { BUTTONS, LINES_MAX, validLines, activeRules, isActive, isRequired, type Block, type Field, type Frame, type HeaderButtons, type HeaderSizes, type Logo, type MoveRule, type PageShape, type Rule, type RuleEdit, type Section, type Style, type Template, type Values } from "./model";
 
 // ---- 1. Settings (layout.py section 1)
 export const W = 595.28, H = 841.89, M = 42;
@@ -47,9 +47,10 @@ export function wrap(text: string, size: number, max: number, bold = false) {
 
 // ---- What a layout is made of
 export type Shape =
-  | { t: "text"; s: string; x: number; y: number; size: number; bold: boolean; color: RGB; ls?: number; hint?: boolean } // ls: letter spacing; hint: pale words inside an empty box, drawn on the canvas only (the PDF keeps them as the box's hover text)
+  | { t: "text"; s: string; x: number; y: number; size: number; bold: boolean; color: RGB; ls?: number; hint?: boolean; d?: true } // d: a page item's words (PageShape), not the form's own;  ls: letter spacing; hint: pale words inside an empty box, drawn on the canvas only (the PDF keeps them as the box's hover text)
   | { t: "line"; x1: number; y1: number; x2: number; y2: number; w: number; color: RGB }
-  | { t: "rect"; x: number; y: number; w: number; h: number; fill?: RGB; border?: RGB; bw?: number; dash?: boolean }
+  | { t: "rect"; x: number; y: number; w: number; h: number; fill?: RGB; border?: RGB; bw?: number; dash?: boolean; r?: number } // r: rounded corners (a page item)
+  | { t: "ellipse"; x: number; y: number; w: number; h: number; fill?: RGB; border?: RGB; bw?: number } // (a page item)
   | { t: "image"; ref: string; x: number; y: number; w: number; h: number; alt?: string }; // y is the bottom edge; ref is the image's hash
 export interface Look { border?: RGB; bw?: number; bg?: RGB | null; hidden?: boolean; state?: string; caption?: string; flags?: number; under?: boolean; arrow?: boolean } // under: only the bottom edge of the border is drawn (a line to write on)
 /** One clickable box of a field: rect = [x1, y1, x2, y2] (PDF points, y up from the page bottom). */
@@ -74,6 +75,7 @@ export interface Laid {
   texts: (Box & { ti: number })[];            // a fixed copy's printed words (Template.texts), for hit-testing
   questions: (Box & { id: string; si: number })[];
   blocks: (Box & { id: string; si: number })[];  // static design blocks, for hit-testing (never in `questions`)
+  deco: (Box & { id: string; hidden?: boolean; locked?: boolean })[]; // the page items (Template.shapes) in their stacking order, hidden ones too (they are not drawn), for hit-testing
   logo?: Box;                                    // the header logo on the first page
   buttons?: HeaderButtons;                       // the Check form / Reset form edits, only when the form has some (so an unedited form lays out as before)
   leaders: Record<string, string>; // a later line of a combined box -> the question whose width and box it shares
@@ -118,7 +120,7 @@ function layOnce(form: Template, given: Values): Laid {
   // a fixed copy's starting answers: `default` (the word "today" on a date is the day the form is made), unless the answers already say
   const answers: Values = { ...Object.fromEntries(form.sections.flatMap(s => s.fields).filter(q => q.default !== undefined && !(q.id in given)).map(q => [q.id, q.default === "today" ? todayText() : q.default!])), ...given };
   const ST = styleOf(form), SECTION_GAP = ST.gap, LABEL = ST.label, TEXT = ST.text, BOX = Math.max(13, TEXT + 4.5), LH = Math.round(LABEL * 12) / 10, LB = LABEL === 6.5 ? 6.2 : LABEL * 0.95; // the form's look (the module's constants when nothing is set); a taller answer text makes the boxes taller
-  const out: Laid = { pages: [], fields: [], links: [], sections: [], texts: [], questions: [], blocks: [], rows: [], leaders: {}, qrExtra: [], lastQuestionPage: 0, spare: 0, headerShift: 0, qr: { page: 0, slots: [], button: [0, 0] } };
+  const out: Laid = { pages: [], fields: [], links: [], sections: [], texts: [], questions: [], blocks: [], deco: [], rows: [], leaders: {}, qrExtra: [], lastQuestionPage: 0, spare: 0, headerShift: 0, qr: { page: 0, slots: [], button: [0, 0] } };
   const questions = form.sections.flatMap(s => s.fields);
   const byId = new Map(questions.map(q => [q.id, q]));
   // questions combined into one box with lines: the first holds the rest (each stays its own field); a "(line 2)" question after a text question joins it too
@@ -1021,12 +1023,26 @@ function layOnce(form: Template, given: Values): Laid {
     out.lastQuestionPage = pages - 1;
   }
 
+  /** The page items (Template.shapes): the ones behind the form go first on their page, the ones in front last; a form with none is laid out as before. */
+  function putShapes() {
+    const items = readShapes(form.shapes).shapes;
+    if (!items.length) return;
+    const n = out.pages.length, under: Shape[][] = out.pages.map(() => []), over: Shape[][] = out.pages.map(() => []);
+    for (const it of items) {
+      const p = Math.min(it.frame.page, n - 1), f = it.frame, b = { x: f.x, y: f.y - f.h, w: f.w, h: f.h };
+      out.deco.push({ id: it.id, page: p, ...b, ...(it.hidden && { hidden: true }), ...(it.locked && { locked: true }) });
+      if (!it.hidden) (it.behind ? under : over)[p].push(...shapeDraw(it));
+    }
+    out.pages = out.pages.map((pg, p) => [...under[p], ...pg, ...over[p]]);
+  }
+
   if (form.buttons) out.buttons = form.buttons;
-  if (isFixed(form)) { drawFixed(); if (form.qrBlock) drawQrBlock(form.qrBlock); else drawQrPage(); drawQrExtra(); return out; } // the copied pages, then the QR code page (the answers as JSON: Generate QR Code, Print Form) and its extra-codes template
+  if (isFixed(form)) { drawFixed(); putShapes(); if (form.qrBlock) drawQrBlock(form.qrBlock); else drawQrPage(); drawQrExtra(); return out; } // the copied pages, then the QR code page (the answers as JSON: Generate QR Code, Print Form) and its extra-codes template
   drawTitle();
   drawSections();
   out.lastQuestionPage = page;
   out.spare = top - BOTTOM;
+  putShapes();
   drawQrPage();
   drawQrExtra();
   drawFooters();
@@ -1059,6 +1075,90 @@ export const STYLE_RANGE = { sectionSize: [6, 36], labelSize: [6, 36], textSize:
 export const hexRGB = (v: unknown): RGB | undefined => (typeof v === "string" && /^#[0-9a-fA-F]{6}$/.test(v) ? [1, 3, 5].map(i => parseInt(v.slice(i, i + 2), 16) / 255) as unknown as RGB : undefined);
 /** Too close to the mandatory red (it must keep its meaning): within 110 of it on the 0..255 scale. */
 export const tooRed = (v: unknown) => { const c = hexRGB(v); return !!c && Math.hypot(c[0] * 255 - RED[0] * 255, c[1] * 255 - RED[1] * 255, c[2] * 255 - RED[2] * 255) < 110; };
+
+// ---- Page items (Template.shapes): read from anywhere (the panel, a form file, a changes file), and drawn from ONE place for the canvas, the Fill preview and the PDF.
+/** The most items on one page, the most pages, and the longest words and id. */
+export const SHAPE_MAX = { perPage: 200, pages: MAX_PAGES + 1, text: 500, id: 60, notes: 50 } as const;
+const SHAPE_KINDS = ["rect", "round", "ellipse", "line", "text"] as const;
+export const SHAPE_SIZE = { min: 6, max: 36, dflt: 10 } as const, SHAPE_SW = { min: 0, max: 6 } as const;
+const isRec = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+const round2 = (v: number) => Math.round(v * 100) / 100;
+/** One page item from anywhere: a kind it knows, a place with real numbers (kept on the page, in range), colours only "#RRGGBB" and not the mandatory red (a bad one is left out, the default stays),
+ *  a line width 0..6, words up to 500 characters in a size of 6..36, unknown keys dropped. `notes` says what was ignored. An item with no kind or place is refused (no `shape`). */
+export function readShape(x: unknown, id = ""): { shape?: PageShape; notes: string[] } {
+  const notes: string[] = [];
+  if (!isRec(x)) return { notes: ["an item is not an object, so it was ignored"] };
+  const kind = SHAPE_KINDS.find(k => k === x.kind), fr = isRec(x.frame) ? x.frame : undefined;
+  if (!kind) return { notes: ["an item has no known kind (rect, round, ellipse, line or text), so it was ignored"] };
+  const [px, py, pw, ph] = fr ? [num(fr.x), num(fr.y), num(fr.w), num(fr.h)] : [];
+  if (px === undefined || py === undefined || pw === undefined || ph === undefined) return { notes: [`a ${kind} item has no usable place (x, y, w, h must be numbers), so it was ignored`] };
+  const line = kind === "line", min = line ? 0 : 1, page = pageNo(fr!.page);
+  const w = round2(Math.min(W, Math.max(min, pw))), hh = round2(Math.min(H, Math.max(min, ph))), fx = round2(Math.min(W, Math.max(0, px))), fy = round2(Math.min(H, Math.max(0, py)));
+  if (fx !== px || fy !== py || w !== pw || hh !== ph) notes.push(`a ${kind} item was kept on the page`);
+  const o: PageShape = { id: typeof x.id === "string" && x.id ? x.id.replace(/[^A-Za-z0-9_-]/g, "").slice(0, SHAPE_MAX.id) || id : id, kind, frame: { page, x: fx, y: fy, w, h: hh } };
+  const colour = (k: "stroke" | "fill" | "color") => {
+    const v = x[k];
+    if (v === undefined) return;
+    if (!hexRGB(v)) notes.push(`a ${kind} item's ${k} must be a colour like #1a2b3c, so it was ignored`);
+    else if (tooRed(v)) notes.push(`a ${kind} item's ${k} ${v} is too close to the red that means mandatory, so it was ignored`);
+    else o[k] = (v as string).toLowerCase();
+  };
+  colour("stroke"); if (kind !== "text" || x.fill !== undefined) colour("fill"); if (kind === "text") colour("color");
+  if (x.sw !== undefined) { const v = num(x.sw); if (v === undefined) notes.push(`a ${kind} item's line width must be a number, so it was ignored`); else o.sw = round2(Math.min(SHAPE_SW.max, Math.max(SHAPE_SW.min, v))); }
+  if (kind === "text") {
+    if (typeof x.text === "string") o.text = x.text.slice(0, SHAPE_MAX.text); else if (x.text !== undefined) notes.push("a text item's words must be text, so they were ignored");
+    if (x.size !== undefined) { const v = num(x.size); if (v === undefined) notes.push("a text item's size must be a number, so it was ignored"); else o.size = round2(Math.min(SHAPE_SIZE.max, Math.max(SHAPE_SIZE.min, v))); }
+    if (x.bold === true) o.bold = true;
+    if (x.align === "center" || x.align === "right") o.align = x.align;
+  }
+  if (line && x.flip === true) o.flip = true;
+  for (const k of ["behind", "locked", "hidden"] as const) if (x[k] === true) o[k] = true;
+  return { shape: o, notes };
+}
+/** A list of page items from anywhere: each read by readShape, at most 200 on a page (the rest ignored), ids made unique, at most 50 notes. Not a list: no items. */
+export function readShapes(raw: unknown): { shapes: PageShape[]; notes: string[] } {
+  const shapes: PageShape[] = [], notes: string[] = [];
+  if (raw === undefined || raw === null) return { shapes, notes };
+  if (!Array.isArray(raw)) return { shapes, notes: ["the page items are not a list, so they were ignored"] };
+  const per = new Map<number, number>(), ids = new Set<string>(), full = new Set<number>();
+  for (const x of raw.slice(0, SHAPE_MAX.perPage * SHAPE_MAX.pages)) {
+    const r = readShape(x, `shape_${shapes.length + 1}`);
+    notes.push(...r.notes);
+    const s = r.shape;
+    if (!s) continue;
+    const p = s.frame.page, n = per.get(p) ?? 0;
+    if (n >= SHAPE_MAX.perPage) { if (!full.has(p)) { full.add(p); notes.push(`page ${p + 1} has more than ${SHAPE_MAX.perPage} items, so the rest were ignored`); } continue; }
+    per.set(p, n + 1);
+    let id = s.id, k = 2;
+    while (ids.has(id)) id = `${s.id.slice(0, SHAPE_MAX.id - 6)}_${k++}`;
+    ids.add(id);
+    shapes.push(id === s.id ? s : { ...s, id });
+  }
+  if (raw.length > SHAPE_MAX.perPage * SHAPE_MAX.pages) notes.push(`more than ${SHAPE_MAX.perPage * SHAPE_MAX.pages} items, so the rest were ignored`);
+  if (notes.length > SHAPE_MAX.notes) notes.splice(SHAPE_MAX.notes, notes.length, `... and ${notes.length - SHAPE_MAX.notes} more`);
+  return { shapes, notes };
+}
+/** What one (read) page item is drawn as: the drawing shapes the canvas, the Fill preview and the PDF all draw. */
+export function shapeDraw(s: PageShape): Shape[] {
+  const { x, y, w, h } = s.frame, bottom = y - h, text = s.kind === "text";
+  const sw = s.sw ?? (text ? 0 : 1), stroke = hexRGB(s.stroke) ?? INK, border = sw > 0 ? stroke : undefined, fill = hexRGB(s.fill);
+  if (s.kind === "line") {
+    if (!border) return [];
+    return [s.flip ? { t: "line", x1: x, y1: bottom, x2: x + w, y2: y, w: sw, color: border } : { t: "line", x1: x, y1: y, x2: x + w, y2: bottom, w: sw, color: border }];
+  }
+  if (s.kind === "ellipse") return fill || border ? [{ t: "ellipse", x, y: bottom, w, h, fill, border, bw: sw }] : [];
+  const out: Shape[] = [];
+  if (fill || border) out.push({ t: "rect", x, y: bottom, w, h, fill, border, bw: sw, ...(s.kind === "round" && { r: Math.min(8, w / 2, h / 2) }) });
+  if (text && s.text) {
+    const size = s.size ?? SHAPE_SIZE.dflt, bold = !!s.bold, color = hexRGB(s.color) ?? INK, lead = size * 1.2;
+    wrap(s.text, size, Math.max(1, w - 4), bold).slice(0, 200).forEach((line, k) => {
+      const lw = width(line, size, bold), lx = s.align === "center" ? x + (w - lw) / 2 : s.align === "right" ? x + w - 2 - lw : x + 2;
+      if (line) out.push({ t: "text", s: line, x: lx, y: y - 2 - size * 0.85 - k * lead, size, bold, color, d: true });
+    });
+  }
+  return out;
+}
 const lum = (c: RGB) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
 /** The form's look with defaults filled in; `s`: a section, whose own band colours and spacing replace the form's. Bad numbers are clamped, bad colours ignored. */
 export function styleOf(form: Template, s?: Section) {

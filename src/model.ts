@@ -108,6 +108,17 @@ export interface Section {
 export interface TextItem { text: string; frame: Frame & { size?: number; bold?: boolean }; showIf?: Rule[]; move?: MoveRule;
   layer?: number } // layer: drawn after this many sections of the list (so lines of later sections lie over it, as they did when the words were a section); absent = on top of all
 
+/** A free-placed item on a page of any form: a rectangle, rounded rectangle, ellipse, straight line or a box of words. `frame` is where it sits (page from 0; x from the left; y the TOP edge counted
+ *  from the page's bottom; w, h in points). A line runs from the frame's top-left to its bottom-right corner, or with `flip` from the bottom-left to the top-right. Colours are "#RRGGBB" (never the mandatory red);
+ *  no stroke / fill key = the defaults (a 1 pt black outline, no fill; a text box: no outline). The list is the stacking order: later items lie over earlier ones; `behind` puts an item under the form's own drawing (else over it). Read by readShape (layout.ts). */
+export type ShapeKind = "rect" | "round" | "ellipse" | "line" | "text";
+export interface PageShape {
+  id: string; kind: ShapeKind; frame: Frame;
+  stroke?: string; sw?: number; fill?: string;            // outline colour and width (0..6 pt; 0 = none), fill colour (none = not filled)
+  text?: string; size?: number; color?: string; bold?: boolean; align?: "left" | "center" | "right"; // a text box: its words, size (6..36), colour, weight, alignment
+  flip?: boolean; behind?: boolean; locked?: boolean; hidden?: boolean; // locked: no moving or resizing in the studio; hidden: not drawn (in the canvas preview and the PDF), still listed
+}
+
 /** A static block between a section's questions. `before`: the id of the question it sits above (absent = after the last). */
 export type Block = { id: string; before?: string } & (
   | { type: "image"; img: string; mime: "image/png" | "image/jpeg"; pw: number; ph: number; cols?: number; align?: "left" | "center" | "right"; h?: number; alt: string }
@@ -145,6 +156,7 @@ export interface Template {
   title: string;
   note: string;          // the instructions under the title
   sections: Section[];
+  shapes?: PageShape[];  // free-placed items on the pages (see PageShape): any form
   texts?: TextItem[];    // a fixed copy: its printed words, placed by hand (not sections: they hold no question)
   base?: string;         // an uploaded PDF (base64) whose own fields are filled, instead of drawing a new layout
   design?: "new";        // the LC only: draw it in the new design instead of the bank's own layout

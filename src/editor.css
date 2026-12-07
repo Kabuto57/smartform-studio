@@ -423,6 +423,14 @@ button.primary:disabled, button.primary:disabled:hover { background: var(--mist)
 .cv-head.h-check, .cv-head.h-reset { cursor: grab; } .cv-head.h-rule { cursor: ns-resize; }
 .cv-head.h-title, .cv-head.h-issuer, .cv-head.h-code, .cv-head.h-note { cursor: text; }
 .cv-blk:hover, .cv-logo:hover, .cv-head:hover { box-shadow: 0 0 0 1px var(--proof-mid); }
+.cv-shp { cursor: pointer; }
+.cv-shp:hover { box-shadow: 0 0 0 1px var(--proof-mid); }
+.cv-shp.front { z-index: 4; } /* in front of the form: over the questions and the section bands; one behind the form stays under them (select it in the Layers list or where nothing else is) */
+.cv-hit.cv-shp.sel { z-index: 5; }
+.cv-shp.locked { cursor: not-allowed; }
+.cv-shp.gone { outline: 1px dashed var(--hair); outline-offset: -1px; } /* a hidden page item: only a dashed outline in Design, nothing in Preview */
+.cv.preview .cv-shp.gone { display: none; }
+.cv-row.is-hidden .cv-name { opacity: .55; text-decoration: line-through; }
 .cv-blk.spacer { outline: 1px dashed var(--hair); outline-offset: -1px; }
 .cv.preview .cv-blk.spacer { outline: none; }
 .cv-scroll.dropping { outline: 2px dashed var(--proof); outline-offset: -8px; }

@@ -7,10 +7,10 @@
 
 import { cleanBlock, cleanButtons, cleanField, cleanLogo, cleanRule, cleanSizes, cleanStyle, readStyle, isHash, LISTS, versionsOf, defaultOf, saveVersion, makeDefault, renameVersion, deleteVersion, NAME_MAX, problem, type SmartForm, type Version } from "./storage";
 import {
-  KINDS, hasOptions, slug, allFields, locate, removeBlock, removeField, wouldCycle, LINES_MAX, validLines, type Block, type Field, type HeaderButtons, type HeaderSizes, type Kind, type Logo, type Rule, type RuleEdit, type Section, type Style,
+  KINDS, hasOptions, slug, allFields, locate, removeBlock, removeField, wouldCycle, LINES_MAX, validLines, type Block, type Field, type HeaderButtons, type PageShape, type HeaderSizes, type Kind, type Logo, type Rule, type RuleEdit, type Section, type Style,
   type Template,
 } from "./model";
-import { PAGE_ROOM } from "./layout";
+import { PAGE_ROOM, readShapes } from "./layout";
 import { MENU } from "./smartform/acrobat-js";
 import type { MenuOptions } from "./pdf";
 import { NS, h } from "./dom";
@@ -60,9 +60,14 @@ import COUNTRIES_JSON from "../countries.json";
 // "sizes" is the page-1 header texts' font sizes in points: { "title": 18, "issuer": 11, "note": 8, "code": 8 } (title 10 to 28, the others 7 to 14, kept in range;
 // a size equal to the default 14 / 9 / 7 / 7 is dropped, other keys are dropped). It replaces the whole entry underneath; {} puts the defaults back.
 // "style" is the form's look: { "sectionSize": 8, "labelSize": 7, "textSize": 9 } (points, 6 to 36), { "sectionGap": 8, "questionGap": 9, "sectionPad": 8 } (points, 0 to 60) and
-// { "textColor": "#222222", "bandColor": "#dde6f5", "bandText": "#000000", "borderColor": "#444444" } (#RRGGBB only; a text or border colour near the mandatory red is ignored). A section's
+// { "textColor": "#222222", "bandColor": "#dde6f5", "bandText": "#000000", "borderColor": "#444444" } (#RRGGBB only; a colour near the mandatory red is ignored). A section's
 // own "style" (in "sections" and "newSections") holds only "bandColor", "bandText", "sectionPad" and "questionGap". Out-of-range numbers are kept in range and anything else wrong is
 // ignored with a note in the Review list. A style replaces the whole entry underneath; {} puts the defaults back.
+// "shapes" is the form's page items (free rectangles, rounded rectangles, ellipses, lines and text boxes), the WHOLE list: it replaces the list underneath ([] removes it).
+//     { "id": "box_1", "kind": "rect" | "round" | "ellipse" | "line" | "text", "frame": { "page": 0, "x": 60, "y": 700, "w": 120, "h": 40 } (points; y is the TOP edge, up from the page bottom),
+//       "stroke": "#336699", "sw": 1.5 (0 to 6), "fill": "#eef3ff", "behind": true (under the form's own drawing), "locked": true, "hidden": true,
+//       a line: "flip": true (bottom-left to top-right); a text box: "text", "size" (6 to 36), "color", "bold", "align": "left" | "center" | "right" }.
+// Items are checked as a form file's are: numbers kept in range and on the page, #RRGGBB only (never near the mandatory red), at most 200 on a page; what is wrong is ignored and listed in Review.
 // Sections (smart forms): "newSections" are whole sections this version added (or a duplicate of one): { "key": "new_tax_id" (any text not used by another new section; the
 // studio makes it from the first question's key), "after": the key of the section before it ("" first; a section's key is its title, "Title #2" for the second of that title,
 // or the "key" of another new section), "kind": "questions" | "bank" | "signature", "title", "note", "width" ("half" | "full"), "span" (3 to 12), "min_height", "fields": [ questions, each as in "add"
@@ -106,7 +111,7 @@ export interface FormHeader { title?: string; note?: string; issuer?: string; co
 export const HEADER_MAX = { title: 200, note: 2000, issuer: 100, code: 100 } as const;
 /** "Form LC-01 · v1.0-HK" -> "Form LC-01 · v1.0": the base part of a form code. */
 export const baseCode = (code: string | undefined) => code?.replace(/(v\d+(?:\.\d+)*)-[A-Z]{2}(?![\d.])/, "$1");
-export interface FormChanges { hide?: string[]; change?: Record<string, QuestionChange>; add?: AddedQuestion[]; sections?: Record<string, SectionChange>; newSections?: NewSection[]; order?: string[]; move?: Move[]; logo?: Logo | null; blocks?: Record<string, BlockChange | null>; form?: FormHeader }
+export interface FormChanges { hide?: string[]; change?: Record<string, QuestionChange>; add?: AddedQuestion[]; sections?: Record<string, SectionChange>; newSections?: NewSection[]; order?: string[]; move?: Move[]; logo?: Logo | null; blocks?: Record<string, BlockChange | null>; form?: FormHeader; shapes?: PageShape[] }
 export interface CountryFile {
   country: string;                // ISO 3166-1 alpha-2, e.g. "HK"
   name?: string;
@@ -240,7 +245,8 @@ export function readCountry(raw: unknown, base = false): CountryFile {
   for (const [file, ch] of Object.entries(raw.forms ?? {})) {
     const at = `forms[${JSON.stringify(file)}]`;
     if (!obj(ch)) throw new Error(`${at} must be { "hide": ..., "change": ..., "add": ... }`);
-    only(at, ch, ["hide", "change", "add", "sections", "newSections", "order", "move", "logo", "blocks", "form"]);
+    only(at, ch, ["hide", "change", "add", "sections", "newSections", "order", "move", "logo", "blocks", "form", "shapes"]);
+    if (ch.shapes !== undefined && !Array.isArray(ch.shapes)) throw new Error(`${at}.shapes must be a list of page items (what is wrong inside it is dropped when applied, and listed in Review)`);
     if (ch.form !== undefined) {
       const w = `${at}.form`;
       if (!obj(ch.form)) throw new Error(`${w} must be { "title": ..., "note": ..., "issuer": ..., "code": ... }`);
@@ -413,6 +419,7 @@ export function applyChanges(base: Template, ch: FormChanges, where = "the form"
     if (issuer !== undefined) { if (issuer) form.issuer = issuer; else delete form.issuer; }
     if (code !== undefined) { if (code) form.formCode = code; else delete form.formCode; }
   }
+  if (ch.shapes !== undefined) { const r = readShapes(ch.shapes); stale.push(...r.notes.map(n => `${where}: page items: ${n}`)); if (r.shapes.length) form.shapes = r.shapes; else delete form.shapes; } // the whole list replaces the one underneath ([] removes it)
   if (ch.blocks) applyBlocks(form, ch.blocks, stale, where);
   if (ch.logo !== undefined) { if (ch.logo === null) delete form.logo; else form.logo = structuredClone(ch.logo); }
   for (const id of ch.hide ?? []) {
@@ -665,6 +672,7 @@ export function diffForm(base: Template, edited: Template): FormChanges {
   if (canon(edited.sizes) !== canon(base.sizes)) header.sizes = edited.sizes ?? {};
   if (canon(cleanStyle(edited.style)) !== canon(cleanStyle(base.style))) header.style = cleanStyle(edited.style) ?? {};
   if (Object.keys(header).length) out.form = header;
+  if (canon(readShapes(edited.shapes).shapes) !== canon(readShapes(base.shapes).shapes)) out.shapes = readShapes(edited.shapes).shapes; // page items: the whole list when it differs
   if (base.logo || edited.logo || [base, edited].some(t => t.sections.some(s => s.blocks?.length))) { // design: the logo and the blocks, against the form as the changes so far make it
     const pre = applyChanges(base, { ...out, sections: out.sections && Object.fromEntries(Object.entries(out.sections).map(([k, { title: _t, note: _n, ...c }]) => [k, c])) }).form; // (without the renames: a block names its section by the title underneath)
     if (canon(edited.logo) !== canon(pre.logo)) out.logo = edited.logo ? structuredClone(edited.logo) : null;
@@ -718,6 +726,7 @@ export type Control =
   | "question-condition" // a "mandatory when" or "locked until" rule (adding, changing, removing); always held
   | "form-settings"      // checks across answers (the form's header texts are "form-header")
   | "style"              // sizes, spacing and colours (the form's, or a section's)
+  | "shape"              // a page item: rectangle, ellipse, line or text box (adding, changing, moving, removing)
   | "form-header"        // the form's title, instructions under it, issuer and form code
   | "design-block"       // an image, heading, divider or spacer in a section (adding, changing, moving, removing)
   | "logo"               // the header logo (setting, changing, removing)
@@ -739,7 +748,7 @@ export function canRecord(control: Control, to: Target = {}): boolean {
     case "section-half": return !to.signoff;
     case "section-new": case "section-delete": case "section-order": return true;
     case "section-kind": return !!to.added; // a section this version added carries its kind in the file; a base section's stays lc-form's
-    case "style": case "design-block": case "logo": case "beside": case "form-header": case "section-title": case "section-note": case "question-lines": return true;
+    case "style": case "shape": case "design-block": case "logo": case "beside": case "form-header": case "section-title": case "section-note": case "question-lines": return true;
     case "question-condition": return true;
     case "question-type": case "question-key": case "question-format": return !!to.added;
     default: return false;
@@ -787,6 +796,7 @@ export function tidy(ch: FormChanges): FormChanges {
   if (ch.move?.length) out.move = ch.move;
   if (ch.logo !== undefined) out.logo = ch.logo;
   if (ch.blocks && Object.keys(ch.blocks).length) out.blocks = ch.blocks;
+  if (ch.shapes !== undefined) out.shapes = ch.shapes;
   if (ch.form && Object.keys(ch.form).length) out.form = ch.form;
   return out;
 }
@@ -840,6 +850,7 @@ export function carryEdit(prev: FormChanges, next: FormChanges, onto: FormChange
     move: patchList(prev.move, next.move, onto.move, m => m.id),
     logo: canon(prev.logo) === canon(next.logo) ? onto.logo : next.logo,
     blocks: patchBlocks(prev.blocks, next.blocks, onto.blocks),
+    shapes: canon(prev.shapes) === canon(next.shapes) ? onto.shapes : next.shapes,
     form: patchMap({ form: prev.form ?? {} }, { form: next.form ?? {} }, { form: onto.form ?? {} }).form,
   });
 }
@@ -981,6 +992,7 @@ export function compareForms(version: Template, working: Template): string[] {
   for (const k of Object.keys(d.sections ?? {})) out.push(`Section "${k}": width or minimum height differs`);
   for (const k of Object.keys(d.form ?? {})) out.push(`Header: ${HEAD[k] ?? k} differs`);
   if ("logo" in d) out.push("Header logo differs");
+  if (d.shapes) out.push(`Page items differ (${d.shapes.length})`);
   if (d.blocks) out.push(`Design blocks differ (${Object.keys(d.blocks).length})`);
   return out;
 }

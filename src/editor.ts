@@ -8,12 +8,12 @@
 
 import {
   PAD, H, W, headerButtons, PAGE_ROOM, BAND, COLUMN_GAP, M, TEXT, HEADER_SIZE, headerSizes, isFixed, layout, noteLead, ruleY,
-  titleDrop, titleLead, safe, width, wrap, STYLE_DEFAULT, STYLE_RANGE, styleOf, type Box, type Laid, type RGB, type Widget,
+  titleDrop, titleLead, safe, width, wrap, STYLE_DEFAULT, STYLE_RANGE, styleOf, readShape, SHAPE_MAX, SHAPE_SIZE, SHAPE_SW, type Box, type Laid, type RGB, type Widget,
 } from "./layout";
 import {
   BUTTONS, FORMATS, KINDS, hasOptions, locate, allFields, rulesOf, dependents, wouldCycle, uniqueId, moveField, renameField, removeField, uniqueBlockId, removeBlock,
   cloneFields, cloneSections, lineRun, type Field, type Block, type Rule, type Section, type Template, type ButtonName, type Check,
-  type HeaderSizes, type Kind, type Values,
+  type HeaderSizes, type Kind, type PageShape, type ShapeKind, type Values,
 } from "./model";
 import { imageUrl, putImage, storeStatus, LISTS, CAPTION_MAX, cleanButtons, cleanRule, cleanSizes, readStyle } from "./storage";
 import { h, NS } from "./dom";
@@ -233,7 +233,8 @@ export function pagesSvg(laid: Laid, boxes = true): string[] {
           ? `<image href="${esc(url)}" x="${n(s.x)}" y="${Y(s.y + s.h)}" width="${n(s.w)}" height="${n(s.h)}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${esc(s.alt ?? "").replace(/"/g, "&quot;")}"/>`
           : `<rect x="${n(s.x)}" y="${Y(s.y + s.h)}" width="${n(s.w)}" height="${n(s.h)}" fill="rgb(217,217,217)" role="img" aria-label="Image not found"/><text x="${n(s.x + s.w / 2)}" y="${Y(s.y + s.h / 2 - 3)}" font-size="7" fill="rgb(89,89,89)" text-anchor="middle">Image not found</text>`;
       } else if (s.t === "line") body += `<line x1="${n(s.x1)}" y1="${Y(s.y1)}" x2="${n(s.x2)}" y2="${Y(s.y2)}" stroke="${col(s.color)}" stroke-width="${s.w}"/>`;
-      else body += `<rect x="${n(s.x)}" y="${Y(s.y + s.h)}" width="${n(s.w)}" height="${n(s.h)}" fill="${s.fill ? col(s.fill) : "none"}"${s.border ? ` stroke="${col(s.border)}" stroke-width="${s.bw}"` : ""}${s.dash ? ' stroke-dasharray="2 2"' : ""}/>`;
+      else if (s.t === "ellipse") body += `<ellipse cx="${n(s.x + s.w / 2)}" cy="${Y(s.y + s.h / 2)}" rx="${n(s.w / 2)}" ry="${n(s.h / 2)}" fill="${s.fill ? col(s.fill) : "none"}"${s.border ? ` stroke="${col(s.border)}" stroke-width="${s.bw}"` : ""}/>`;
+      else body += `<rect x="${n(s.x)}" y="${Y(s.y + s.h)}" width="${n(s.w)}" height="${n(s.h)}"${s.r ? ` rx="${n(s.r)}"` : ""} fill="${s.fill ? col(s.fill) : "none"}"${s.border ? ` stroke="${col(s.border)}" stroke-width="${s.bw}"` : ""}${s.dash ? ' stroke-dasharray="2 2"' : ""}/>`;
     }
     for (const f of boxes ? laid.fields : [])
       for (const w of f.widgets) {
@@ -284,6 +285,8 @@ export function minHeightFor(wanted: number, content: number): number | undefine
 // Keys: Delete removes, Esc deselects, Alt+Up/Down moves, Ctrl/Cmd+C copies, Ctrl/Cmd+V pastes, Ctrl/Cmd+D duplicates, Ctrl/Cmd+Z undoes (Shift: redoes).
 //   Right-click (or Shift+F10 / the menu key) opens a menu: Copy, Paste, Duplicate, Lock, Delete; on empty page space, Paste here.
 //   The Pages tab: each thumbnail has a "..." menu (duplicate the page, move it, delete it).
+// Page items: the Design group also adds a Rectangle, Ellipse, Line or Text box (page items, Template.shapes): drag or click to add, 8 handles (2 end points for a line), arrow keys, Lock, Hide, in front of / behind the form,
+//   order, and a Layers list in the Layout tab (see "page items" below).
 // Design: the Add tab's Design group adds an Image, Heading, Divider, Spacer or the header Logo. A picture can also be dropped on a page or pasted
 //   (Ctrl/Cmd+V); every picture goes through image-store's putImage. A block is selected on the page or in the Layout tab and has its own
 //   properties; Alt+Up/Down moves it, and it copies, pastes, duplicates and deletes like a question. In Base and country versions blocks, the logo
@@ -317,9 +320,9 @@ export interface CanvasHost {
   notify?(message: string, error?: boolean): void;
 }
 
-type Sel = { si: number; id?: string; block?: string; logo?: boolean; text?: number } | undefined; // a section (si), a question (id), a design block (block: its id, in section si), the header logo, or a fixed copy's printed words (text: its index in Template.texts; si is 0 and unused)
+type Sel = { si: number; id?: string; block?: string; logo?: boolean; text?: number; shape?: string } | undefined; // shape: a page item (Template.shapes), by its id (si is 0 and unused); // a section (si), a question (id), a design block (block: its id, in section si), the header logo, or a fixed copy's printed words (text: its index in Template.texts; si is 0 and unused)
 type Drop = { si: number; qi: number; page: number; x: number; y: number; h: number; vertical: boolean } | undefined;
-type Dragged = { kind: "field"; id: string } | { kind: "new"; make: () => Field | Section } | { kind: "section"; si: number } | { kind: "text"; ti: number } | { kind: "button" } | { kind: "block"; make: () => Block };
+type Dragged = { kind: "field"; id: string } | { kind: "new"; make: () => Field | Section } | { kind: "section"; si: number } | { kind: "text"; ti: number } | { kind: "button" } | { kind: "block"; make: () => Block } | { kind: "shape"; id: string } | { kind: "newshape"; make: () => PageShape };
 
 const WIDTHS: [string, number | undefined][] = [["Auto", undefined], ["1/4", 3], ["1/3", 4], ["1/2", 6], ["2/3", 8], ["3/4", 9], ["Full", 12]];
 const FORMAT_NAMES: Record<string, string> = { number: "Whole number", amount: "Amount", phone: "Phone", account: "Account no.", cif: "C.I.F. (7 digits)", ref12: "Reference (12 digits)", fx8: "FX contract (8 digits)", fx2: "FX sequence (2 digits)", swift: "SWIFT address" };
@@ -388,7 +391,7 @@ function edit(change: (f: Template) => void, keepPanel = false) {
 function freeSpot(f: Template, w: number, hh: number, fallbackPage: number) {
   const STEP = 10, MINX = M, MAXX = W - M, MINY = 30, MAXY = H - 30;
   const pages = Math.max(f.pages ?? 1, ...f.sections.map(s => (s.frame?.page ?? 0) + 1), ...(f.texts ?? []).map(x => x.frame.page + 1));
-  const near = sel?.id ? laid?.questions.find(q => q.id === sel!.id) : sel && sel.text === undefined && !sel.block && !sel.logo ? laid?.sections.find(s => s.si === sel!.si) : undefined;
+  const near = sel?.id ? laid?.questions.find(q => q.id === sel!.id) : sel && sel.text === undefined && !sel.shape && !sel.block && !sel.logo ? laid?.sections.find(s => s.si === sel!.si) : undefined;
   const from = near ? { page: near.page, x: near.x, y: near.y } : { page: Math.min(pages - 1, fallbackPage), x: MINX, y: MAXY };
   const used = [...f.sections.flatMap(o => (o.frame ? [{ ...o.frame, h: o.frame.h || 40 }] : [])), ...(f.texts ?? []).map(o => ({ ...o.frame, h: o.frame.h || 12 }))].filter(o => o.page === from.page);
   let best: { x: number; y: number; d: number } | undefined;
@@ -504,7 +507,7 @@ function addBlock(b: Block, at?: { si: number; before?: string }) {
   edit(f => {
     if (!f.sections.length) f.sections.push({ title: "Details", fields: [] });
     const cur = sel?.block ? blockAt(sel.block) : undefined, q = sel?.id ? locate(f, sel.id) : undefined;
-    const si = Math.min(at?.si ?? cur?.si ?? q?.si ?? (sel && !sel.logo && sel.text === undefined ? sel.si : f.sections.length - 1), f.sections.length - 1), sec = f.sections[si], seq = seqOf(sec);
+    const si = Math.min(at?.si ?? cur?.si ?? q?.si ?? (sel && !sel.logo && !sel.shape && sel.text === undefined ? sel.si : f.sections.length - 1), f.sections.length - 1), sec = f.sections[si], seq = seqOf(sec);
     const ix = at ? (at.before ? seq.findIndex(x => "field" in x && x.field.id === at.before) : -1)
       : cur ? seq.findIndex(x => "block" in x && x.block.id === cur.block.id) + 1 : q ? seq.findIndex(x => "field" in x && x.field.id === q.field.id) + 1 : -1;
     seq.splice(ix < 0 ? seq.length : ix, 0, { block: b });
@@ -617,6 +620,7 @@ export function resetCanvas() { answersShown = {}; previewKey = undefined; sel =
 export function render(keepPanel = false) {
   if (sel?.block && !blockAt(sel.block)) sel = t().sections[sel.si] ? { si: sel.si } : undefined; // a block that is gone (undone, or deleted)
   if (sel?.logo && !t().logo) sel = undefined;
+  if (sel?.shape && !shapeOf(sel.shape)) sel = undefined; // a page item that is gone (undone, or deleted)
   if (sel?.text !== undefined && !t().texts?.[sel.text]) sel = undefined; // words that are gone (undone, or deleted)
   laid = layout(t(), answersShown);
   const issues = review(t(), laid);
@@ -693,7 +697,8 @@ function build() {
       designTile("Heading", "Add a heading line. Or drag it onto the page.", () => { addBlock(newBlock("heading")); focusLabel(); }, () => newBlock("heading")),
       designTile("Divider", "Add a thin line across the section. Or drag it onto the page.", () => addBlock(newBlock("divider")), () => newBlock("divider")),
       designTile("Spacer", "Add blank space between questions. Or drag it onto the page.", () => addBlock(newBlock("spacer")), () => newBlock("spacer")),
-      designTile("Logo", "Header logo: a picture at the top of every page (PNG or JPG).", () => chooseImages(false, files => void setLogo(files[0])))),
+      designTile("Logo", "Header logo: a picture at the top of every page (PNG or JPG).", () => chooseImages(false, files => void setLogo(files[0]))),
+      shapeTile("Rectangle", "rect"), shapeTile("Ellipse", "ellipse"), shapeTile("Line", "line"), shapeTile("Text box", "text")),
     h("input", { type: "file", id: "cvImageIn", accept: "image/png,image/jpeg", hidden: true, "aria-label": "Choose a picture", onchange: () => {
       const files = [...(imageIn!.files ?? [])], done = imageDone;
       imageDone = undefined;
@@ -946,7 +951,7 @@ function dragThumb(e: PointerEvent, th: HTMLElement, from: number) {
 }
 
 // ---- clipboard, duplicate, and the context menu
-type Clip = { kind: "field"; data: Field } | { kind: "section"; data: Section } | { kind: "block"; data: Block };
+type Clip = { kind: "field"; data: Field } | { kind: "section"; data: Section } | { kind: "block"; data: Block } | { kind: "shape"; data: PageShape };
 let clip: Clip | undefined; // the app's own clipboard: what ⌘C took, copied again (fresh keys) at every paste
 const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -960,11 +965,17 @@ function toast(msg: string) {
 }
 /** Pasting a section adds a section, which Base and a country cannot hold; one question is held (it is added with its whole definition). */
 const pasteWhy = () => !clip ? "Nothing copied yet." : clip.kind === "section" && off("section-new") ? whyNot() : undefined;
-const dupWhy = (s: NonNullable<Sel>) => (!s.id && !s.block && !s.logo && s.text === undefined && off("section-new") ? whyNot() : undefined);
+const dupWhy = (s: NonNullable<Sel>) => (!s.id && !s.block && !s.logo && !s.shape && s.text === undefined && off("section-new") ? whyNot() : undefined);
 function copySel() {
   if (!sel) return toast("Select a question or a section to copy.");
   if (sel.logo) return toast("The logo can't be copied: there is one logo.");
   if (sel.text !== undefined) return toast("Printed text can't be copied.");
+  if (sel.shape) {
+    const it = shapeOf(sel.shape)!;
+    clip = { kind: "shape", data: structuredClone(it) };
+    try { void navigator.clipboard?.writeText(JSON.stringify(clip)).catch(() => {}); } catch { /* the app's own clipboard still holds it */ }
+    return toast(`Copied ${shapeName(it)}`);
+  }
   if (sel.block) {
     const b = blockAt(sel.block)!.block;
     clip = { kind: "block", data: structuredClone(b) };
@@ -987,7 +998,9 @@ const lastSectionOn = (p: number) => Math.max(-1, ...laid!.sections.filter(s => 
 function paste(to?: { si?: number; id?: string; page?: number }) {
   const why = pasteWhy();
   if (why) return toast(why === "Nothing copied yet." ? `Nothing copied yet. Select a question or a section and press ${MOD}C.` : why);
-  const c = clip!, ref = to ?? (sel ? { si: sel.si, id: sel.id } : { page: currentPage() });
+  const c = clip!;
+  if (c.kind === "shape") { addShape({ ...structuredClone(c.data), id: "" }, { page: sel?.shape ? shapeOf(sel.shape)?.frame.page ?? currentPage() : to?.page ?? currentPage(), x: c.data.frame.x + c.data.frame.w / 2 + 10, y: c.data.frame.y - c.data.frame.h / 2 - 10 }); return toast(`Pasted ${shapeName(c.data)}`); } // a copy a little down and right of the first
+  const ref = to ?? (sel ? { si: sel.si, id: sel.id } : { page: currentPage() });
   const si = ref.si ?? lastSectionOn(ref.page ?? 0);
   if (c.kind === "block") { // a copy with a fresh id, after the selected question (or block), or in the section asked for
     const q = ref.id ? locate(t(), ref.id) : undefined, secs = t().sections;
@@ -1052,6 +1065,14 @@ function linesAct(id: string): { label: string; short: string; combined: boolean
 }
 /** Copy, Paste, Duplicate, Lock and Delete for a question or a section. */
 function itemsFor(s: NonNullable<Sel>): MenuItem[] {
+  if (s.shape) return [
+    { label: "Copy", kbd: `${MOD}C`, run: copySel },
+    { label: "Paste", kbd: `${MOD}V`, run: () => paste(), off: pasteWhy() },
+    { label: "Duplicate", kbd: `${MOD}D`, run: duplicate },
+    { label: isLocked(s) ? "Unlock" : "Lock", run: () => toggleLock(s) },
+    { label: shapeOf(s.shape)?.hidden ? "Show" : "Hide", run: () => shapeSet(s.shape!, { hidden: shapeOf(s.shape!)?.hidden ? undefined : true }) },
+    { label: "Delete", kbd: "Del", danger: true, run: deleteSelection },
+  ];
   if (s.text !== undefined) return [{ label: "Delete", danger: true, kbd: "Del", run: deleteSelection }];
   if (s.logo) return [{ label: "Replace logo", run: () => chooseImages(false, files => void setLogo(files[0])) }, { label: "Remove logo", danger: true, kbd: "Del", run: deleteSelection }];
   if (s.block) return [
@@ -1083,6 +1104,8 @@ function menuAt(el: HTMLElement, x: number, y: number) {
   if (sel && el.closest(".cv-handle")) return openMenu(x, y, itemsFor(sel)); // a handle belongs to the selection
   const head = el.closest<HTMLElement>(".cv-head")?.dataset.part as HeadPart | undefined;
   if (head && isMovable(head)) { selectHead(head); return openMenu(x, y, [{ label: "Delete", kbd: "Del", danger: true, run: () => deleteHead(head), off: off("form-header") ? whyNot() : undefined }]); }
+  const shp = el.closest<HTMLElement>(".cv-shp");
+  if (shp) { select({ si: 0, shape: shp.dataset.shape }); return openMenu(x, y, itemsFor(sel!)); }
   const design = el.closest<HTMLElement>(".cv-blk, .cv-logo");
   if (design) { select(design.classList.contains("cv-logo") ? { si: 0, logo: true } : { si: +design.dataset.si!, block: design.dataset.id }); return openMenu(x, y, itemsFor(sel!)); }
   const q = el.closest<HTMLElement>(".cv-q"), sec = el.closest<HTMLElement>(".cv-sec, .cv-band");
@@ -1135,6 +1158,11 @@ function glyph(kind: string): SVGElement {
     Heading: '<path d="M4 4v12M16 4v12M4 10h12"/>',
     Divider: '<path d="M2 10h16"/>',
     Spacer: '<path d="M2 4h16M2 16h16M10 6v8M7.5 8.5L10 6l2.5 2.5M7.5 11.5L10 14l2.5-2.5"/>',
+    Rectangle: '<rect x="2.5" y="4.5" width="15" height="11"/>',
+    "Rounded rectangle": '<rect x="2.5" y="4.5" width="15" height="11" rx="3.5"/>',
+    Ellipse: '<ellipse cx="10" cy="10" rx="7.5" ry="5.5"/>',
+    Line: '<path d="M3 16L17 4"/>',
+    "Text box": '<rect x="1.5" y="3.5" width="17" height="13" stroke-dasharray="2 1.5"/><path d="M6 7.5h8M10 7.5v6.5"/>',
     Logo: '<rect x="1.5" y="3" width="17" height="14"/><rect x="3.5" y="5" width="5" height="3" fill="currentColor"/><path d="M11 6h5M11 8h3"/>',
     "Signature section": '<path d="M2 14c2-5 3-5 4 0s2 0 3-2 2 2 3 2M2 16.5h9"/><rect x="13" y="9" width="5.5" height="8" stroke-dasharray="1.5 1.2"/>',
   };
@@ -1167,6 +1195,14 @@ function drawPages() {
       const box = hit("cv-sec cv-text", x.x, x.y, x.w, x.h, { "data-ti": String(x.ti), "aria-label": `Printed text ${x.ti + 1}` });
       if (locked.has(`t:${x.ti}`)) box.classList.add("locked");
       box.onpointerdown = e => { if (e.target === box) { e.stopPropagation(); startDrag(e, box, { kind: "text", ti: x.ti }, "Printed text", () => select({ si: 0, text: x.ti })); } };
+      ov.append(box);
+    }
+    for (const d of laid!.deco.filter(d => d.page === p)) { // page items: click selects, drag moves (a locked one only selects); a hidden one shows as a dashed outline here and nowhere else
+      const it = shapeOf(d.id);
+      if (!it) continue;
+      const bw = Math.max(d.w, 8), bh = Math.max(d.h, 8), box = hit(`cv-shp ${it.kind}${it.behind ? "" : " front"}${it.hidden ? " gone" : ""}${it.locked ? " locked" : ""}`, d.x - (bw - d.w) / 2, d.y - (bh - d.h) / 2, bw, bh,
+        { "data-shape": d.id, "aria-label": `${shapeName(it)}${it.hidden ? " (hidden)" : ""}${it.locked ? " (locked)" : ""}. Click to select.` });
+      box.onpointerdown = e => { if (picking || e.button !== 0) return; startDrag(e, box, { kind: "shape", id: d.id }, shapeName(it), () => select({ si: 0, shape: d.id })); };
       ov.append(box);
     }
     for (const q of laid!.questions.filter(q => q.page === p)) {
@@ -1251,7 +1287,7 @@ function drawPages() {
 /** The page header's parts on page 1 (PDF points, y up), read from what layout() drew (layout.ts is not changed): the issuer, title, form code and note, and the two buttons.
  *  A part the form does not have yet (no issuer, no code) gets a small box where it would go, so it can be added. */
 function headRects(p = 0) {
-  const f = t(), texts = laid!.pages[p].flatMap(x => (x.t === "text" ? [x] : []));
+  const f = t(), texts = laid!.pages[p].flatMap(x => (x.t === "text" && !x.d ? [x] : []));
   const logo = laid!.logo, gap = logo && logo.x <= M + 1 ? logo.w + 8 : 0;
   const out: { part: HeadPart; x: number; y: number; w: number; h: number; size: number; bold: boolean; base: number; tip: string; lines?: number; lead?: number; gone?: boolean }[] = [];
   const one = (part: Exclude<HeadPart, "note" | "check" | "reset" | "rule">, s: { s: string; x: number; y: number; size: number; bold: boolean } | undefined, dflt: { x: number; y: number; size: number; bold: boolean; w: number }, tip: string) => {
@@ -1404,6 +1440,7 @@ function paintSelection() {
   if (headSel) document.querySelectorAll(`.cv-head[data-part="${headSel}"]`).forEach(el => el.classList.add("sel"));
   if (sel?.block) document.querySelectorAll(`.cv-blk[data-id="${CSS.escape(sel.block)}"]`).forEach(el => el.classList.add("sel"));
   else if (sel?.logo) document.querySelectorAll(".cv-logo").forEach(el => el.classList.add("sel"));
+  else if (sel?.shape) document.querySelectorAll(`.cv-shp[data-shape="${CSS.escape(sel.shape)}"]`).forEach(el => el.classList.add("sel"));
   else if (sel?.text !== undefined) document.querySelectorAll(`.cv-text[data-ti="${sel.text}"]`).forEach(el => el.classList.add("sel"));
   else if (sel?.id) {
     document.querySelectorAll(`.cv-q[data-id="${CSS.escape(sel.id)}"]`).forEach(el => {
@@ -1518,7 +1555,7 @@ function drawArrows(links: Set<string>, ifChip: Map<string, DOMRect>) {
 /** The page overlay and box (PDF points) of the selection, on the first page it is on. */
 function selectionBox() {
   if (!laid || !sel) return undefined;
-  const box: Box | undefined = sel.block ? laid.blocks.find(b => b.id === sel!.block) : sel.logo ? laid.logo : sel.text !== undefined ? laid.texts.find(x => x.ti === sel!.text) : sel.id ? laid.questions.find(q => q.id === sel!.id) : laid.sections.find(s => s.si === sel!.si);
+  const box: Box | undefined = sel.shape ? laid.deco.find(x => x.id === sel!.shape) : sel.block ? laid.blocks.find(b => b.id === sel!.block) : sel.logo ? laid.logo : sel.text !== undefined ? laid.texts.find(x => x.ti === sel!.text) : sel.id ? laid.questions.find(q => q.id === sel!.id) : laid.sections.find(s => s.si === sel!.si);
   const ov = box && document.querySelector<HTMLElement>(`.cv-page[data-page="${box.page}"] .cv-ov`);
   return box && ov ? { box, ov } : undefined;
 }
@@ -1534,8 +1571,9 @@ const locked = new Set<string>();
 const qLock = (id: string) => `q:${id}`;
 const sLock = (si: number) => `s:${sectionKey(t(), si) ?? ""}`;
 const lockKey = (s: NonNullable<Sel>) => (s.id ? qLock(s.id) : s.text !== undefined ? `t:${s.text}` : sLock(s.si));
-const isLocked = (s: Sel) => !!s && locked.has(lockKey(s));
+const isLocked = (s: Sel) => !!s && (s.shape ? !!shapeOf(s.shape)?.locked : locked.has(lockKey(s)));
 function toggleLock(s: NonNullable<Sel>) {
+  if (s.shape) return shapeSet(s.shape, { locked: shapeOf(s.shape)?.locked ? undefined : true }); // a page item's lock is part of the form (saved with it)
   const k = lockKey(s);
   if (!locked.delete(k)) locked.add(k);
   drawOutline();
@@ -1569,7 +1607,7 @@ const heightSay = (min: number | undefined) => (min ? `Minimum height ${min} poi
 
 /** What the selection is now, as numbers in plain words. */
 function statText(): string {
-  if (!sel || sel.text !== undefined) return "";
+  if (!sel || sel.text !== undefined || sel.shape) return "";
   const s = t().sections[sel.si];
   if (!sel.id) return `${sectionWidthSay(s.width, s.span)} · ${heightSay(s.min_height)}`;
   const f0 = locate(t(), sel.id)?.field, f = f0 && gridOf(f0), row = f && laid?.rows.find(r => r.ids.includes(f.id));
@@ -1589,6 +1627,7 @@ function drawHandles() {
   if (!at || picking || preview) return;
   const { box, ov } = at;
   if (sel!.block || sel!.logo) { dock.replaceChildren(designBar()); over.hidden = false; return; } // a block or the logo has a toolbar, no handles
+  if (sel!.shape) { shapeHandles(box, ov); dock.replaceChildren(shapeBar()); over.hidden = false; return; } // a page item: 8 handles (2 end points for a line) unless locked
   const f = sel!.id ? locate(t(), sel!.id)?.field : undefined;
   const free = !isLocked(sel); // a locked item shows its box but no handles
   const handle = (edge: Edge, label: string) => {
@@ -1707,7 +1746,7 @@ function contentHeight(si: number) {
 function resize(e: PointerEvent, el: HTMLElement, edge: Edge) {
   e.preventDefault();
   e.stopPropagation();
-  if (isFixed(t())) return fixedResize(e, el, edge);
+  if (isFixed(t()) || sel!.shape) return fixedResize(e, el, edge);
   const at = selectionBox()!, { box, ov } = at, page = ov.parentElement!;
   const f = sel!.id ? gridOf(locate(t(), sel!.id)!.field) : undefined, s = t().sections[sel!.si];
   const scale = () => page.getBoundingClientRect().width / W;
@@ -1791,14 +1830,14 @@ function resize(e: PointerEvent, el: HTMLElement, edge: Edge) {
 // ---- a form placed by hand (every section has a frame): moving and resizing write the frame / the spot and the page is laid out again.
 const half = (v: number) => Math.round(v * 2) / 2;
 /** Moves a question inside its section, or a section on the page (also onto another page). A click without a drag only selects. */
-function fixedDrag(e: PointerEvent, el: HTMLElement, what: { kind: "field"; id: string } | { kind: "section"; si: number } | { kind: "text"; ti: number }, click: () => void) {
+function fixedDrag(e: PointerEvent, el: HTMLElement, what: { kind: "field"; id: string } | { kind: "section"; si: number } | { kind: "text"; ti: number } | { kind: "shape"; id: string }, click: () => void) {
   e.preventDefault();
   e.stopPropagation();
-  const q = what.kind === "field" ? locate(t(), what.id) : undefined, si = q ? q.si : what.kind === "text" ? 0 : (what as { si: number }).si;
-  const box: Box | undefined = what.kind === "field" ? laid!.questions.find(x => x.id === what.id) : what.kind === "text" ? laid!.texts.find(x => x.ti === what.ti) : laid!.sections.find(x => x.si === si);
+  const q = what.kind === "field" ? locate(t(), what.id) : undefined, si = q ? q.si : what.kind === "text" || what.kind === "shape" ? 0 : (what as { si: number }).si;
+  const box: Box | undefined = what.kind === "shape" ? laid!.deco.find(x => x.id === what.id) : what.kind === "field" ? laid!.questions.find(x => x.id === what.id) : what.kind === "text" ? laid!.texts.find(x => x.ti === what.ti) : laid!.sections.find(x => x.si === si);
   const ov = box && document.querySelector<HTMLElement>(`.cv-page[data-page="${box.page}"] .cv-ov`);
   if (!box || !ov) return click();
-  const stuck = what.kind === "field" ? locked.has(qLock(what.id)) : what.kind === "text" ? locked.has(`t:${what.ti}`) : locked.has(sLock(si));
+  const stuck = what.kind === "shape" ? !!shapeOf(what.id)?.locked : what.kind === "field" ? locked.has(qLock(what.id)) : what.kind === "text" ? locked.has(`t:${what.ti}`) : locked.has(sLock(si));
   const start = pointAt(e) ?? { page: box.page, x: box.x, y: box.y + box.h }, gx = start.x - box.x, gy = box.y + box.h - start.y; // where inside the box it was grabbed
   let ghost: HTMLElement | undefined, end = start, moved = false;
   track(e, el, ev => {
@@ -1816,6 +1855,7 @@ function fixedDrag(e: PointerEvent, el: HTMLElement, what: { kind: "field"; id: 
     if (!moved) return click();
     if (stuck) return;
     edit(f => {
+      if (what.kind === "shape") { const it = f.shapes!.find(x => x.id === what.id)!; Object.assign(it.frame, { page: end.page, x: half(Math.max(0, Math.min(W - it.frame.w, end.x - gx))), y: half(Math.max(it.frame.h, Math.min(H, end.y + gy))) }); fixShape(f, it.id); return; }
       if (what.kind === "text") { Object.assign(f.texts![what.ti].frame, { page: end.page, x: half(end.x - gx), y: half(end.y + gy) }); return; }
       if (what.kind === "section") { const fr = f.sections[si].frame!; Object.assign(fr, { page: end.page, x: half(end.x - gx), y: half(end.y + gy) }); return; }
       const fr = f.sections[si].frame!, at = locate(f, what.id)!.field.at!;
@@ -1827,6 +1867,7 @@ function fixedDrag(e: PointerEvent, el: HTMLElement, what: { kind: "field"; id: 
 /** The selected question, text item or section of a form placed by hand: its frame (a question's `at`, measured from its section's top left, y down; the others' `frame`, y up from the page foot). */
 function placed(f: Template, s: NonNullable<Sel>): { o: { x: number; y: number; w: number; h?: number }; rel: boolean } | undefined {
   if (s.block || s.logo) return undefined;
+  if (s.shape) { const fr = f.shapes?.find(x => x.id === s.shape)?.frame; return fr && { o: fr, rel: false }; }
   if (s.text !== undefined) { const fr = f.texts?.[s.text]?.frame; return fr && { o: fr, rel: false }; }
   if (s.id) { const at = locate(f, s.id)?.field.at; return at && { o: at, rel: true }; }
   const fr = f.sections[s.si]?.frame;
@@ -1840,7 +1881,7 @@ function fixedResize(e: PointerEvent, el: HTMLElement, edge: Edge) {
   const first = a ?? box, ghost = hit("cv-ghostbox", first.x, first.y, first.w, first.h, {}), tag = h("span", { className: "cv-tag" });
   ghost.append(tag);
   ov.append(ghost);
-  const L = edge.includes("w"), R = edge.includes("e"), T = edge.includes("n"), B = edge.includes("s");
+  const L = edge.includes("w"), R = edge.includes("e"), T = edge.includes("n"), B = edge.includes("s"), MINW = sel!.shape ? 1 : 12, MINH = sel!.shape ? 1 : 8;
   let x = box.x, w = box.w, bottom = box.y, hh = box.h, lab = 0;
   const x0 = e.clientX, y0 = e.clientY;
   track(e, el, ev => {
@@ -1852,10 +1893,10 @@ function fixedResize(e: PointerEvent, el: HTMLElement, edge: Edge) {
       return;
     }
     x = box.x; w = box.w; bottom = box.y; hh = box.h;
-    if (R) w = Math.max(12, box.w + dx);
-    if (L) { w = Math.max(12, box.w - dx); x = box.x + box.w - w; }
-    if (T) hh = Math.max(8, box.h + dyUp);
-    if (B) { hh = Math.max(8, box.h - dyUp); bottom = box.y + box.h - hh; }
+    if (R) w = Math.max(MINW, box.w + dx);
+    if (L) { w = Math.max(MINW, box.w - dx); x = box.x + box.w - w; }
+    if (T) hh = Math.max(MINH, box.h + dyUp);
+    if (B) { hh = Math.max(MINH, box.h - dyUp); bottom = box.y + box.h - hh; }
     Object.assign(ghost.style, { left: pct(x, W), top: pct(H - bottom - hh, H), width: pct(w, W), height: pct(hh, H) });
     tag.textContent = T || B ? `${Math.round(w)} × ${Math.round(hh)} points` : `Width: ${Math.round(w)} points`;
   }, ok => {
@@ -1871,6 +1912,7 @@ function fixedResize(e: PointerEvent, el: HTMLElement, edge: Edge) {
         const dTop = bottom + hh - (box.y + box.h);
         if (rel) { o.y = half(o.y - dTop); if (tall) o.h = half((o.h ?? 50) + (hh - box.h)); } else { o.y = half(o.y + dTop); o.h = half(hh); }
       }
+      if (sel!.shape) fixShape(f, sel!.shape);
     });
   });
 }
@@ -1878,7 +1920,7 @@ function fixedResize(e: PointerEvent, el: HTMLElement, edge: Edge) {
 function fixedNudge(e: KeyboardEvent) {
   const by = e.shiftKey ? 10 : 1, dx = e.key === "ArrowRight" ? by : e.key === "ArrowLeft" ? -by : 0, down = e.key === "ArrowDown" ? by : e.key === "ArrowUp" ? -by : 0;
   if (!placed(t(), sel!)) return;
-  edit(f => { const { o, rel } = placed(f, sel!)!; o.x = half(o.x + dx); o.y = half(rel ? o.y + down : o.y - down); });
+  edit(f => { const { o, rel } = placed(f, sel!)!; o.x = half(o.x + dx); o.y = half(rel ? o.y + down : o.y - down); if (sel!.shape) fixShape(f, sel!.shape); });
 }
 /** Position and size of the selection on a form placed by hand, in points: X and Y (a question: from its section's top left; the others: from the page's top left), Width, Height. */
 function placeGroup(): Node {
@@ -1985,7 +2027,7 @@ function editLabel(id: string) {
   if (!q || !ov || ov.querySelector(".cv-inline-edit")) return;
   const label = locate(t(), id)?.field.label ?? "";
   // a label that wraps (layout.ts draws its lines 9 pt apart) opens as a box of that many lines, so no line shows through
-  const shapes = laid!.pages[q.page].flatMap(x => (x.t === "text" && x.size === styleOf(t()).label && !x.bold && x.y >= q.y && x.y <= q.y + q.h ? [x] : []));
+  const shapes = laid!.pages[q.page].flatMap(x => (x.t === "text" && !x.d && x.size === styleOf(t()).label && !x.bold && x.y >= q.y && x.y <= q.y + q.h ? [x] : []));
   const first = shapes.find(x => safe(label).startsWith(x.s.replace(/:$/, "")));
   const lines = first ? shapes.filter(x => x.x === first.x && x.y <= first.y && (first.y - x.y) % 9 === 0 && x.y > q.y).length : 0;
   inlineEdit(ov, { x: first && lines > 1 ? first.x : q.x, top: q.y + q.h, right: q.x + q.w, ...(first && lines > 1 && { fixed: { size: styleOf(t()).label, bold: false, base: H - first.y, lines, lead: 9 } }) }, label, v => setLabel(id, v));
@@ -2103,17 +2145,18 @@ function pickTrigger(triggerId: string) {
 // ---- dragging (questions, sections, and new things from the palette)
 function startDrag(e: PointerEvent, el: HTMLElement, what: Dragged, name: string, click: () => void) {
   if (e.button !== 0) return;
-  if (isFixed(t()) && (what.kind === "field" || what.kind === "section" || what.kind === "text")) return fixedDrag(e, el, what, click);
+  if (what.kind === "shape" || (isFixed(t()) && (what.kind === "field" || what.kind === "section" || what.kind === "text"))) return fixedDrag(e, el, what, click);
   e.preventDefault();
   e.stopPropagation();
   const x0 = e.clientX, y0 = e.clientY;
-  let ghost: HTMLElement | undefined, drop: Drop | number | undefined;
+  let ghost: HTMLElement | undefined, drop: Drop | number | undefined, over: { page: number; x: number; y: number } | undefined;
   const stuck = (what.kind === "field" && locked.has(qLock(what.id))) || (what.kind === "section" && (off("section-order") || locked.has(sLock(what.si))));
   track(e, el, ev => {
     if (stuck) return; // locked: a click selects, a drag does nothing
     if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
     ghost ??= document.body.appendChild(h("div", { className: "cv-ghost" }, name.length > 40 ? `${name.slice(0, 38)}…` : name));
     Object.assign(ghost.style, { left: `${ev.clientX + 12}px`, top: `${ev.clientY + 10}px` });
+    if (what.kind === "newshape") { over = pointAt(ev); autoScroll(ev); return; } // a new page item: dropped where the pointer is
     if (what.kind === "button") { // onto a section: outline the section it would go to
       const at = pointAt(ev), s = at && laid!.sections.find(x => x.page === at.page && at.x >= x.x && at.x <= x.x + x.w && at.y >= x.y && at.y <= x.y + x.h);
       document.querySelectorAll(".cv-sec.target").forEach(x => x.classList.remove("target"));
@@ -2134,6 +2177,7 @@ function startDrag(e: PointerEvent, el: HTMLElement, what: Dragged, name: string
     document.querySelectorAll(".cv-sec.target").forEach(x => x.classList.remove("target"));
     if (!ok) return;
     if (!ghost) return click();
+    if (what.kind === "newshape") { if (over) addShape(what.make(), over); return; }
     if (drop === undefined) return;
     finishDrop(what, drop);
   });
@@ -2241,9 +2285,10 @@ function drawOutline() {
   const gone = deletedHead().filter(p => !/^if:/i.test(q) && hit(DELETED_NAMES[p], "deleted", "header"));
   const deleted = gone.length ? [h("li", { className: "cv-pg" }, ...(logo.length ? [] : [h("div", { className: "cv-pgname" }, "Header")]),
     ...gone.map(p => h("div", { className: "cv-row item deleted", "data-part": p }, h("span", { className: "cv-name" }, `${DELETED_NAMES[p]} (deleted) — `), h("button", { type: "button", className: "cv-small", disabled: off("form-header"), "aria-label": `Restore ${DELETED_NAMES[p]}`, onclick: () => restoreHead(p) }, "Restore"))))] : [];
-  document.getElementById("cvOutline")!.replaceChildren(...logo, ...deleted, ...pages);
+  const layers = layersList(q);
+  document.getElementById("cvOutline")!.replaceChildren(...logo, ...deleted, ...pages, ...layers);
   const none = document.getElementById("cvOutlineEmpty")!;
-  none.hidden = !q || pages.length > 0 || logo.length > 0 || deleted.length > 0;
+  none.hidden = !q || pages.length > 0 || logo.length > 0 || deleted.length > 0 || layers.length > 0;
   none.replaceChildren(h("b", {}, `No questions match “${outlineQ.trim()}”`), "Search by wording, key or number, for example 3.1, or type if: for the questions with a rule.");
 }
 function outlineRow(cls: string, selected: boolean, attrs: Record<string, string>, label: Node[], what: Dragged, name: string, target: NonNullable<Sel>, show: () => void) {
@@ -2260,7 +2305,7 @@ function outlineSection(si: number, hit: (...x: string[]) => boolean) {
   const items = seqOf(s).map((it): { b: Block } | { f: Field; qi: number } => ("field" in it ? { f: it.field, qi: s.fields.indexOf(it.field) } : { b: it.block })).filter(it => "b" in it ? !ifq && (whole || hit(blockName(it.b), "block")) : ifq ? rulesOf(it.f).length > 0 && word(`${si + 1}.${it.qi + 1}`, it.f.label, it.f.id) : whole || hit(`${si + 1}.${it.qi + 1}`, it.f.label, it.f.id));
   if (!items.length && !whole) return undefined;
   return h("li", { className: "cv-sec-li" },
-    outlineRow("sec", sel?.si === si && !sel.id && !sel.block && !sel.logo && sel.text === undefined, { "data-si": String(si) },
+    outlineRow("sec", sel?.si === si && !sel.id && !sel.block && !sel.logo && !sel.shape && sel.text === undefined, { "data-si": String(si) },
       [h("span", { className: "cv-no" }, String(si + 1)), glyph(s.bankOnly ? "Bank use section" : s.signoff ? "Signature section" : "Section"), h("span", { className: "cv-name" }, s.title || "Untitled"), h("span", { className: "cv-n" }, String(s.fields.length))],
       { kind: "section", si }, s.title || "Untitled", { si }, () => scrollTo(si)),
     h("ol", {}, ...items.map(it => "b" in it ? h("li", {}, h("div", { className: `cv-row item blk${sel?.block === it.b.id ? " on" : ""}`, "data-si": String(si), "data-block": it.b.id },
@@ -2367,7 +2412,7 @@ function drawPanel(issues: Issue[]) {
   const scrollTop = panel.scrollTop;
   const f = sel?.id ? locate(t(), sel.id)?.field : undefined;
   const blk = sel?.block ? blockAt(sel.block) : undefined;
-  panel.replaceChildren(...(tab === "review" ? reviewPanel(issues) : sel?.logo ? logoPanel() : sel?.text !== undefined ? textPanel(sel.text) : blk ? blockPanel(blk.block, blk.si) : f ? questionPanel(f) : sel ? sectionPanel(t().sections[sel.si], sel.si) : headSel ? headPanel(headSel) : formPanel()));
+  panel.replaceChildren(...(tab === "review" ? reviewPanel(issues) : sel?.logo ? logoPanel() : sel?.shape ? shapePanel(sel.shape) : sel?.text !== undefined ? textPanel(sel.text) : blk ? blockPanel(blk.block, blk.si) : f ? questionPanel(f) : sel ? sectionPanel(t().sections[sel.si], sel.si) : headSel ? headPanel(headSel) : formPanel()));
   panel.scrollTop = scrollTop;
 }
 
@@ -2559,7 +2604,7 @@ function styleGroup(si?: number): Node {
       edit(f => { const o = own ? f.sections[si!] : f; if (r.style) o.style = r.style; else delete o.style; });
     } }, `Reset ${title.toLowerCase()} to default`));
   return group("Style",
-    ...(own ? [] : [h("p", { className: "cv-lead" }, "Sizes, spacing and colours for the whole form. Arial throughout. Blank = the design's own value. A text or border colour near the mandatory red is refused: red keeps its meaning."),
+    ...(own ? [] : [h("p", { className: "cv-lead" }, "Sizes, spacing and colours for the whole form. Arial throughout. Blank = the design's own value. A text, border or heading band colour near the mandatory red is refused: red keeps its meaning."),
       part("Sizes", ["sectionSize", "labelSize", "textSize"], false),
       h("label", { className: "cv-field" }, h("span", {}, `Form title size (${HEADER_SIZE.title.min} to ${HEADER_SIZE.title.max} pt)`), h("input", { type: "number", id: "cvStyleTitle", min: String(HEADER_SIZE.title.min), max: String(HEADER_SIZE.title.max), step: "0.5", value: t().sizes?.title ?? "", placeholder: String(HEADER_SIZE.title.dflt), disabled: off("form-header"), "aria-label": "Form title size",
         onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); setSize("title", v === "" ? HEADER_SIZE.title.dflt : Number(v)); } }))]),
@@ -2850,6 +2895,172 @@ function reviewPanel(issues: Issue[]): Node[] {
   ].filter(Boolean) as Node[];
 }
 
+// ---- page items (Template.shapes): rectangles, rounded rectangles, ellipses, lines and text boxes placed anywhere on a page, in front of or behind the form.
+// One list (the stacking order); drawn from layout.ts (shapeDraw) for the canvas, the Fill preview and the PDF. Every change goes through readShape (the same checks as a file).
+const shapeOf = (id?: string) => (id === undefined ? undefined : t().shapes?.find(x => x.id === id));
+const SHAPE_NAME: Record<ShapeKind, string> = { rect: "Rectangle", round: "Rounded rectangle", ellipse: "Ellipse", line: "Line", text: "Text box" };
+const shapeName = (s: PageShape) => (s.kind === "text" && s.text ? `Text: ${s.text.length > 18 ? `${s.text.slice(0, 17)}…` : s.text}` : SHAPE_NAME[s.kind]);
+const newShape = (kind: ShapeKind): PageShape => ({ id: "", kind, frame: kind === "line" ? { page: 0, x: 0, y: 0, w: 120, h: 0 } : kind === "text" ? { page: 0, x: 0, y: 0, w: 160, h: 40 } : { page: 0, x: 0, y: 0, w: kind === "ellipse" ? 100 : 120, h: 60 },
+  ...(kind === "text" ? { text: "Text", size: 12, color: "#000000" } : { stroke: "#000000", sw: 1 }) });
+function shapeTile(name: string, kind: ShapeKind) {
+  const click = () => addShape(newShape(kind));
+  const b = h("button", { type: "button", className: "cv-kind", id: `cvDesign${name.replace(/ /g, "")}`, title: `Add a ${name.toLowerCase()} to the page. Or drag it onto the page.` }, glyph(name), h("span", { className: "cv-cl" }, name));
+  b.onpointerdown = e => startDrag(e, b, { kind: "newshape", make: () => newShape(kind) }, name, click);
+  return h("div", { className: "cv-ct" }, b);
+}
+/** Adds a page item: its centre at `at` (a drop), else on the page showing, a little lower for each one already there. A key no other item has. */
+function addShape(it: PageShape, at?: { page: number; x: number; y: number }) {
+  const page = at?.page ?? currentPage(), here = (t().shapes ?? []).filter(x => x.frame.page === page).length;
+  if (here >= SHAPE_MAX.perPage) return toast(`A page holds at most ${SHAPE_MAX.perPage} items.`);
+  const { w, h: hh } = it.frame, cx = at?.x ?? W / 2 - w / 2 + 12 * (here % 10) + w / 2, cy = at?.y ?? H - 200 - 12 * (here % 10) - hh / 2;
+  const taken = new Set((t().shapes ?? []).map(x => x.id));
+  let id = SHAPE_NAME[it.kind].toLowerCase().replace(/ /g, "_"), n = 2;
+  const base = id;
+  while (taken.has(id)) id = `${base}_${n++}`;
+  const r = readShape({ ...it, id, frame: { page, x: Math.max(0, Math.min(W - w, Math.round(cx - w / 2))), y: Math.max(hh, Math.min(H, Math.round(cy + hh / 2))), w, h: hh } });
+  if (!r.shape) return toast(r.notes[0]);
+  edit(f => { (f.shapes ??= []).push(r.shape!); sel = { si: 0, shape: id }; });
+}
+/** Changes one item: the new values are read the way a file's are; a refusal ("ignored": a colour that is not #RRGGBB or near the mandatory red, a text that is not text) is said and nothing changes. A key set to undefined is removed. */
+function shapeSet(id: string, patch: Record<string, unknown>) {
+  const cur = shapeOf(id);
+  if (!cur) return;
+  const cand: Record<string, unknown> = { ...cur, ...patch, frame: { ...cur.frame, ...((patch.frame as object | undefined) ?? {}) } };
+  for (const k of Object.keys(cand)) if (cand[k] === undefined) delete cand[k];
+  const r = readShape(cand, id);
+  if (!r.shape) return toast(r.notes[0]);
+  if (r.notes.some(n => n.includes("ignored"))) { toast(r.notes.find(n => n.includes("ignored"))!); return refreshPanel(); }
+  edit(f => { const i = f.shapes!.findIndex(x => x.id === id); f.shapes![i] = r.shape!; });
+}
+/** Puts an item that was changed in place (dragged, resized) through the same checks (kept on the page and in range). */
+function fixShape(f: Template, id: string) {
+  const i = f.shapes?.findIndex(x => x.id === id) ?? -1, r = i >= 0 ? readShape(f.shapes![i], id) : undefined;
+  if (r?.shape) f.shapes![i] = r.shape;
+}
+/** Bring forward / Send backward (one place among the items in the same layer), To front / To back (the whole list). */
+function shapeOrder(id: string, how: "forward" | "back" | "front" | "rear") {
+  const list = t().shapes ?? [], i = list.findIndex(x => x.id === id);
+  if (i < 0) return;
+  const same = (k: number) => !!list[k].behind === !!list[i].behind;
+  let j = i;
+  if (how === "front") j = list.length - 1; else if (how === "rear") j = 0;
+  else { const step = how === "forward" ? 1 : -1; for (let k = i + step; k >= 0 && k < list.length; k += step) if (same(k)) { j = k; break; } }
+  if (j === i) return toast(how === "forward" || how === "front" ? "It is already in front." : "It is already at the back.");
+  edit(f => { const [x] = f.shapes!.splice(i, 1); f.shapes!.splice(j, 0, x); });
+}
+/** The handles of a selected page item: 8 for a box (4 corners, 4 sides), the 2 end points for a line; none while it is locked. */
+function shapeHandles(box: Box, ov: HTMLElement) {
+  const it = shapeOf(sel!.shape);
+  if (!it || it.locked) return;
+  const at = (edge: Edge, x: number, y: number, say: string, down: (e: PointerEvent, el: HTMLElement) => void) => { const el = hit(`cv-handle ${edge}`, x, y, 0, 0, { title: say, "aria-label": say }); el.onpointerdown = e => down(e, el); ov.append(el); };
+  if (it.kind === "line") {
+    const [a, b] = lineEnds(box, !!it.flip);
+    at("nw", a[0], a[1], "Drag to move the start of the line", (e, el) => lineDrag(e, el, 0));
+    at("se", b[0], b[1], "Drag to move the end of the line", (e, el) => lineDrag(e, el, 1));
+    return;
+  }
+  const mx = box.x + box.w / 2, my = box.y + box.h / 2, r = box.x + box.w, top = box.y + box.h, go = (e: PointerEvent, el: HTMLElement, edge: Edge) => resize(e, el, edge);
+  at("w", box.x, my, "Drag the left edge to set the width", (e, el) => go(e, el, "w")); at("e", r, my, "Drag the right edge to set the width", (e, el) => go(e, el, "e"));
+  at("n", mx, top, "Drag the top edge to set the height", (e, el) => go(e, el, "n")); at("s", mx, box.y, "Drag the bottom edge to set the height", (e, el) => go(e, el, "s"));
+  for (const [edge, x, y] of [["nw", box.x, top], ["ne", r, top], ["sw", box.x, box.y], ["se", r, box.y]] as const) at(edge, x, y, "Drag the corner to set the width and height", (e, el) => go(e, el, edge));
+}
+/** The two end points of a line item's box [start, end]: top-left to bottom-right, or with `flip` bottom-left to top-right (PDF points). */
+const lineEnds = (box: Box, flip: boolean): [[number, number], [number, number]] => (flip ? [[box.x, box.y], [box.x + box.w, box.y + box.h]] : [[box.x, box.y + box.h], [box.x + box.w, box.y]]);
+/** Dragging one end of a line: the other end stays; the box and the direction follow. */
+function lineDrag(e: PointerEvent, el: HTMLElement, end: 0 | 1) {
+  e.preventDefault();
+  e.stopPropagation();
+  const { box, ov } = selectionBox()!, id = sel!.shape!, ends = lineEnds(box, !!shapeOf(id)?.flip), keep = ends[end ? 0 : 1];
+  const ghost = hit("cv-ghostbox", box.x, box.y, box.w, box.h, {}), tag = h("span", { className: "cv-tag" });
+  ghost.append(tag);
+  ov.append(ghost);
+  let to = ends[end];
+  track(e, el, ev => {
+    const at = pointAt(ev);
+    if (!at || at.page !== box.page) return;
+    to = [Math.max(0, Math.min(W, Math.round(at.x * 2) / 2)), Math.max(0, Math.min(H, Math.round(at.y * 2) / 2))];
+    const x = Math.min(keep[0], to[0]), y = Math.min(keep[1], to[1]), w = Math.abs(keep[0] - to[0]), hh = Math.abs(keep[1] - to[1]);
+    Object.assign(ghost.style, { left: pct(x, W), top: pct(H - y - hh, H), width: pct(w, W), height: pct(hh, H) });
+    tag.textContent = `${Math.round(Math.hypot(w, hh))} points long`;
+  }, ok => {
+    ghost.remove();
+    if (!ok) return;
+    const [l, r] = keep[0] <= to[0] ? [keep, to] : [to, keep];
+    shapeSet(id, { frame: { x: Math.min(keep[0], to[0]), y: Math.max(keep[1], to[1]), w: Math.abs(keep[0] - to[0]), h: Math.abs(keep[1] - to[1]) }, flip: l[1] < r[1] ? true : undefined }); // the left end lower than the right: bottom-left to top-right
+  });
+}
+/** The toolbar of a selected page item. */
+function shapeBar() {
+  const it = shapeOf(sel!.shape)!, free = !it.locked;
+  document.getElementById("cvStat")!.textContent = `${shapeName(it)} · ${Math.round(it.frame.w)} × ${Math.round(it.frame.h)} pt${it.hidden ? " · hidden" : ""}${it.behind ? " · behind the form" : ""}`;
+  const btn = (label: string, title: string, onclick: () => void, extra: Record<string, unknown> = {}) => h("button", { type: "button", title, onclick, ...extra }, label);
+  const bar = h("div", { className: "cv-float" },
+    btn("Forward", "Bring forward (Alt+Up)", () => shapeOrder(it.id, "forward")), btn("Backward", "Send backward (Alt+Down)", () => shapeOrder(it.id, "back")),
+    btn("Duplicate", "Duplicate (Ctrl/Cmd+D)", duplicate), btn(free ? "Lock" : "Unlock", free ? "Lock: it cannot be moved or resized" : "Unlock it", () => toggleLock(sel!), { "aria-pressed": String(!free) }),
+    btn(it.hidden ? "Show" : "Hide", "Hide: not drawn in Preview or the PDF (it stays in the list)", () => shapeSet(it.id, { hidden: it.hidden ? undefined : true }), { "aria-pressed": String(!!it.hidden) }),
+    btn("Delete", "Delete (Delete key)", deleteSelection, { className: "danger" }));
+  bar.onpointerdown = e => e.stopPropagation();
+  return bar;
+}
+/** The properties of a page item: shape, place and size, outline, fill, words, layer. */
+function shapePanel(id: string): Node[] {
+  const it = shapeOf(id);
+  if (!it) return [];
+  const free = !it.locked, set = (patch: Record<string, unknown>) => shapeSet(id, patch), box = it.kind !== "line", text = it.kind === "text";
+  const pos = (label: string, get: () => number, put: (n: number) => Record<string, unknown>) => h("label", { className: "cv-field" }, h("span", {}, label),
+    h("input", { type: "number", step: "0.5", value: String(Math.round(get() * 2) / 2), disabled: !free, "aria-label": label, onchange: (e: Event) => { const n = parseFloat((e.target as HTMLInputElement).value); if (Number.isFinite(n)) set({ frame: put(n) }); } }));
+  const colour = (label: string, key: "stroke" | "fill" | "color", now: string | undefined, dflt: string, none: boolean) => {
+    const hex = h("input", { type: "text", value: now ?? "", placeholder: none ? "none" : dflt, maxLength: 7, spellcheck: false, "aria-label": `${label} as #RRGGBB`, className: "mono", onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); set({ [key]: v === "" ? undefined : v }); } });
+    const pick = h("input", { type: "color", value: now ?? dflt, "aria-label": `${label}: pick a colour`, onchange: (e: Event) => set({ [key]: (e.target as HTMLInputElement).value }) });
+    return h("label", { className: "cv-field" }, h("span", {}, label), h("div", { className: "cv-inline" }, pick, hex, ...(none && now ? [h("button", { type: "button", className: "cv-small", onclick: () => set({ [key]: undefined }) }, "None")] : [])));
+  };
+  const groups: Node[] = [
+    ...(box ? [group("Shape", segmented("Shape", [["Rectangle", "rect"], ["Rounded", "round"], ["Ellipse", "ellipse"], ...(text ? [["Text", "text"] as [string, ShapeKind]] : [])] as [string, ShapeKind][], it.kind, v => set({ kind: v }), undefined, !free))] : []),
+    group("Position and size",
+      ...(!free ? [h("p", { className: "cv-locknote" }, "Locked: unlock it to change its place or size.")] : []),
+      pos("X (points)", () => it.frame.x, n => ({ x: n })), pos("Y (points, down from the page top)", () => H - it.frame.y, n => ({ y: H - n })),
+      pos("Width (points)", () => it.frame.w, n => ({ w: n })), pos("Height (points)", () => it.frame.h, n => ({ h: n })),
+      ...(it.kind === "line" ? [segmented("Direction", [["Down to the right", false], ["Up to the right", true]] as [string, boolean][], !!it.flip, v => set({ flip: v ? true : undefined }), undefined, !free)] : []),
+      h("small", {}, "Arrow keys move the selection 1 point (Shift: 10).")),
+    group(text ? "Box (optional)" : "Outline and fill",
+      colour("Outline colour", "stroke", it.stroke, "#000000", false),
+      numberField("Outline width (points, 0 to 6)", it.sw ?? (text ? 0 : 1), SHAPE_SW.min, SHAPE_SW.max, v => set({ sw: v })),
+      ...(it.kind === "line" ? [] : [colour("Fill colour", "fill", it.fill, "#ffffff", true)]),
+      h("small", {}, "A colour near the mandatory red is refused: red keeps its meaning.")),
+    ...(text ? [group("Words",
+      textBox("Words", it.text ?? "", v => { it.text = v.slice(0, SHAPE_MAX.text); }, { long: true, max: SHAPE_MAX.text, hint: "Printed on the page; it is not a question and does not appear in the Fill step." }),
+      numberField(`Size (points, ${SHAPE_SIZE.min} to ${SHAPE_SIZE.max})`, it.size ?? SHAPE_SIZE.dflt, SHAPE_SIZE.min, SHAPE_SIZE.max, v => set({ size: v })),
+      colour("Colour", "color", it.color, "#000000", false),
+      tickBox("Bold", !!it.bold, v => set({ bold: v ? true : undefined })),
+      segmented("Align", ALIGN3, it.align ?? "left", v => set({ align: v === "left" ? undefined : v })))] : []),
+    group("Layer",
+      segmented("Draw", [["Behind the form", true], ["In front of the form", false]] as [string, boolean][], !!it.behind, v => set({ behind: v ? true : undefined })),
+      h("div", { className: "cv-actions" },
+        h("button", { type: "button", onclick: () => shapeOrder(id, "forward") }, "Bring forward"), h("button", { type: "button", onclick: () => shapeOrder(id, "back") }, "Send backward"),
+        h("button", { type: "button", onclick: () => shapeOrder(id, "front") }, "To front"), h("button", { type: "button", onclick: () => shapeOrder(id, "rear") }, "To back")),
+      tickBox("Locked", !!it.locked, v => set({ locked: v ? true : undefined }), "No dragging or resizing in the Studio"),
+      tickBox("Hidden", !!it.hidden, v => set({ hidden: v ? true : undefined }), "Not drawn in Preview or the PDF; it stays in the list")),
+  ];
+  return [headCard(glyph(SHAPE_NAME[it.kind]), shapeName(it), `${SHAPE_NAME[it.kind]} · page ${it.frame.page + 1}`), ...groups,
+    h("div", { className: "cv-actions" }, h("button", { type: "button", onclick: () => duplicate() }, "Duplicate"), h("button", { type: "button", className: "danger", onclick: () => deleteSelection() }, "Delete"))];
+}
+/** A number box for a page item (kept in range by readShape too). */
+const numberField = (label: string, value: number, min: number, max: number, set: (n: number) => void) =>
+  h("label", { className: "cv-field" }, h("span", {}, label), h("input", { type: "number", min: String(min), max: String(max), step: "0.5", value: String(value), "aria-label": label, onchange: (e: Event) => { const n = parseFloat((e.target as HTMLInputElement).value); if (Number.isFinite(n)) set(n); } }));
+/** The Layers list of the left panel: every page item, front first (in front of the form, then behind it), with Hide and Lock; hidden and locked ones can be selected here. */
+function layersList(q: string): HTMLLIElement[] {
+  const list = t().shapes ?? [];
+  if (!list.length || /^if:/i.test(q)) return [];
+  const order = [...list].reverse(), rows = [...order.filter(s => !s.behind), ...order.filter(s => s.behind)].filter(s => !q || `${shapeName(s)} page ${s.frame.page + 1} page item layer`.toLowerCase().includes(q));
+  if (!rows.length) return [];
+  return [h("li", { className: "cv-pg", id: "cvLayers" }, h("div", { className: "cv-pgname" }, "Page items (front first)"),
+    ...rows.map(s => h("div", { className: `cv-row item shp${sel?.shape === s.id ? " on" : ""}${s.locked ? " is-locked" : ""}${s.hidden ? " is-hidden" : ""}`, "data-shape": s.id },
+      h("button", { type: "button", className: "cv-rowbtn", title: "Click to select", onclick: () => { select({ si: 0, shape: s.id }); document.querySelector(`.cv-shp[data-shape="${CSS.escape(s.id)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }); } },
+        glyph(SHAPE_NAME[s.kind]), h("span", { className: "cv-name" }, shapeName(s)), h("span", { className: "cv-n" }, `p${s.frame.page + 1}${s.behind ? " back" : ""}`)),
+      h("button", { type: "button", className: "cv-lock", "aria-pressed": String(!!s.hidden), "aria-label": `${s.hidden ? "Show" : "Hide"} ${shapeName(s)}`, title: s.hidden ? "Show it again" : "Hide: not drawn in Preview or the PDF", onclick: (e: Event) => { e.stopPropagation(); shapeSet(s.id, { hidden: s.hidden ? undefined : true }); } }, s.hidden ? "Hidden" : "Hide"),
+      h("button", { type: "button", className: "cv-lock", "aria-pressed": String(!!s.locked), "aria-label": `${s.locked ? "Unlock" : "Lock"} ${shapeName(s)}`, title: s.locked ? "Unlock: allow moving and resizing" : "Lock: no moving or resizing", onclick: (e: Event) => { e.stopPropagation(); shapeSet(s.id, { locked: s.locked ? undefined : true }); } }, s.locked ? "Locked" : "Lock"))))];
+}
+
 // ---- actions on the selection
 /** One question back to the base's (country versions only); one undo step. */
 function backToBase(id: string) {
@@ -2883,6 +3094,7 @@ const backButton = (id: string, label = host.country?.()?.base ? "Back to lc-for
 
 function deleteSelection() {
   if (sel?.logo) return deleteLogo();
+  if (sel?.shape) { const id = sel.shape; return edit(f => { f.shapes = f.shapes!.filter(x => x.id !== id); if (!f.shapes.length) delete f.shapes; sel = undefined; }); }
   if (sel?.text !== undefined) { const i = sel.text; return edit(f => { f.texts!.splice(i, 1); if (!f.texts!.length) delete f.texts; sel = undefined; }); }
   if (sel?.block) {
     const id = sel.block, si = sel.si;
@@ -2902,6 +3114,7 @@ function duplicate() {
   if (why) return toast(why);
   const s = sel;
   if (s.logo) return toast("There is one logo: replace it instead.");
+  if (s.shape) { const it = shapeOf(s.shape)!; return addShape({ ...structuredClone(it), id: "" }, { page: it.frame.page, x: it.frame.x + it.frame.w / 2 + 10, y: it.frame.y - it.frame.h / 2 - 10 }); }
   if (s.text !== undefined) return toast("Printed text can't be duplicated.");
   if (s.block) {
     const id = s.block;
@@ -2923,6 +3136,7 @@ function duplicate() {
 }
 /** Moves the selection one place up or down (a question can move into the next section). */
 function nudge(by: 1 | -1) {
+  if (sel?.shape) return shapeOrder(sel.shape, by > 0 ? "back" : "forward"); // Alt+Up brings it forward, Alt+Down sends it back (order is not a move, so a lock does not stop it)
   if (!sel || isLocked(sel) || sel.logo || sel.text !== undefined) return;
   if (sel.block) { // one place earlier or later among the section's questions and blocks; past the end, into the next (or previous) section
     const id = sel.block, cur = blockAt(id)!, seq = seqOf(t().sections[cur.si]), i = seq.findIndex(x => "block" in x && x.block.id === id), j = i + by;
@@ -2961,7 +3175,7 @@ function focusLabel() {
 /** Arrow keys on the selection: Left / Right one column narrower / wider (Shift: its answer box; a section: half / full), Up / Down one place earlier / later. A locked one stays. */
 function arrow(e: KeyboardEvent) {
   if (!sel || isLocked(sel)) return;
-  if (isFixed(t()) && !sel.block && !sel.logo) return fixedNudge(e); // placed by hand: a nudge of 1 point (Shift: 10)
+  if (sel.shape || (isFixed(t()) && !sel.block && !sel.logo)) return fixedNudge(e); // placed by hand: a nudge of 1 point (Shift: 10)
   if (e.key === "ArrowUp" || e.key === "ArrowDown") return nudge(e.key === "ArrowUp" ? -1 : 1);
   if (sel.block || sel.logo || sel.text !== undefined) return;
   const by = e.key === "ArrowRight" ? 1 : -1;
