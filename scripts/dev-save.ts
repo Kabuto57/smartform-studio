@@ -12,7 +12,7 @@ export const MAX_BYTES = 5 * 1024 * 1024;
 const PATH = /^(local\/[A-Za-z0-9_-]{1,64}|countries\/(?:BASE|[A-Z]{2}))\.json$/;
 
 const isDir = (p: string) => { try { const s = lstatSync(p); return s.isDirectory() && !s.isSymbolicLink(); } catch { return false; } };
-const stamp = () => new Date().toISOString().replace(/\D/g, "").replace(/^(\d{8})(\d{6}).*/, "$1-$2");
+const stamp = () => { const d = new Date(), z = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; }; // local time
 
 /** Writes `content` to `rel` under `root` (already validated shape). Returns the backup's relative path, if one was made. Throws a sentence. */
 export function save(root: string, rel: string, content: string): string | undefined {

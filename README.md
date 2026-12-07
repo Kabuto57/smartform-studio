@@ -80,18 +80,18 @@ Totals by folder:
 | Root | 7 | 86.8 |
 | .github/workflows | 1 | 0.6 |
 | countries | 6 | 0.2 |
-| laptop | 4 | 1086.4 |
+| laptop | 4 | 1086.7 |
 | local | 1 | 134.1 |
 | pdfbuild/js | 8 | 15.6 |
-| scripts | 2 | 9.8 |
-| src | 11 | 150.7 |
+| scripts | 2 | 9.9 |
+| src | 11 | 151.4 |
 | src/canvas | 26 | 686.6 |
 | src/countries | 2 | 71.7 |
 | src/fill | 3 | 18.1 |
 | src/fill/gen | 16 | 1348.9 |
 | src/form | 10 | 91.9 |
 | src/smartform | 8 | 165.0 |
-| **All** | **105** | **3866.4** |
+| **All** | **105** | **3867.5** |
 
 Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_modules/`, `dist/` and any file in `local/` other than `sg-lc.json` are not in git.
 
@@ -133,9 +133,9 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 |---|---:|---|---|
 | `README.md` | 6.8 | Step-by-step guide for the laptop, with the part list and the checksum (written by `npm run laptop`). | Optional |
 | `studio-part-1.txt` | 781.3 | GENERATED. First part of the project as text, for copying by hand. Do not edit. | Optional |
-| `studio-part-2.txt` | 278.4 | GENERATED. Second part. Do not edit. | Optional |
+| `studio-part-2.txt` | 278.7 | GENERATED. Second part. Do not edit. | Optional |
 | `unpack.py` | 19.9 | Checks the parts, writes the project files, then (with `--run`) runs npm ci, npm run build and starts the Studio on 127.0.0.1:8080. | Optional |
-| **laptop: 4 files** | **1086.4** | | |
+| **laptop: 4 files** | **1086.7** | | |
 
 ### local/
 
@@ -162,9 +162,9 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
-| `dev-save.ts` | 5.6 | Dev server only (used by vite.config.ts, never in the built site): the `/__studio/save` endpoint behind Save as default. Writes only `local/<name>.json` or `countries/<CC>.json`, same-origin requests only, keeps the old `local/` file in `local/backup/`. | Optional |
+| `dev-save.ts` | 5.7 | Dev server only (used by vite.config.ts, never in the built site): the `/__studio/save` endpoint behind Save as default. Writes only `local/<name>.json` or `countries/<CC>.json`, same-origin requests only, keeps the old `local/` file in `local/backup/`. | Optional |
 | `make-laptop-bundle.mjs` | 4.2 | `npm run laptop`: packs every tracked file except laptop/ and .github/ into laptop/studio-part-*.txt. | Optional |
-| **scripts: 2 files** | **9.8** | | |
+| **scripts: 2 files** | **9.9** | | |
 
 ### src/
 
@@ -173,7 +173,7 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 | `dom.ts` | 1.1 | Small DOM helpers, file download, and the storage prefix NS ("smartform-studio:"). | Yes |
 | `lc.ts` | 18.6 | The hand-built Documentary Credit application form and its sample answers. | Yes |
 | `lists.ts` | 4.5 | Standard drop-down lists: currency codes and country names. | Yes |
-| `main.ts` | 61.4 | The app: Design / Fill steps, form menu, country scope, save and export. | Yes |
+| `main.ts` | 62.1 | The app: Design / Fill steps, form menu, country scope, save and export. | Yes |
 | `panes.ts` | 2.8 | The Form builder / Code / PDF columns and their collapse buttons. | Yes |
 | `pdf.ts` | 1.6 | Table of contents for src/form/: one place the rest of the app imports from. | Yes |
 | `resizer.ts` | 5.3 | One draggable divider for every resizable column (mouse and keyboard). | Yes |

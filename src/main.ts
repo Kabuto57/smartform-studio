@@ -46,6 +46,8 @@ const $ = <T extends HTMLElement>(s: string) => document.querySelector(s) as T;
 /** True while a form copied into local/ is open (set where the form picker opens one): every download then says it holds bank content. */
 let localOpen = false;
 let localFile: string | undefined, localSrcs = new Map<string, string>(); // the Local form's file (sg-lc.json) and its pictures (hash -> base64) as the file held them (Save as default writes it back)
+const LINK = `${NS}studio-local-file`; // localStorage: which local/ file the stored form came from, so a reload keeps Save as default pointed at it
+function linkLocal() { try { if (localFile) localStorage.setItem(LINK, localFile); else localStorage.removeItem(LINK); } catch { /* not remembered */ } }
 const download: typeof saveFile = (...a) => { if (localOpen) infoBox(LOCAL_WARNING); saveFile(...a); };
 const smartForm = (file: string) => SMART_FORMS.find(f => f.file === file)!;
 const SHOWCASE = smartForm("lc_form.py");
@@ -86,7 +88,10 @@ let pristine = ""; // the form as opened, to tell whether switching forms would 
 let saved: string | null = null, held = false, unreadableForm: { why: string } | undefined;
 try { saved = localStorage.getItem(STORE); } catch { /* storage blocked: start from the sample */ }
 if (saved) {
-  try { const c = cleanForm(JSON.parse(saved)); dryRun(c); t = c; } catch (err) { unreadableForm = { why: (err as Error).message }; held = true; }
+  try {
+    const c = cleanForm(JSON.parse(saved)); dryRun(c); t = c;
+    try { const f = localStorage.getItem(LINK); if (f && LOCAL_FILES.includes(f)) { localFile = f; localOpen = true; } } catch { /* no link */ } // (dev server only: LOCAL_FILES is empty in the built site)
+  } catch (err) { unreadableForm = { why: (err as Error).message }; held = true; }
 }
 pristine = JSON.stringify(t);
 const KEEP = `${NS}pdf-template-studio-unreadable`;
@@ -518,7 +523,8 @@ const versionDeps: VersionsDeps = {
 async function toDisk() {
   const out: { path: string; content: string }[] = [];
   if (isSmart()) for (const c of files().filter(editedFile)) out.push({ path: `countries/${c.country || "BASE"}.json`, content: changesText(c) });
-  else if (localFile) {
+  else if (!localFile) throw new Error("this form isn't linked to a file (a Local form is written back to its file): reopen it from the Local menu");
+  else {
     const f = cleanForm(t);
     // every picture the form refers to goes into the file itself (`src`, base64), so the file is complete on another computer
     for (const it of [f.logo, ...f.sections.flatMap(x => x.blocks ?? []).filter(x => x.type === "image")] as ({ img: string; src?: string } | undefined)[]) {
@@ -839,7 +845,7 @@ async function setScope(next: string[]) {
       let f: ReturnType<typeof inCountry>;
       scope = next; country = first; merged = undefined; // look the form up as the new version has it, without switching yet
       try { f = inCountry(t.file!); } finally { scope = wasScope; country = was; merged = wasMerged; }
-      if (!await openForm(opened(f), () => { remember(); values = clone(f.defaults); qr = undefined; localOpen = false; localFile = undefined; })) { if (wanted === next) wanted = before; return paintCountries(); } // failed (not overtaken): the selection goes back
+      if (!await openForm(opened(f), () => { remember(); values = clone(f.defaults); qr = undefined; localOpen = false; localFile = undefined; linkLocal(); })) { if (wanted === next) wanted = before; return paintCountries(); } // failed (not overtaken): the selection goes back
       resetCanvas();
       go(view);
       pristine = JSON.stringify(t);
@@ -953,7 +959,7 @@ $("#templateSel").onchange = async e => {
     next = await withLogo(raw, srcs);
   }
   if (!next) return paintForm();
-  if (!await openForm(next, () => { values = vals; qr = undefined; localOpen = v.startsWith("local:"); localFile = file; localSrcs = srcs; })) return;
+  if (!await openForm(next, () => { values = vals; qr = undefined; localOpen = v.startsWith("local:"); localFile = file; localSrcs = srcs; linkLocal(); })) return;
   resetCanvas();
   go(view);
   pristine = JSON.stringify(t);
@@ -971,7 +977,7 @@ $<HTMLInputElement>("#templateIn").onchange = async e => {
       const m = await text();
       return m.blanks(await m.readText(bytes));
     });
-    if (!await openForm(r.template, () => { values = r.values; qr = undefined; localOpen = false; localFile = undefined; })) return;
+    if (!await openForm(r.template, () => { values = r.values; qr = undefined; localOpen = false; localFile = undefined; linkLocal(); })) return;
     resetCanvas();
     go("design");
     pristine = JSON.stringify(t);
@@ -999,7 +1005,7 @@ async function pickXfaForm(xfa: Xfa, name: string) {
     h("button", { type: "button", className: "pick", onclick: async () => {
       const { template, values: v } = m.xfaTemplate(xfa, f.code);
       dialog.close();
-      if (!await openForm(template, () => { values = v; qr = undefined; localOpen = false; localFile = undefined; })) return;
+      if (!await openForm(template, () => { values = v; qr = undefined; localOpen = false; localFile = undefined; linkLocal(); })) return;
       resetCanvas();
       go("design");
       pristine = JSON.stringify(t);

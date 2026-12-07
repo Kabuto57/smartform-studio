@@ -17,7 +17,7 @@ PDFs you download from it are made on your laptop, so the download works.
    - `studio-part-1.txt` (about 800 KB)
    - `studio-part-2.txt` (about 285 KB)
 
-   In step 4 `py unpack.py --run` prints a line `Checksum of all parts: ...` and asks whether it matches. You should see exactly: `b4d1d8fdb5d2e35d0ff4684a73932dd0ee3e05cde14bd2f11908834cfd4a0b35`
+   In step 4 `py unpack.py --run` prints a line `Checksum of all parts: ...` and asks whether it matches. You should see exactly: `4fa27e5c5e2059818b2dd4832cd12ceb49554c66574529262e61ec685705468c`
    If it differs, a part is not the same as on GitHub (or is from another version): copy the parts again.
 <!-- parts:end -->
 
