@@ -59,7 +59,7 @@ Notes on the diagram, checked against the code:
 
 ## File map
 
-Every tracked file: 98 files, 2629.7 KB in total (sizes are the real file sizes divided by 1024; a folder total is added from exact bytes, so it can differ by 0.1 from the sum of the rounded rows). "Needed to run?" means:
+Every tracked file: 103 files, 3652.6 KB in total (sizes are the real file sizes divided by 1024; a folder total is added from exact bytes, so it can differ by 0.1 from the sum of the rounded rows). "Needed to run?" means:
 
 - **Yes**: the app will not build or run without it.
 - **Build only**: needed for `npm run build` (type-checking), not by the browser.
@@ -71,15 +71,18 @@ Notes on "Optional":
 - `src/fill/gen/<name>_form.ts`: each one is needed only to fill that one form (and make its QR code). Without it, Fill fails for that form. The build still passes.
 - `package-lock.json`: recommended, because it pins exact versions. `npm install` recreates it if missing. The GitHub Pages workflow uses `npm ci`, which needs it.
 - `.github/workflows/pages.yml`: only for publishing on GitHub Pages.
+- `laptop/*` and `scripts/make-laptop-bundle.mjs`: only for copying the project to a laptop by hand.
 
 Totals by folder:
 
 | Folder | Files | KB |
 |---|---:|---:|
-| Root | 7 | 84.0 |
+| Root | 7 | 85.8 |
 | .github/workflows | 1 | 0.6 |
 | countries | 6 | 0.2 |
+| laptop | 4 | 1016.9 |
 | pdfbuild/js | 8 | 15.6 |
+| scripts | 1 | 4.2 |
 | src | 11 | 148.0 |
 | src/canvas | 26 | 685.5 |
 | src/countries | 2 | 71.7 |
@@ -87,7 +90,7 @@ Totals by folder:
 | src/fill/gen | 16 | 1348.9 |
 | src/form | 10 | 91.9 |
 | src/smartform | 8 | 165.0 |
-| **All** | **98** | **2629.7** |
+| **All** | **103** | **3652.6** |
 
 Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_modules/`, `dist/` and `local/` are not in git.
 
@@ -96,13 +99,13 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
 | `.gitignore` | 0.1 | Keeps node_modules, dist, public/standard_fonts, local/ and logs out of git. | Optional |
-| `README.md` | 18.3 | This file. | Optional |
+| `README.md` | 20.1 | This file. | Optional |
 | `index.html` | 11.9 | The page: toolbar, steps, panels, help text. Loads src/main.ts. | Yes |
 | `package-lock.json` | 51.5 | Exact dependency versions. Recommended. `npm install` recreates it if missing (CI uses `npm ci`, which needs it). | Optional |
-| `package.json` | 0.7 | Scripts (dev, build, preview) and the 5 dependencies (pdf-lib, pdfjs-dist, @types/node, typescript, vite). | Yes |
+| `package.json` | 0.8 | Scripts (dev, laptop, build, preview) and the 5 dependencies (pdf-lib, pdfjs-dist, @types/node, typescript, vite). | Yes |
 | `tsconfig.json` | 0.5 | TypeScript settings. `npm run build` type-checks with it first. | Build only |
 | `vite.config.ts` | 1.0 | Vite settings: relative base, build input, and the Content-Security-Policy added to the built page. | Yes |
-| **Root: 7 files** | **84.0** | | |
+| **Root: 7 files** | **85.8** | | |
 
 ### .github/workflows/
 
@@ -123,6 +126,16 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 | `TW.json` | <0.1 | Country file for Taiwan (name only: no changes yet). | Optional |
 | **countries: 6 files** | **0.2** | | |
 
+### laptop/
+
+| File | KB | What it does | Needed to run? |
+|---|---:|---|---|
+| `README.md` | 5.8 | Step-by-step guide for the laptop, with the part list and the checksum (written by `npm run laptop`). | Optional |
+| `studio-part-1.txt` | 781.3 | GENERATED. First part of the project as text, for copying by hand. Do not edit. | Optional |
+| `studio-part-2.txt` | 210.7 | GENERATED. Second part. Do not edit. | Optional |
+| `unpack.py` | 19.2 | Checks the parts, writes the project files, then (with `--run`) runs npm ci, npm run build and starts the Studio on 127.0.0.1:8080. | Optional |
+| **laptop: 4 files** | **1016.9** | | |
+
 ### pdfbuild/js/
 
 | File | KB | What it does | Needed to run? |
@@ -136,6 +149,13 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 | `reset-form.js` | 0.2 | Acrobat script for the Reset button (asks first, then clears the answers). | Yes |
 | `rules.js` | 6.2 | Acrobat script lcRules: required, greyed-out and red-outline rules, run on every change. | Yes |
 | **pdfbuild/js: 8 files** | **15.6** | | |
+
+### scripts/
+
+| File | KB | What it does | Needed to run? |
+|---|---:|---|---|
+| `make-laptop-bundle.mjs` | 4.2 | `npm run laptop`: packs every tracked file except laptop/ and .github/ into laptop/studio-part-*.txt. | Optional |
+| **scripts: 1 files** | **4.2** | | |
 
 ### src/
 
@@ -255,9 +275,15 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 | `text.ts` | 1.7 | Small number/text helpers shared by the PDF writers. | Yes |
 | **src/smartform: 8 files** | **165.0** | | |
 
+## Copy to a laptop by hand
+
+For a laptop that cannot download files or use git, but can open github.com and has Node.js and Python: `laptop/` holds the whole project as a few big text parts plus `unpack.py`. You copy each one from GitHub's Raw view into Notepad, then one command (`py unpack.py --run`) rebuilds the project, installs it and starts the Studio. Step by step, with the checksum to compare: [laptop/README.md](laptop/README.md).
+
+After you change any tracked file, run `npm run laptop` and commit the new `laptop/studio-part-*.txt` (and the checksum line it writes into `laptop/README.md`) before you push. The parts are generated: never edit them by hand.
+
 ## Copying to another computer by hand
 
-Copy in this order.
+The manual route, file by file. (The bundle above does all of this for you.) Copy in this order.
 
 1. Root files: `package.json`, `package-lock.json` (optional), `tsconfig.json`, `vite.config.ts`, `index.html`, `.gitignore`.
 2. `pdfbuild/js/` (8 small files).
