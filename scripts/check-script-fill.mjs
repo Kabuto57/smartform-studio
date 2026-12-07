@@ -7,7 +7,7 @@ const { createServer } = createRequire(resolve(root, "package.json"))("vite");
 const server = await createServer({ root, logLevel: "silent", server: { middlewareMode: true }, appType: "custom" });
 let bad = 0;
 try {
-  const { documentScript, rulesTable } = await server.ssrLoadModule("/src/smartform/rules.ts");
+  const { documentScript, rulesTable } = await server.ssrLoadModule("/src/pdf.ts");
   const { GUARANTEE } = await server.ssrLoadModule("/src/sample.ts");
   const attempts = {
     "title + __FORM__ label": ["+(globalThis.PWN='injected via title')+", "Name __FORM__"],

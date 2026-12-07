@@ -1,3 +1,12 @@
+// THE FORM MODEL: the vocabulary of a form (questions, rules, sections, answer formats) and the rules for when a question is mandatory or applies.
+// Pure TypeScript: nothing here draws a PDF. src/pdf.ts builds and reads the PDFs.
+// Contents, in order (each section starts with a line `// ===== from <old file> =====` and keeps that file's own top comment):
+//   src/form/types.ts                  THE VOCABULARY OF A FORM
+//   src/form/rules.ts                  THE RULES: "is this question mandatory right now?" and "does this question apply right now
+
+
+// ===== from src/form/types.ts ===================================================================================
+
 // THE VOCABULARY OF A FORM
 // What a question, a rule, a section and a whole form ("template") look like, the answer formats
 // (amount, phone, ...), and a few small text helpers used everywhere.
@@ -193,3 +202,32 @@ export const subId = (id: string, i: number) => `${id}__${i}`;
 
 /** A safe field key from any text: "Applicant Name & Co" becomes "applicant_name_and_co". */
 export const slug = (s: string) => s.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "field";
+
+
+// ===== from src/form/rules.ts ===================================================================================
+
+// THE RULES: "is this question mandatory right now?" and "does this question apply right now?"
+// Used everywhere the form's rules matter: the PDF builder, the studio's on-screen form and the Trade Ops workbench.
+// (Inside the PDF, Acrobat runs the same logic in JavaScript: see acrobat-script.ts.)
+
+/** Does this rule hold, given the answers so far? */
+const holds = (answers: Values) => (rule: Rule) => {
+  const answer = answers[rule.field];
+  const hit = Array.isArray(answer)
+    ? answer.some(option => rule.values.includes(option))   // "tick any": one of the ticked options matches
+    : rule.values.includes(String(answer ?? ""));           // anything else: the answer itself matches
+  if (rule.not) return !hit && answer !== undefined && answer !== ""; // "anything else, but answered"
+  return hit;
+};
+
+/** Mandatory now: always mandatory, or one of its "mandatory when" rules holds. */
+export const isRequired = (f: Field, answers: Values) => !!f.required || !!f.requiredIf?.some(holds(answers));
+
+/** The rules that switch a question on. E.g. the boxes under "Bill of lading" are only answerable once it is ticked. */
+export const activeRules = (f: Field) => f.activeIf ?? (f.requiredIf ?? []).filter(rule => !rule.not);
+
+/** Applies now: it has no switching rules, or one of them holds. */
+export const isActive = (f: Field, answers: Values) => {
+  const rules = activeRules(f);
+  return !rules.length || rules.some(holds(answers));
+};

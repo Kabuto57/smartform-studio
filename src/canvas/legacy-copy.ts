@@ -1,6 +1,6 @@
 // An older fixed copy kept every piece of printed text as its own section (no title, no questions, the words in `note`, placed by `frame`).
 // Now such words are `Template.texts`. This turns the old shape into the new one when a form is opened; running it again changes nothing.
-import type { Template } from "../pdf";
+import type { Template } from "../model";
 
 export function migrateCopy(t: Template): Template {
   if (!t.sections.length || !t.sections.every(s => s.frame)) return t; // only a fixed copy

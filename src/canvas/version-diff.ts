@@ -2,7 +2,7 @@
 // what it would record to turn the version into the working copy is read out as a list.
 import { allFields } from "./edit";
 import { diffForm } from "../countries/merge";
-import type { Template } from "../pdf";
+import type { Template } from "../model";
 
 const KEYS: Record<string, string> = { label: "wording", required: "mandatory", max: "most characters", options: "options", cols: "width", box: "answer box length", height: "paragraph height", beside: "label beside the box" };
 const HEAD: Record<string, string> = { title: "form title", note: "instructions", issuer: "issuer", code: "form code", buttons: "header buttons", rule: "header rule" };

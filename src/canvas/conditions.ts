@@ -9,9 +9,9 @@
 // "Add an if" on the canvas: click the question that decides it, and a pop-up opens beside it. It asks only
 // what that question allows (ticked or not, which options, or any answer) and what the "if" does (required and opens, or only opens).
 import { h } from "../dom";
-import { activeRules, isActive, isRequired } from "../form/rules";
+import { activeRules, isActive, isRequired } from "../model";
 import { allFields, locate, rulesOf, wouldCycle } from "./edit";
-import { hasOptions, type Field, type Rule, type Template, type Values } from "../pdf";
+import { hasOptions, type Field, type Rule, type Template, type Values } from "../model";
 import { cardKey, conditionsOf, sayIfThen, type IfThen, type Then } from "./if-then";
 
 /** "13.3 Drafts at is Term or Date", "12.1 Back-to-back DC is ticked", "3.1 Applicant name has an answer". */

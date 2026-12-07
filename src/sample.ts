@@ -1,10 +1,10 @@
 // SAMPLE FORMS AND ANSWERS
 // The banker's guarantee example the studio can open, and sampleFor(): believable answers for any form,
 // so "Fill with sample" shows what a completed form looks like.
-import type { Template, Values } from "./pdf";
+import type { Template, Values } from "./model";
 import { COUNTRIES, CURRENCIES } from "./lists";
 import { LC, LC_SAMPLE } from "./lc";
-import { isRequired } from "./pdf";
+import { isRequired } from "./model";
 
 export const GUARANTEE: Template = {
   title: "Banker's Guarantee Application",

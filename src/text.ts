@@ -3,8 +3,8 @@
 import { GlobalWorkerOptions, getDocument } from "pdfjs-dist";
 import type { TextItem } from "pdfjs-dist/types/src/display/api";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { slug } from "./pdf";
-import type { Field, Template, Values } from "./pdf";
+import { slug } from "./model";
+import type { Field, Template, Values } from "./model";
 import { COUNTRIES, CURRENCIES } from "./lists";
 
 if (typeof window !== "undefined") GlobalWorkerOptions.workerSrc = workerUrl; // tests (Node) use the legacy build's own worker

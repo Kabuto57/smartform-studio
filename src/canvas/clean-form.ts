@@ -2,7 +2,7 @@
 // rest of the studio: its logo and blocks are coerced to the shapes review, layout and the PDF writer expect, or dropped. A picture whose
 // hash is wrong is kept as it is and simply shows up as "Image not found" in the review. Returns a copy; throws if it is not a form.
 import { validLines } from "./lines";
-import { slug, type Block, type ButtonEdit, type Field, type HeaderButtons, type HeaderSizes, type Logo, type Rule, type RuleEdit, type Section, type Template } from "../pdf";
+import { slug, type Block, type ButtonEdit, type Field, type HeaderButtons, type HeaderSizes, type Logo, type Rule, type RuleEdit, type Section, type Template } from "../model";
 import { H, HEADER_SIZE, W } from "./layout";
 import { migrateCopy } from "./legacy-copy";
 

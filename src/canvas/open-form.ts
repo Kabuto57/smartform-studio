@@ -1,7 +1,7 @@
 // Opening a form that came from outside (a saved copy, an imported PDF, another version): cleanForm makes it safe, its pictures are loaded,
 // a dry run draws it and reviews it, and only then is it swapped in together with whatever `apply` sets with it. Any failure leaves the previous form; the newest of
 // overlapping opens wins, so a slow older one that finishes later changes nothing.
-import type { Template } from "../pdf";
+import type { Template } from "../model";
 import { cleanForm } from "./clean-form";
 import { layout } from "./layout";
 import { pagesSvg } from "./render";

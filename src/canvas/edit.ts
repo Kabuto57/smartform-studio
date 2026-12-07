@@ -1,6 +1,6 @@
 // CHANGING A FORM: the few edits the canvas and the design review make (they change the form in place).
 import { PAGE_ROOM } from "./layout";
-import { slug, type Block, type Field, type Rule, type Section, type Template } from "../pdf";
+import { slug, type Block, type Field, type Rule, type Section, type Template } from "../model";
 
 /** Where a question is: section index si, position qi. */
 export function locate(t: Template, id: string) {

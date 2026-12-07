@@ -52,11 +52,11 @@ import { allFields, locate, removeBlock, removeField, wouldCycle } from "../canv
 import { cleanBlock, cleanButtons, cleanField, cleanLogo, cleanRule, cleanSizes } from "../canvas/clean-form";
 import { isHash } from "../canvas/image-store";
 import { LISTS, type SmartForm } from "../canvas/forms";
-import { KINDS, hasOptions, slug, type Block, type Field, type HeaderButtons, type HeaderSizes, type Kind, type Logo, type Rule, type RuleEdit, type Section, type Template } from "../pdf";
+import { KINDS, hasOptions, slug, type Block, type Field, type HeaderButtons, type HeaderSizes, type Kind, type Logo, type Rule, type RuleEdit, type Section, type Template } from "../model";
 import { PAGE_ROOM } from "../canvas/layout";
 import { LINES_MAX, validLines } from "../canvas/lines";
 import { MENU } from "../smartform/acrobat-js";
-import type { MenuOptions } from "../smartform/menu-pdf";
+import type { MenuOptions } from "../pdf";
 
 export interface QuestionChange {
   label?: string;

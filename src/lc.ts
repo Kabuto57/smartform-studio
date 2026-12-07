@@ -15,7 +15,7 @@
 //   max: 35                        at most 35 characters
 //   format: "amount"               amount / number / phone / account (see FORMATS in form/types.ts)
 // After a change: npm test.
-import type { Field, Rule, Section, Template, Values } from "./pdf";
+import type { Field, Rule, Section, Template, Values } from "./model";
 import { CURRENCIES } from "./lists";
 
 const when = (field: string, ...values: string[]): Rule[] => [{ field, values }];

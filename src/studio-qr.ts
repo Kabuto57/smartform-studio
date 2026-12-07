@@ -4,10 +4,10 @@
 // field "__qr", as lc-form's PDF does, so Extract reads the saved form back exactly.
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { SMART_FORMS } from "./canvas/forms";
-import { canonical, stockForm } from "./smartform/edited";
+import { canonical, stockForm } from "./pdf";
 import { H, W, isFixed, safe } from "./canvas/layout";
 import { openForm, type Engine } from "./fill/engine";
-import type { Template, Values } from "./pdf";
+import type { Template, Values } from "./model";
 
 export interface Qr { key: string; text: string; codes: { rows: string[]; label: string }[]; slots: [number, number, number][]; extra?: [number, number, number][]; page: number; heading: string }
 export type Result = { qr: Qr } | { message: string };

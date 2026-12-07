@@ -1,7 +1,7 @@
 // THE FORM AS AN lc-form FORM FILE: forms/<name>_form.py, built with `python build.py <name>_form.py`.
 // Written the way the hand-made form files are: one line per question, the rule helpers (ticked, when, answered),
 // and lc_form.py's CURRENCIES / COUNTRIES named instead of written out.
-import { slug, type Check, type Field, type Rule, type Section, type Template, type Values } from "../pdf";
+import { slug, type Check, type Field, type Rule, type Section, type Template, type Values } from "../model";
 import { LISTS } from "./forms";
 
 /** A value as Python source. JSON strings are valid Python strings. */

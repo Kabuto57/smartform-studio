@@ -23,7 +23,7 @@
 //   properties; Alt+Up/Down moves it, and it copies, pastes, duplicates and deletes like a question. In Base and country versions blocks, the logo
 //   and a label beside its box are recorded in the changes file (countries/merge.ts; only each picture's hash, never the picture).
 import { h, NS } from "../dom";
-import { BUTTONS, FORMATS, KINDS, hasOptions, type Block, type ButtonName, type Check, type Field, type HeaderSizes, type Kind, type Rule, type Section, type Template, type Values } from "../pdf";
+import { BUTTONS, FORMATS, KINDS, hasOptions, type Block, type ButtonName, type Check, type Field, type HeaderSizes, type Kind, type Rule, type Section, type Template, type Values } from "../model";
 import { codePane, markLine, showCode } from "./code-pane";
 import { cardKey, conditionsOf, linkTarget, setAnswers as setCardAnswers, setThen as setCardThen, setValue as setCardValue, unlinkTarget, type IfThen } from "./if-then";
 import { applySet, conditionPopup, copyRuleSet, defaultRule, ruleTip, rulesEditor, whyNotDecide, type Effect, type Key, type RulesCtx } from "./conditions";

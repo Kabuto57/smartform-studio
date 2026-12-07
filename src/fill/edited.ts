@@ -2,8 +2,8 @@
 // filled in from the form as edited (country version, changes-file edits, new questions and sections, rules), the way the exported
 // PDF's own script is (smartform/rules.ts scriptData): so its Generate QR Code checks, text and codes are the PDF's. Loaded only when
 // a form has been edited (studio-qr.ts), since it carries the rules builder.
-import type { Template, Values } from "../form/types";
-import { rulesTable, scriptData } from "../smartform/rules";
+import type { Template, Values } from "../model";
+import { rulesTable, scriptData } from "../pdf";
 import { Engine, type FormScripts } from "./engine";
 import { document } from "./gen/dynamic";
 

@@ -5,7 +5,7 @@
 import { BOTTOM, H, type Laid } from "./layout";
 import { allFields, dependents, locate, moveField, rulesOf } from "./edit";
 import { hasImage } from "./image-store";
-import { FORMATS, hasOptions, type Field, type Template } from "../pdf";
+import { FORMATS, hasOptions, type Field, type Template } from "../model";
 
 export interface Issue {
   level: "problem" | "tip";

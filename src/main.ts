@@ -4,8 +4,9 @@
 import "./styles.css";
 import "./canvas/canvas.css";
 import { download as saveFile, h, NS } from "./dom";
-import { BAD_CHARS, FORMATS, KINDS, buildPdf, hasOptions, importPdf, isActive, isRequired, slug } from "./pdf";
-import type { Field, Template, Value, Values } from "./pdf";
+import { BAD_CHARS, FORMATS, KINDS, hasOptions, isActive, isRequired, slug } from "./model";
+import { buildPdf, importPdf } from "./pdf";
+import type { Field, Template, Value, Values } from "./model";
 import { GUARANTEE, sampleFor } from "./sample";
 import { panes } from "./panes";
 import { applyForm, mountCanvas, render as renderCanvas, resetCanvas, setFormCode, showVersions } from "./canvas/canvas";
@@ -27,7 +28,7 @@ import type { Xfa } from "./text";
 import { addQr, codeSvg, generateQr, usable, type Qr } from "./studio-qr";
 
 /** The form as a PDF: an uploaded PDF filled in its own layout, anything else written by the smart forms' writer (smartform/form-pdf.ts): the canvas layout with Check form, Reset form, Generate QR Code, Print Form, the QR code page and the scripts that colour the answers. */
-const pdfOf = async (t: Template, v: Values = {}) => (t.base ? buildPdf(t, v) : (await import("./smartform/form-pdf")).buildFormPdf(t, v));
+const pdfOf = async (t: Template, v: Values = {}) => (t.base ? buildPdf(t, v) : (await import("./pdf")).buildFormPdf(t, v));
 /** The codes Generate QR Code made for the answers now in the form: any change of an answer drops them (like Print Form's "answers have changed"). */
 let qr: Qr | undefined;
 /** The codes, only while the form and answers are the ones they were made from (replacing the form or editing it on the canvas drops them). */
@@ -897,7 +898,7 @@ $("#exportGo").onclick = async () => {
 };
 // The whole smart form as one PDF with the main menu (as lc-form's build_all.py makes it), built here; the form on screen is not part of it.
 async function saveMenuPdf() {
-  const { buildMenuPdf, mainMenu } = await import("./smartform/menu-pdf");
+  const { buildMenuPdf, mainMenu } = await import("./pdf");
   const { forms, menu } = versions();
   download((await buildMenuPdf(mainMenu(forms, menu))) as BlobPart, nameFor("Trade-Application-Forms.pdf", country), "application/pdf");
 }

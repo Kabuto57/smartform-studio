@@ -6,7 +6,7 @@
 // drawn (`sections`, `questions`), for the canvas to select and drag.
 import METRICS from "./metrics.json";
 import { LINES_MAX, validLines } from "./lines";
-import { BUTTONS, activeRules, isActive, isRequired, type Block, type Field, type Frame, type HeaderButtons, type HeaderSizes, type Logo, type MoveRule, type Rule, type RuleEdit, type Section, type Template, type Values } from "../pdf";
+import { BUTTONS, activeRules, isActive, isRequired, type Block, type Field, type Frame, type HeaderButtons, type HeaderSizes, type Logo, type MoveRule, type Rule, type RuleEdit, type Section, type Template, type Values } from "../model";
 
 // ---- 1. Settings (layout.py section 1)
 export const W = 595.28, H = 841.89, M = 42;

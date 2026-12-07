@@ -1,5 +1,5 @@
 // Questions combined into one box with lines: the first question's `lines` lists the ids of the questions after it (each stays its own field).
-import type { Field } from "../pdf";
+import type { Field } from "../model";
 
 /** The most questions in one box (the first one and 7 more). */
 export const LINES_MAX = 8;

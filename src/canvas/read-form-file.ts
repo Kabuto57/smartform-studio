@@ -6,7 +6,7 @@
 // True / False / None, lists, dicts, `+` and list[index]; an `assert ...` guard (one statement) is skipped. Loops and functions (`for`, `def`) are refused with the
 // line they are on: build those forms with lc-form, or write their questions out one per line.
 import { LISTS } from "./forms";
-import type { Check, Field, Kind, Rule, Section, Template, Values } from "../pdf";
+import type { Check, Field, Kind, Rule, Section, Template, Values } from "../model";
 
 type Tok = { t: "name" | "num" | "str" | "p"; v: string; line: number; end?: number; cont?: boolean }; // end: the line a text ends on; cont: the line is carried on from the one before (a \ at its end)
 export interface ReadForm { template: Template; defaults: Values; pdfName?: string }

@@ -1,6 +1,6 @@
 // The smart forms, copied from the lc-form project by scripts/smartforms.py (rerun it after the forms change there).
 import DATA from "./smartforms.json";
-import type { Template, Values } from "../pdf";
+import type { Template, Values } from "../model";
 import { putImage } from "./image-store";
 
 export interface SmartForm { file: string; form: Template; defaults: Values; pdfName: string | null }

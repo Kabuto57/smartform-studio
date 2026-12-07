@@ -2,7 +2,7 @@
 // requiredIf ("Make required") or activeIf ("Grey out until then"), so the PDF, the QR code, changes files and Fill online need nothing new.
 import { allFields, locate } from "./edit";
 import { phrase, whyNotDecide } from "./conditions";
-import type { Rule, Template } from "../pdf";
+import type { Rule, Template } from "../model";
 
 /** "opens" = Grey out until then = the THEN question's activeIf. "shows" = Show / Hide = its showIf (hidden until the rule holds). */
 export type Then = "required" | "opens" | "shows" | "fills";
