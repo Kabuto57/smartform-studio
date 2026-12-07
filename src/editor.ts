@@ -1557,14 +1557,19 @@ const widthSay = (n: number | string, of: number) => {
 };
 const boxSay = (m: number, n: number | string, fills: boolean) => (fills ? "Answer box: full width" : `Answer box: ${m} of ${n} columns`);
 const charsSay = (f: Field) => (f.max ? `Up to ${f.max} characters` : "No limit on characters");
-const sectionWidthSay = (w: Section["width"]) => (w === "half" ? "Width: half the page" : w === "full" ? "Width: the whole page" : "Width: automatic");
+const sectionWidthSay = (w: Section["width"], span?: number) => (span ? `Width: ${span} of 12 columns` : w === "half" ? "Width: half the page" : w === "full" ? "Width: the whole page" : "Width: automatic");
+const SPANS: [string, number][] = [["Auto", 0], ["1/4", 3], ["1/3", 4], ["1/2", 6], ["2/3", 8], ["3/4", 9], ["Full", 12]];
+/** A section's width as one choice: columns out of 12 (0: automatic). "half" is 6 and "full" 12. */
+const secSpan = (s: Section) => s.span ?? (s.width === "half" ? 6 : s.width === "full" ? 12 : 0);
+/** Set it: 6 and 12 keep the old words (so old forms and files read the same), the rest is a span; 0 is automatic. */
+const setSecSpan = (s: Section, n: number) => { delete s.span; if (!n) delete s.width; else if (n === 6) s.width = "half"; else if (n === 12) s.width = "full"; else { delete s.width; s.span = n; } };
 const heightSay = (min: number | undefined) => (min ? `Minimum height ${min} points` : "Height: fits its questions");
 
 /** What the selection is now, as numbers in plain words. */
 function statText(): string {
   if (!sel || sel.text !== undefined) return "";
   const s = t().sections[sel.si];
-  if (!sel.id) return `${sectionWidthSay(s.width)} · ${heightSay(s.min_height)}`;
+  if (!sel.id) return `${sectionWidthSay(s.width, s.span)} · ${heightSay(s.min_height)}`;
   const f0 = locate(t(), sel.id)?.field, f = f0 && gridOf(f0), row = f && laid?.rows.find(r => r.ids.includes(f.id));
   if (!f) return "";
   const n = row?.cols[row.ids.indexOf(f.id)], of = row?.of ?? 12;
@@ -1621,8 +1626,8 @@ function drawHandles() {
     }
   } else if (free) {
     if (!t().sections[sel!.si]?.signoff) { // signature blocks stay full width
-      handle("w", "Drag the left edge to make the section half or full width");
-      handle("e", "Drag the right edge to make the section half or full width");
+      handle("w", "Drag the left edge to set the section width (snaps to the 12-column grid)");
+      handle("e", "Drag the right edge to set the section width (snaps to the 12-column grid)");
     }
     if (laid!.sections.filter(x => x.si === sel!.si).length === 1) handle("s", "Drag to make the section taller (blank space at the bottom)"); // a section split over pages has no one bottom edge
   }
@@ -1669,8 +1674,8 @@ function toolbar() {
       btn("Delete", "Delete (Delete key)", deleteSelection, { className: "danger" }));
   } else {
     parts.push(
-      ...(fixed ? [] : [h("label", { className: "cv-tf" }, "Width", h("select", { "aria-label": "Section width", disabled: !free || !!s.signoff, onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; edit(() => { if (v) s.width = v as Section["width"]; else delete s.width; }); } },
-        h("option", { value: "", selected: !s.width }, "Auto"), h("option", { value: "half", selected: s.width === "half" }, "Half"), h("option", { value: "full", selected: s.width === "full" }, "Full"))),
+      ...(fixed ? [] : [h("label", { className: "cv-tf" }, "Width", h("select", { "aria-label": "Section width", disabled: !free || !!s.signoff, onchange: (e: Event) => { const v = Number((e.target as HTMLSelectElement).value); edit(() => setSecSpan(s, v)); } },
+        ...Array.from({ length: 11 }, (_, i) => i + 2).map(n => h("option", { value: String(n === 2 ? 0 : n), selected: secSpan(s) === (n === 2 ? 0 : n) }, n === 2 ? "Auto" : n === 12 ? "Full" : `${n} of 12`)))),
       num("Minimum height", s.min_height ? String(s.min_height) : "", "fits", v => edit(() => { const m = minHeightFor(v, contentHeight(sel!.si) ?? 0); if (m) s.min_height = m; else delete s.min_height; }), { step: "5", min: "0" }, "Min height")]),
       h("label", { className: "cv-tf" }, "Title", h("input", { type: "text", value: s.title, "aria-label": "Section title", maxLength: SECTION_MAX.title, ...no("section-title"), onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value; if (v !== s.title) renameSection(s, v); } })),
       btn("Duplicate", "Duplicate (Ctrl/Cmd+D)", duplicate, no("section-new")), lockBtn,
@@ -1723,7 +1728,6 @@ function resize(e: PointerEvent, el: HTMLElement, edge: Edge) {
   const rowLeft = row ? laid!.questions.find(q => q.id === row.ids[0] && q.page === box.page)?.x ?? box.x : box.x;
   const of = row?.of ?? 12, colW = (sec.x + sec.w - PAD - rowLeft - (of - 1) * COLUMN_GAP) / of;
   if (f && (edge === "e" || edge === "w")) ov.append(...Array.from({ length: of }, (_, i) => hit("cv-col", rowLeft + i * (colW + COLUMN_GAP), sec.y, colW, sec.h, {})));
-  const halfW = (W - 2 * M - SECTION_GAP) / 2;
   const contentH = () => contentHeight(sel!.si) ?? box.h;
   const cellN = row ? row.cols[row.ids.indexOf(f!.id)] : of;
   const maxSay = f && (f.kind === "text" || f.kind === "long") ? ` · ${charsSay(f)}` : "";
@@ -1767,10 +1771,13 @@ function resize(e: PointerEvent, el: HTMLElement, edge: Edge) {
       place(a.x, a.y + a.h - tall, a.w, tall, `Height: ${hh} points`);
       result = () => edit(() => { if (hh === 50) delete f.height; else f.height = hh; });
     } else {
-      const sign = edge === "e" ? 1 : -1, half = box.w + sign * dx < (W - 2 * M) * 0.75;
-      place(half ? box.x : M, box.y, half ? halfW : W - 2 * M, box.h, sectionWidthSay(half ? "half" : "full"));
-      lines(half ? [] : [M, W / 2, W - M], []);
-      result = () => edit(() => { s.width = half ? "half" : "full"; if (half && s.signoff) delete s.width; });
+      // a section: its edge snaps to the 12-column grid of the page (a signature block stays full width)
+      const pitch = (W - 2 * M + SECTION_GAP) / 12, sign = edge === "e" ? 1 : -1;
+      const n = s.signoff ? 12 : Math.max(3, Math.min(12, Math.round((box.w + sign * dx + SECTION_GAP) / pitch)));
+      const left = edge === "e" ? box.x : box.x + box.w - (n * pitch - SECTION_GAP);
+      place(n === 12 ? M : left, box.y, n * pitch - SECTION_GAP, box.h, n === 12 ? sectionWidthSay("full") : sectionWidthSay(undefined, n));
+      lines(Array.from({ length: 13 }, (_, i) => M + i * pitch - (i ? SECTION_GAP : 0)), []);
+      result = () => edit(() => setSecSpan(s, n));
     }
   }, ok => {
     ov.querySelectorAll(".cv-ghostbox, .cv-col").forEach(x => x.remove());
@@ -2579,15 +2586,16 @@ function sectionPanel(s: Section, si: number): Node[] {
       segmented("Kind", [["Questions", "plain"], ["Bank use only", "bank"], ["Signature block", "sign"]], kind, v => edit(() => {
         delete s.bankOnly; delete s.signoff;
         if (v === "bank") s.bankOnly = true;
-        if (v === "sign") { s.signoff = true; if (s.width === "half") delete s.width; }
+        if (v === "sign") { s.signoff = true; if (s.width === "half") delete s.width; delete s.span; }
       }), undefined, off("section-kind", { added: !!host.country?.()?.newSections.has(si) })),
     ),
     ...(host.country?.()?.changedSections.has(si) ? [scopeGroup(cvTitle(host.country!()!), h("p", { className: "cv-lead" }, "This section's width or minimum height differs from the form it is built on."),
       h("button", { type: "button", className: "cv-small", onclick: () => backSection(si) }, host.country!()!.base ? "Back to lc-form" : "Back to All"))] : []),
     isFixed(t()) ? placeGroup() : group("Position and size",
       ...(isLocked({ si }) ? [h("p", { className: "cv-locknote" }, "Locked: unlock it (outline or toolbar) to change its width, height or place.")] : []),
-      segmented("Width", [["Auto", undefined], ["Full", "full"], ["Half", "half"]] as [string, Section["width"]][], s.width, v => edit(() => { if (v) s.width = v; else delete s.width; }),
-        "Auto: two short sections of similar height sit side by side. Half: always half the page (two halves in a row pair up).", v => isLocked({ si }) || (v === "half" && off("section-half", { signoff: !!s.signoff }))),
+      segmented("Width", SPANS, secSpan(s), v => edit(() => setSecSpan(s, v)),
+        "Auto: two short sections of similar height sit side by side. Otherwise the width in twelfths of the page: sections after one another that add up to 12 or less share a row.", v => isLocked({ si }) || (v > 0 && v < 12 && off("section-half", { signoff: !!s.signoff }))),
+      textBox("Columns of 12 (3 to 12, blank = Auto)", secSpan(s) ? String(secSpan(s)) : "", v => { const n = Math.round(Number(v)); if (!v.trim()) setSecSpan(s, 0); else if (n >= 3 && n <= 12) setSecSpan(s, n); }, { off: isLocked({ si }) || !!s.signoff, settle: () => (secSpan(s) ? String(secSpan(s)) : ""), hint: "Any of the twelve steps; the buttons above are the common ones." }),
       tickBox("Start on a new page", !!s.new_page, v => edit(() => { if (v) s.new_page = true; else delete s.new_page; }), undefined, off("section-page")),
       textBox("Minimum height (points)", s.min_height ? String(s.min_height) : "", v => {
         const n = minHeightFor(Number(v), contentHeight(si) ?? 0); // the same rule as the drag
@@ -2907,7 +2915,7 @@ function arrow(e: KeyboardEvent) {
   if (!sel.id) {
     const s = t().sections[sel.si];
     if (s.signoff) return;
-    return edit(() => { s.width = by > 0 ? "full" : "half"; });
+    return edit(() => { const n = secSpan(s) || 12; setSecSpan(s, Math.max(3, Math.min(12, n + by))); }); // one column of the 12 wider / narrower
   }
   const f = gridOf(locate(t(), sel.id)!.field), row = laid?.rows.find(r => r.ids.includes(f.id));
   if (!row) return;

@@ -95,6 +95,7 @@ export interface Section {
   frame?: Frame;       // placed by hand on the page (otherwise the sections flow down the pages in order)
   cols?: number;       // questions in an even grid of this many columns, labels lined up (otherwise each takes the width it needs)
   width?: "full" | "half"; // smart forms: always the whole width / half the page (otherwise the layout decides)
+  span?: number;       // smart forms: this many of the 12 page columns (3..11; 12 is "full", 6 is "half" and is written as those words); sections one after another whose spans add up to 12 or less share a row. Overrides the automatic pairing
   new_page?: boolean;  // smart forms: starts on a new page (spelt as in lc-form's form files)
   min_height?: number; // smart forms: the section's box is at least this many points tall (blank space at the bottom)
   buttons?: ButtonName[]; // smart forms: a row of buttons at its bottom right

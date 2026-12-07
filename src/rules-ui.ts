@@ -685,8 +685,8 @@ export function review(t: Template, laid?: Laid): Issue[] {
     if (!s.title.trim()) problem(si, `Section ${si + 1} has no title.`);
     if (!s.fields.length) problem(si, `"${s.title}" has no questions. Add one, or delete the section.`, undefined,
       { label: "Delete section", apply: f => { f.sections.splice(si, 1); } });
-    if (s.width === "half" && s.signoff) problem(si, `"${s.title}" has signature lines, so it needs the whole width.`, undefined,
-      { label: "Make it auto width", apply: f => { delete f.sections[si].width; } });
+    if ((s.width === "half" || s.span) && s.signoff) problem(si, `"${s.title}" has signature lines, so it needs the whole width.`, undefined,
+      { label: "Make it auto width", apply: f => { delete f.sections[si].width; delete f.sections[si].span; } });
     for (const q of s.fields) {
       if (!/^[A-Za-z_]\w*$/.test(q.id) || q.id.startsWith("__")) problem(si, `${no(q.id)}: the key "${q.id}" may only have letters, digits and _ (not starting with a digit).`, q.id);
       if (seen.has(q.id)) problem(si, `${no(q.id)}: the key "${q.id}" is used twice. Every key must be different.`, q.id);

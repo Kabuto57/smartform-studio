@@ -796,10 +796,10 @@ function layOnce(form: Template, given: Values): Laid {
     top -= 5;
   }
 
-  const onlyLong = (s?: Section) => !!s && s.width !== "full" && s.fields.filter(q => q !== dateQ && !followers.has(q.id)).every(q => q.kind === "long") && s.fields.some(q => q !== dateQ);
+  const onlyLong = (s?: Section) => !!s && !s.span && s.width !== "full" && s.fields.filter(q => q !== dateQ && !followers.has(q.id)).every(q => q.kind === "long") && s.fields.some(q => q !== dateQ);
   const small = (s: Section) => {
     const f = s.fields.filter(q => q !== dateQ);
-    return s.width !== "full" && !s.signoff && f.length > 0 && f.length <= 4 && !f.some(q => q.kind === "check" || q.kind === "long" || q.kind === "checks" || (q.kind === "radio" && (q.options ?? []).join("").length > 40));
+    return !s.span && s.width !== "full" && !s.signoff && f.length > 0 && f.length <= 4 && !f.some(q => q.kind === "check" || q.kind === "long" || q.kind === "checks" || (q.kind === "radio" && (q.options ?? []).join("").length > 40));
   };
   const weight = (s: Section) => s.fields.filter(q => q !== dateQ && !followers.has(q.id)).reduce((a, q) => a + (groups.get(q.id)?.length ?? ({ long: 4, radio: 1, check: 2 } as Record<string, number>)[q.kind] ?? 1), 0);
 
@@ -809,6 +809,20 @@ function layOnce(form: Template, given: Values): Laid {
     const shown = form.sections.map((s, i) => ({ s, i })).filter(({ s }) => !(dateQ && s.fields.includes(dateQ) && s.fields.length === 1 && !s.signoff && !s.blocks?.length && !s.buttons?.length && !s.note));
     for (let k = 0; k < shown.length; ) {
       const a = shown[k], b = shown[k + 1];
+      // a set span (3..11 of the 12 columns): the sections after it with a set width go in the same row while the spans add up to 12 or less
+      if ((a.s.span && !a.s.signoff) || (b?.s.span && a.s.width === "half" && !a.s.signoff)) {
+        const spanOf = (s: Section) => s.signoff ? 12 : s.span ? Math.max(3, Math.min(12, Math.round(s.span))) : s.width === "half" ? 6 : s.width === "full" ? 12 : 0;
+        const row = [a]; let sum = spanOf(a.s);
+        while (shown[k + row.length] && spanOf(shown[k + row.length].s) && sum + spanOf(shown[k + row.length].s) <= 12) { const n = shown[k + row.length]; row.push(n); sum += spanOf(n.s); }
+        const unit = (W - 2 * M + SECTION_GAP) / 12, ws = row.map(r => spanOf(r.s) * unit - SECTION_GAP);
+        const both = Math.max(...row.map((r, j) => sectionHeight(r.s, ws[j], spanOf(r.s))));
+        if (top - both < BOTTOM) newPage();
+        const start = top, bottom = start - both;
+        let at = M;
+        row.forEach((r, j) => { top = start; drawSection(r.s, r.i, k + j + 1, { x: at, w: ws[j] }, spanOf(r.s), false, bottom); at += spanOf(r.s) * unit; });
+        k += row.length;
+        continue;
+      }
       const pairLong = !!b && onlyLong(a.s) && onlyLong(b.s);
       const pairSmall = !!b && !pairLong && ((small(a.s) && small(b.s)) || (a.s.width === "half" && b.s.width === "half"));
       if (pairLong || pairSmall) {

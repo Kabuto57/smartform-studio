@@ -33,7 +33,7 @@ import COUNTRIES_JSON from "../countries.json";
 //
 // Layout is recorded too: a question's "cols" (width out of 12), "box" (answer box length in columns) and "height" (paragraph box, points),
 // each null to go back to automatic; "sections" by title (the second section of the same title is "Title #2"): "width" ("auto", "half",
-// "full"), "min_height" (points, null: fit the questions), "title" (up to 120 characters) and "note" (the line under the heading, up to 500;
+// "full"), "span" (3 to 12 of the page's 12 columns, null: none; sections one after another whose spans add up to 12 or less share a row), "min_height" (points, null: fit the questions), "title" (up to 120 characters) and "note" (the line under the heading, up to 500;
 // "" removes it). The key is always the title in the form underneath, so a renamed section keeps its key; and "move": questions moved, each { "id", "after": id } (just after that
 // question, wherever it is) or { "id", "section": title } (at the start of that section).
 //     "sections": { "Dates": { "width": "half", "min_height": 150 } },
@@ -61,7 +61,7 @@ import COUNTRIES_JSON from "../countries.json";
 // a size equal to the default 14 / 9 / 7 / 7 is dropped, other keys are dropped). It replaces the whole entry underneath; {} puts the defaults back.
 // Sections (smart forms): "newSections" are whole sections this version added (or a duplicate of one): { "key": "new_tax_id" (any text not used by another new section; the
 // studio makes it from the first question's key), "after": the key of the section before it ("" first; a section's key is its title, "Title #2" for the second of that title,
-// or the "key" of another new section), "kind": "questions" | "bank" | "signature", "title", "note", "width" ("half" | "full"), "min_height", "fields": [ questions, each as in "add"
+// or the "key" of another new section), "kind": "questions" | "bank" | "signature", "title", "note", "width" ("half" | "full"), "span" (3 to 12), "min_height", "fields": [ questions, each as in "add"
 // but with caps ], "blocks": [ design blocks ] }. Up to 50 new sections of up to 200 questions. A question's key must not be on the form already. A question's rules naming
 // a question the form lacks, or making a loop, are dropped (listed as stale). "sections": { "<key>": { "hide": true } } deletes a section of the form underneath (its questions with it),
 // and "order" lists the keys of the sections of the form underneath, in the order they should have (the ones left out stay after the one before them).
@@ -86,10 +86,11 @@ export interface QuestionChange {
 export const RULES_MAX = { rules: 20, values: 50, chars: 200 } as const;
 /** A design block put into a section (see the header): the block itself, the section key it goes in, and its index among that section's blocks. */
 export type BlockChange = Block & { section: string; at: number };
-export interface SectionChange { width?: "auto" | "half" | "full"; min_height?: number | null; title?: string; note?: string; hide?: true }
+const spanOk = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 3 && v <= 12;
+export interface SectionChange { width?: "auto" | "half" | "full"; span?: number | null; min_height?: number | null; title?: string; note?: string; hide?: true }
 export type NewSectionKind = "questions" | "bank" | "signature";
 /** A whole section this version added: where it goes (after the section with key `after`, "" first), what it is, and its questions and design blocks. */
-export interface NewSection { key: string; after: string; kind: NewSectionKind; title: string; note?: string; width?: "half" | "full"; min_height?: number; fields: Field[]; blocks?: Block[] }
+export interface NewSection { key: string; after: string; kind: NewSectionKind; title: string; note?: string; width?: "half" | "full"; span?: number; min_height?: number; fields: Field[]; blocks?: Block[] }
 /** The most new sections a file holds, the most questions and blocks in each, and the longest key. */
 export const NEW_SECTION_MAX = { sections: 50, fields: 200, blocks: 50, key: 200 } as const;
 /** Longest section title and note under its heading a changes file holds (what the canvas boxes allow too). */
@@ -184,18 +185,20 @@ function readNewQuestion(q: unknown, w: string): Field {
 /** A new section from a file: the shape and the caps (whether its questions' keys are free is checked when the section is put in). */
 function readNewSection(x: unknown, w: string): NewSection {
   if (!obj(x)) throw new Error(`${w} must be an object`);
-  only(w, x, ["key", "after", "kind", "title", "note", "width", "min_height", "fields", "blocks"]);
+  only(w, x, ["key", "after", "kind", "title", "note", "width", "span", "min_height", "fields", "blocks"]);
   if (typeof x.key !== "string" || !x.key || x.key.length > NEW_SECTION_MAX.key) throw new Error(`${w}.key must be text of 1 to ${NEW_SECTION_MAX.key} characters`);
   if (typeof x.after !== "string" || x.after.length > NEW_SECTION_MAX.key) throw new Error(`${w}.after must be the key of the section before it ("" for first)`);
   if (!(x.kind === "questions" || x.kind === "bank" || x.kind === "signature")) throw new Error(`${w}.kind must be "questions", "bank" or "signature"`);
   for (const [k, max] of Object.entries(SECTION_MAX)) if (x[k] !== undefined && !(typeof x[k] === "string" && (x[k] as string).length <= max)) throw new Error(`${w}.${k} must be text of up to ${max} characters`);
   if (typeof x.title !== "string") throw new Error(`${w}.title must be text`);
   if (x.width !== undefined && !(x.width === "full" || (x.width === "half" && x.kind !== "signature"))) throw new Error(`${w}.width must be "full" or "half" (a signature section is always full width)`);
+  if (x.span !== undefined && !(spanOk(x.span) && x.kind !== "signature")) throw new Error(`${w}.span must be a whole number of columns from 3 to 12 (a signature section is always full width)`);
   if (x.min_height !== undefined && !(typeof x.min_height === "number" && x.min_height > 0 && x.min_height <= PAGE_ROOM)) throw new Error(`${w}.min_height must be a number of points above 0 and at most a page`);
   if (!Array.isArray(x.fields) || x.fields.length > NEW_SECTION_MAX.fields) throw new Error(`${w}.fields must be a list of up to ${NEW_SECTION_MAX.fields} questions`);
   const out: NewSection = { key: x.key, after: x.after, kind: x.kind, title: x.title, fields: x.fields.map((q, i) => readNewQuestion(q, `${w}.fields[${i}]`)) };
   if (x.note !== undefined) out.note = x.note as string;
   if (x.width !== undefined) out.width = x.width as "half" | "full";
+  if (x.span !== undefined) out.span = x.span as number;
   if (x.min_height !== undefined) out.min_height = x.min_height;
   if (x.blocks !== undefined) {
     if (!Array.isArray(x.blocks) || x.blocks.length > NEW_SECTION_MAX.blocks) throw new Error(`${w}.blocks must be a list of up to ${NEW_SECTION_MAX.blocks} design blocks`);
@@ -274,7 +277,7 @@ export function readCountry(raw: unknown, base = false): CountryFile {
     for (const [key, c] of Object.entries(ch.sections ?? {})) {
       const w = `${at}.sections[${JSON.stringify(key)}]`;
       if (!obj(c)) throw new Error(`${w} must be an object`);
-      only(w, c, ["width", "min_height", "title", "note", "hide"]);
+      only(w, c, ["width", "span", "min_height", "title", "note", "hide"]);
       if (c.hide !== undefined && c.hide !== true) throw new Error(`${w}.hide must be true`);
       for (const [k, max] of Object.entries(SECTION_MAX)) {
         const v = c[k];
@@ -283,6 +286,7 @@ export function readCountry(raw: unknown, base = false): CountryFile {
         if (v.length > max) throw new Error(`${w}.${k} is longer than ${max} characters`);
       }
       if (c.width !== undefined && !["auto", "half", "full"].includes(c.width as string)) throw new Error(`${w}.width must be "auto", "half" or "full"`);
+      if (c.span !== undefined && c.span !== null && !spanOk(c.span)) throw new Error(`${w}.span must be a whole number of columns from 3 to 12 (of 12), or null`);
       if (c.min_height !== undefined && c.min_height !== null && !(typeof c.min_height === "number" && c.min_height > 0 && c.min_height <= PAGE_ROOM)) throw new Error(`${w}.min_height must be a number of points above 0 and at most a page (${Math.floor(PAGE_ROOM)}), or null`);
     }
     if (ch.newSections !== undefined) {
@@ -343,9 +347,15 @@ export function applyChanges(base: Template, ch: FormChanges, where = "the form"
     const s = byKey.get(key);
     if (!s) { stale.push(`${where}: the section "${key}" is changed, but the form has no such section`); continue; }
     if (c.width !== undefined) {
+      delete s.span; // (a span in the same entry is put back just below)
       if (c.width === "auto") delete s.width;
       else if (c.width === "half" && s.signoff) stale.push(`${where}: the section "${key}" is a signature block and stays full width`);
       else s.width = c.width;
+    }
+    if (c.span !== undefined) {
+      if (c.span === null || c.span === 12) delete s.span;
+      else if (s.signoff) stale.push(`${where}: the section "${key}" is a signature block and stays full width`);
+      else s.span = c.span;
     }
     if (c.min_height !== undefined) { if (c.min_height === null) delete s.min_height; else s.min_height = c.min_height; }
   }
@@ -440,6 +450,7 @@ function putSections(form: Template, ch: FormChanges, keys: Map<string, number>,
     if (n.kind === "signature") sec.signoff = true;
     if (n.note) sec.note = n.note;
     if (n.width && !(n.width === "half" && sec.signoff)) sec.width = n.width;
+    if (n.span && !sec.signoff && n.span < 12) sec.span = n.span;
     if (n.min_height) sec.min_height = n.min_height;
     for (const q of n.fields) {
       if (taken.has(q.id)) { stale.push(`${where}: the question "${q.id}" of the new section "${n.title}" is already on the form`); continue; }
@@ -581,6 +592,7 @@ export function diffForm(base: Template, edited: Template): FormChanges {
     if (!s) c.hide = true;
     else {
       if (s.width !== b.width) c.width = s.width ?? "auto";
+      if (s.span !== b.span) c.span = s.span ?? null;
       if (s.min_height !== b.min_height) c.min_height = s.min_height ?? null;
       if (s.title !== b.title) c.title = s.title.slice(0, SECTION_MAX.title);
       if ((s.note ?? "") !== (b.note ?? "")) c.note = (s.note ?? "").slice(0, SECTION_MAX.note);
@@ -617,6 +629,7 @@ export function diffForm(base: Template, edited: Template): FormChanges {
     const n: NewSection = { key: L[ei], after: L[ei - 1] ?? "", kind: s.signoff ? "signature" : s.bankOnly ? "bank" : "questions", title: s.title, fields: s.fields.map(f => newQuestion(f)) };
     if (s.note) n.note = s.note;
     if (s.width) n.width = s.width;
+    if (s.span) n.span = s.span;
     if (s.min_height) n.min_height = s.min_height;
     if (s.blocks?.length) n.blocks = structuredClone(s.blocks);
     (out.newSections ??= []).push(n);

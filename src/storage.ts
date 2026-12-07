@@ -383,7 +383,7 @@ export function cleanForm(raw: unknown): Template {
     const sec = { ...s, title: str(s.title), fields: s.fields.filter(isObj).map(cleanField) } as unknown as Section;
     if ("note" in s) sec.note = str(s.note);
     sec.fields.forEach((f, i) => { const v = validLines(sec.fields, i); if (v.length) f.lines = v; else delete f.lines; }); // combined lines: only a real run right after the question (unknown ids and gaps dropped)
-    put(sec, { cols: optNum(s.cols), min_height: optNum(s.min_height), width: oneOf(s.width, ["full", "half"] as const) });
+    put(sec, { cols: optNum(s.cols), min_height: optNum(s.min_height), width: oneOf(s.width, ["full", "half"] as const), span: oneOf(s.span, [3, 4, 5, 7, 8, 9, 10, 11] as const) });
     if ("blocks" in s) {
       const blocks = Array.isArray(s.blocks) ? s.blocks.map(cleanBlock).filter((b): b is Block => !!b) : undefined;
       if (blocks) sec.blocks = blocks; else delete sec.blocks;
