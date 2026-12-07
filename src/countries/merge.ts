@@ -1,5 +1,5 @@
 // COUNTRY VERSIONS OF THE SMART FORMS
-// A country file (countries/<CC>.json) lists only what differs from the base forms. Merging it into the base gives that
+// A country file (a country's entry in countries.json) lists only what differs from the base forms. Merging it into the base gives that
 // country's forms, so a change to the base reaches every country that did not change the same thing, and a country's
 // change stays with that country. Changes are named by form file + question key, never by position.
 //
@@ -203,7 +203,7 @@ function readNewSection(x: unknown, w: string): NewSection {
 function only(where: string, o: Record<string, unknown>, allowed: string[]) {
   for (const k of Object.keys(o)) if (!allowed.includes(k)) throw new Error(`${where}: "${k}" is not a setting (use ${allowed.map(a => `"${a}"`).join(", ")})`);
 }
-/** `base`: the Base file (countries/BASE.json): the same changes, but no "country" and no "name"; read with country "". */
+/** `base`: the Base file (the BASE entry of countries.json): the same changes, but no "country" and no "name"; read with country "". */
 export function readCountry(raw: unknown, base = false): CountryFile {
   if (!obj(raw)) throw new Error("the file is not a JSON object");
   if (base) { only("the file", raw, ["menu", "forms"]); return { ...readCountry({ country: "XX", ...raw }), country: "" }; }

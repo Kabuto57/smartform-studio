@@ -13,15 +13,12 @@ import { activeRules } from "./rules";
 import { dateIds } from "./dates";
 import { ACCENT, H, INK, M, W, WHITE } from "./look";
 import { BAD_CHARS, FORMATS, safe, subId, type Field, type Kind, type Rule, type Template } from "./types";
-// The scripts themselves are plain JavaScript files in pdfbuild/js/.
-import RULES_JS from "../../pdfbuild/js/rules.js?raw";
-import PAYLOAD_JS from "../../pdfbuild/js/payload.js?raw";
-import QR_JS from "../../pdfbuild/js/qr.js?raw";
-import CHECK_FORM_JS from "../../pdfbuild/js/check-form.js?raw";
-import BEFORE_SAVE_JS from "../../pdfbuild/js/before-save.js?raw";
-import RESET_FORM_JS from "../../pdfbuild/js/reset-form.js?raw";
-import GENERATE_QR_JS from "../../pdfbuild/js/generate-qr.js?raw";
-import PRINT_FORM_JS from "../../pdfbuild/js/print-form.js?raw";
+// The scripts themselves are plain JavaScript in pdfbuild/scripts.js, one section per script, each starting at a line `// ==== <name> ====`.
+import SCRIPTS_JS from "../../pdfbuild/scripts.js?raw";
+const SECTIONS = SCRIPTS_JS.split(/^\/\/ ==== ([\w-]+) ====\n/m); // ["", name, text, name, text, ...]; a section's last newline is the one before the next marker
+const section = (name: string) => { const i = SECTIONS.indexOf(name); if (i % 2 !== 1) throw new Error(`pdfbuild/scripts.js has no section ${name}`); return SECTIONS[i + 1].replace(/\n$/, ""); };
+const RULES_JS = section("rules"), PAYLOAD_JS = section("payload"), QR_JS = section("qr"), CHECK_FORM_JS = section("check-form"), BEFORE_SAVE_JS = section("before-save"),
+  RESET_FORM_JS = section("reset-form"), GENERATE_QR_JS = section("generate-qr"), PRINT_FORM_JS = section("print-form");
 
 /** A script file with its __PLACEHOLDERS__ filled in. */
 const fill = (js: string, values: Record<string, string>) => Object.entries(values).reduce((s, [k, v]) => s.split(k).join(v), js);

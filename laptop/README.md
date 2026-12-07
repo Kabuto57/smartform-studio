@@ -15,9 +15,9 @@ PDFs you download from it are made on your laptop, so the download works.
 
 <!-- parts:start (written by npm run laptop; do not edit by hand) -->
    - `studio-part-1.txt` (about 800 KB)
-   - `studio-part-2.txt` (about 291 KB)
+   - `studio-part-2.txt` (about 288 KB)
 
-   In step 4 `py unpack.py --run` prints a line `Checksum of all parts: ...` and asks whether it matches. You should see exactly: `0b10df297c0da3bee2e4ce5086b8b53e40f01e0295efad8c8078906303faa15f`
+   In step 4 `py unpack.py --run` prints a line `Checksum of all parts: ...` and asks whether it matches. You should see exactly: `8f71bb773cec23f9baadd6616f1c3dc1fbc4af48476d7d9471ea7e41d3d99bea`
    If it differs, a part is not the same as on GitHub (or is from another version): copy the parts again.
 <!-- parts:end -->
 
@@ -78,7 +78,7 @@ type nul > .sfs-studio
 
 Then run `py unpack.py --update --run` as above.
 
-On such a folder `--update` replaces the project files and **removes project files that the new version no longer has** (it lists each one it removed). It only removes files inside the project's own folders (`src`, `public`, `countries`, `pdfbuild`, `scripts`) and the top-level config and page files (`package.json`, `package-lock.json`, `vite.config.ts`, `tsconfig.json`, `README.md`, `.gitignore`, `*.html`). `node_modules`, `dist`, `public/standard_fonts` (made by the build), shortcuts/links and any other file you put there are left alone. `local/` is yours: `--update` never removes anything in it and only overwrites `local/sg-lc.json` (the Local LC form) with the bundled version, saying so in its output. Your downloaded PDFs are elsewhere and are not touched.
+On such a folder `--update` replaces the project files and **removes project files that the new version no longer has** (it lists each one it removed). It only removes files inside the project's own folders (`src`, `public`, `pdfbuild`, `scripts`) and the top-level config and page files (`package.json`, `package-lock.json`, `countries.json`, `vite.config.ts`, `tsconfig.json`, `README.md`, `.gitignore`, `*.html`). `node_modules`, `dist`, `public/standard_fonts` (made by the build), shortcuts/links and any other file you put there are left alone. `local/` is yours: `--update` never removes anything in it and only overwrites `local/sg-lc.json` (the Local LC form) with the bundled version, saying so in its output. Your downloaded PDFs are elsewhere and are not touched.
 
 If the page does not load, or shows something that is not the Studio, another program may already be using port 8080: close it (or the other Command Prompt window that still runs the Studio) and start again.
 
@@ -89,7 +89,7 @@ If the page does not load, or shows something that is not the Studio, another pr
 
 ## Save as default
 
-When you start the Studio with `npm run dev`, Save as default also writes the form to disk: a Local form to its own `local/<name>.json` (the old copy goes to `local/backup/`), a smart form's changes to `countries/<CC>.json`. The built site never writes files.
+When you start the Studio with `npm run dev`, Save as default also writes the form to disk: a Local form to its own `local/<name>.json` (the old copy goes to `local/backup/`), a smart form's changes to that country's entry in `countries.json`. The built site never writes files.
 
 ## For the maintainer
 

@@ -49,7 +49,7 @@ function linkLocal() { try { if (localFile) localStorage.setItem(LINK, localFile
 const download: typeof saveFile = (...a) => { if (localOpen) infoBox(LOCAL_WARNING); saveFile(...a); };
 const smartForm = (file: string) => SMART_FORMS.find(f => f.file === file)!;
 const SHOWCASE = smartForm("lc_form.py");
-// ---- Base and country versions (src/countries/): the smart forms are lc-form's forms, plus the Base file's changes (countries/BASE.json), plus,
+// ---- Base and country versions (src/countries/): the smart forms are lc-form's forms, plus the Base file's changes ("BASE" in countries.json), plus,
 // with countries selected (none: all countries, which is Base), theirs. Every edit on the canvas is recorded in each selected file (browser storage).
 /** The selected countries, in the list's order (by code); none means all countries: Base. With several, the canvas shows the first one's form. */
 let scope: string[] = [];
@@ -519,8 +519,8 @@ const versionDeps: VersionsDeps = {
 
 /** Dev server only: the files Save as default writes. A Local form: its own file, in the format local/*.json holds (a copy of the form, the logo as base64 `src`). A smart form: the changes files that were edited. */
 async function toDisk() {
-  const out: { path: string; content: string }[] = [];
-  if (isSmart()) for (const c of files().filter(editedFile)) out.push({ path: `countries/${c.country || "BASE"}.json`, content: changesText(c) });
+  const out: { path: string; content: string; country?: string }[] = [];
+  if (isSmart()) for (const c of files().filter(editedFile)) out.push({ path: "countries.json", country: c.country || "BASE", content: changesText(c) });
   else if (!localFile) throw new Error("this form isn't linked to a file (a Local form is written back to its file): reopen it from the Local menu");
   else {
     const f = cleanForm(t);
@@ -545,7 +545,7 @@ async function toDisk() {
     if (!r.ok || !j.ok) throw new Error(j.error ?? `the dev server said ${r.status}`);
   }
   if (isSmart()) { for (const c of files()) downloaded.add(c.country); paintStatus(); }
-  return `Wrote ${out.map(o => o.path).join(", ")}${localFile && !isSmart() ? " (previous copy in local/backup/)" : ""}.`;
+  return `Wrote ${out.map(o => (o.country ? `${o.path} (${o.country})` : o.path)).join(", ")}${localFile && !isSmart() ? " (previous copy in local/backup/)" : ""}.`;
 }
 
 /** A design part named by the canvas; a section's ("sec:<position>") gets its key, the title underneath. */
@@ -773,7 +773,7 @@ function paintCountries() {
     return paintStatus();
   }
   paintGroup(true);
-  cb.title = many ? `Downloads one changes file for each of ${scope.join(", ")}, to commit to the repo's countries folder.` : `Downloads the ${country || "All"} changes file, to commit to the repo's countries folder.`;
+  cb.title = many ? `Downloads one changes file for each of ${scope.join(", ")}, to put in countries.json.` : `Downloads the ${country || "All"} changes file, to put in countries.json.`;
   $("#exportTitle").title = many ? `The PDFs are of ${country}, the first selected country.` : "";
   paintStatus();
 }
@@ -856,7 +856,7 @@ async function setScope(next: string[]) {
   paintCountries();
   if (versions().stale.length) infoBox(`${versions().stale.length} change${versions().stale.length === 1 ? "" : "s"} in the ${country ? `${country} and All files` : "All file"} no longer fit the forms: see Review.`);
 }
-/** A changes file as text: what the download button gives, and what Save as default writes to countries/. */
+/** A changes file as text: what the download button gives (one country's content), and what Save as default puts in that country's entry of countries.json. */
 const changesText = (c: CountryFile) => (c.country ? `${JSON.stringify(c, null, 2)}\n` : baseText(c));
 $("#countryBtn").onclick = () => { // one file per selected country (separate downloads, no zip)
   if (!isSmart()) return $("#fileSave").click(); // no changes file here: the form file

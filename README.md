@@ -29,7 +29,7 @@ npm run build    # type-checks, then builds the site into dist/
      |                      versions*.ts (saved versions), forms.ts (loads the built-in forms)
      |
      +--> src/form/         form model (types.ts, rules.ts) and PDF writer (build.ts, pdf-lib)
-     |    (via src/pdf.ts)  Acrobat scripts come from pdfbuild/js/*.js (acrobat-script.ts)
+     |    (via src/pdf.ts)  Acrobat scripts come from pdfbuild/scripts.js (acrobat-script.ts)
      |
      +--> src/smartform/    smart-form PDFs and the main-menu PDF (pdf-lib);
      |                      script texts in acrobat-js.ts
@@ -53,7 +53,7 @@ Notes on the diagram, checked against the code:
 ### Where data lives
 
 - Browser storage: `localStorage` keys, and the IndexedDB database `smartform-studio:studio-images`. Every key starts with `smartform-studio:` (the prefix is `NS` in `src/dom.ts`), because other GitHub Pages apps share the same address.
-- `countries/*.json`: country versions of the forms. `BASE.json` holds changes for every country. A country file lists only what differs.
+- `countries.json`: country versions of the forms, one entry per country. The `BASE` entry holds changes for every country. A country's entry lists only what differs.
 - `src/canvas/smartforms.json`: the built-in smart forms (14 forms and the shared lists).
 - `local/`: forms for the dev server only. `local/sg-lc.json` (the Local LC form) is tracked and included; any other file you put in `local/` stays private (git-ignored). See the last section.
 
@@ -67,7 +67,7 @@ Every tracked file: 105 files, 3887.8 KB in total (sizes are the real file sizes
 
 Notes on "Optional":
 
-- `countries/*.json`: without them there are no published country versions (the country buttons still exist).
+- `countries.json`: without it there are no published country versions (the country buttons still exist).
 - `src/fill/gen/<name>_form.ts`: each one is needed only to fill that one form (and make its QR code). Without it, Fill fails for that form. The build still passes.
 - `package-lock.json`: recommended, because it pins exact versions. `npm install` recreates it if missing. The GitHub Pages workflow uses `npm ci`, which needs it.
 - `.github/workflows/pages.yml`: only for publishing on GitHub Pages.
@@ -77,12 +77,11 @@ Totals by folder:
 
 | Folder | Files | KB |
 |---|---:|---:|
-| Root | 7 | 87.9 |
+| Root | 8 | 88.0 |
 | .github/workflows | 1 | 0.6 |
-| countries | 6 | 0.2 |
 | laptop | 4 | 1092.6 |
 | local | 1 | 134.1 |
-| pdfbuild/js | 8 | 15.6 |
+| pdfbuild | 1 | 15.8 |
 | scripts | 2 | 9.9 |
 | src | 11 | 151.4 |
 | src/canvas | 26 | 699.8 |
@@ -101,12 +100,13 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 |---|---:|---|---|
 | `.gitignore` | 0.1 | Keeps node_modules, dist, public/standard_fonts, logs and everything in local/ except local/sg-lc.json out of git. | Optional |
 | `README.md` | 22.1 | This file. | Optional |
+| `countries.json` | 0.3 | The country versions of the forms: one entry per country (`BASE`, `SG`, `CN`, `HK`, `ID`, `TW`); each lists only what differs. | Optional |
 | `index.html` | 11.9 | The page: toolbar, steps, panels, help text. Loads src/main.ts. | Yes |
 | `package-lock.json` | 51.5 | Exact dependency versions. Recommended. `npm install` recreates it if missing (CI uses `npm ci`, which needs it). | Optional |
 | `package.json` | 0.8 | Scripts (dev, laptop, build, preview) and the 5 dependencies (pdf-lib, pdfjs-dist, @types/node, typescript, vite). | Yes |
 | `tsconfig.json` | 0.5 | TypeScript settings. `npm run build` type-checks with it first. | Build only |
 | `vite.config.ts` | 1.1 | Vite settings: relative base, build input, and the Content-Security-Policy added to the built page. | Yes |
-| **Root: 7 files** | **86.9** | | |
+| **Root: 8 files** | **87.2** | | |
 
 ### .github/workflows/
 
@@ -114,18 +114,6 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 |---|---:|---|---|
 | `pages.yml` | 0.6 | Builds the site and publishes it to GitHub Pages on every push to main. | Optional |
 | **.github/workflows: 1 files** | **0.6** | | |
-
-### countries/
-
-| File | KB | What it does | Needed to run? |
-|---|---:|---|---|
-| `BASE.json` | <0.1 | Changes to the built-in forms that apply to every country. Empty ({}) now. | Optional |
-| `CN.json` | <0.1 | Country file for China (name only: no changes yet). | Optional |
-| `HK.json` | <0.1 | Country file for Hong Kong (name only: no changes yet). | Optional |
-| `ID.json` | <0.1 | Country file for Indonesia (name only: no changes yet). | Optional |
-| `SG.json` | <0.1 | Country file for Singapore (name only: no changes yet). | Optional |
-| `TW.json` | <0.1 | Country file for Taiwan (name only: no changes yet). | Optional |
-| **countries: 6 files** | **0.2** | | |
 
 ### laptop/
 
@@ -144,26 +132,19 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 | `sg-lc.json` | 134.1 | The Local LC form (a copy of a bank's LC application form). Offered in the form menu by the dev server only (`npm run dev`), never in the built site. `unpack.py --update` overwrites it with this version and never removes other files in `local/`. | Optional |
 | **local: 1 files** | **134.1** | | |
 
-### pdfbuild/js/
+### pdfbuild/
 
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
-| `before-save.js` | 0.6 | Acrobat script: warns about blank or wrong answers before the PDF is saved. | Yes |
-| `check-form.js` | 0.8 | Acrobat script for the Check form button: lists what is blank or wrong. | Yes |
-| `generate-qr.js` | 1.1 | Acrobat script for the Generate QR Code button (checks first, then draws the code). | Yes |
-| `payload.js` | 1.6 | Acrobat script lcPayload: collects the answers into the text that goes in the QR code. | Yes |
-| `print-form.js` | 0.5 | Acrobat script for Print: asks for a fresh QR code if the answers changed. | Yes |
-| `qr.js` | 4.5 | Acrobat script: draws a version 40 QR code with text fields (no barcode feature needed). | Yes |
-| `reset-form.js` | 0.2 | Acrobat script for the Reset button (asks first, then clears the answers). | Yes |
-| `rules.js` | 6.2 | Acrobat script lcRules: required, greyed-out and red-outline rules, run on every change. | Yes |
-| **pdfbuild/js: 8 files** | **15.6** | | |
+| `scripts.js` | 15.8 | The eight Acrobat scripts written into every PDF (rules, payload, qr, check-form, before-save, reset-form, generate-qr, print-form), one section each, starting at a `// ==== <name> ====` line. | Yes |
+| **pdfbuild: 1 file** | **15.8** | | |
 
 ### scripts/
 
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
 | `check-script-fill.mjs` | 1.7 | `node scripts/check-script-fill.mjs [folder]`: exits 1 if a question label or title in a form file can break or run inside the exported PDF's script. | Optional |
-| `dev-save.ts` | 5.7 | Dev server only (used by vite.config.ts, never in the built site): the `/__studio/save` endpoint behind Save as default. Writes only `local/<name>.json` or `countries/<CC>.json`, same-origin requests only, keeps the old `local/` file in `local/backup/`. | Optional |
+| `dev-save.ts` | 5.7 | Dev server only (used by vite.config.ts, never in the built site): the `/__studio/save` endpoint behind Save as default. Writes only `local/<name>.json` or one country's entry in `countries.json`, same-origin requests only, keeps the old `local/` file in `local/backup/`. | Optional |
 | `make-laptop-bundle.mjs` | 4.2 | `npm run laptop`: packs every tracked file except laptop/ and .github/ into laptop/studio-part-*.txt. | Optional |
 | **scripts: 3 files** | **11.6** | | |
 
@@ -220,7 +201,7 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
 | `merge.ts` | 67.2 | Country versions: merges a country file into the base forms, and works out the changes to record. | Yes |
-| `store.ts` | 4.6 | Country list; reads countries/*.json and the copies edited in this browser. | Yes |
+| `store.ts` | 4.6 | Country list; reads countries.json and the copies edited in this browser. | Yes |
 | **src/countries: 2 files** | **71.7** | | |
 
 ### src/fill/
@@ -258,7 +239,7 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
-| `acrobat-script.ts` | 13.5 | Writes the checks into the PDF as Acrobat JavaScript (loads pdfbuild/js/*.js). | Yes |
+| `acrobat-script.ts` | 13.5 | Writes the checks into the PDF as Acrobat JavaScript (loads pdfbuild/scripts.js). | Yes |
 | `build.ts` | 35.9 | Builds a fillable PDF (pdf-lib) from a form description; stores the description inside it. | Yes |
 | `dates.ts` | 3.9 | Date questions: drop-down of real dates plus Acrobat's calendar box. | Yes |
 | `look.ts` | 2.7 | Page size, margins, colours and drawing helpers for the PDF. | Yes |
@@ -295,14 +276,14 @@ After you change any tracked file, run `npm run laptop` and commit the new `lapt
 The manual route, file by file. (The bundle above does all of this for you.) Copy in this order.
 
 1. Root files: `package.json`, `package-lock.json` (optional), `tsconfig.json`, `vite.config.ts`, `index.html`, `.gitignore`.
-2. `pdfbuild/js/` (8 small files).
-3. `countries/` (6 tiny files; optional).
+2. `pdfbuild/scripts.js` (one file).
+3. `countries.json` (optional).
 4. `src/` top-level files: `main.ts`, `dom.ts`, `pdf.ts`, `panes.ts`, `resizer.ts`, `sample.ts`, `lc.ts`, `lists.ts`, `studio-qr.ts`, `text.ts`, `styles.css`.
 5. `src/form/`, `src/countries/`, `src/smartform/`.
 6. `src/canvas/` (includes the two data files `smartforms.json` and `metrics.json`).
 7. `src/fill/` (`doc.ts`, `edited.ts`, `engine.ts`), then `src/fill/gen/`.
 
-Folders you must create: `pdfbuild/js`, `countries`, `src/canvas`, `src/countries`, `src/fill/gen`, `src/form`, `src/smartform`. Also create `local/` and copy `local/sg-lc.json` into it (optional: the Local LC form, dev server only). Do not create `public/`, `node_modules/` or `dist/`; they are made when needed. (`.github/workflows/pages.yml` is only for GitHub Pages; skip it on a work laptop.)
+Folders you must create: `pdfbuild`, `src/canvas`, `src/countries`, `src/fill/gen`, `src/form`, `src/smartform`. Also create `local/` and copy `local/sg-lc.json` into it (optional: the Local LC form, dev server only). Do not create `public/`, `node_modules/` or `dist/`; they are made when needed. (`.github/workflows/pages.yml` is only for GitHub Pages; skip it on a work laptop.)
 
 The 10 biggest files (the long pastes):
 
@@ -331,4 +312,4 @@ It must finish with no errors. If it prints a type error naming a file, that fil
 
 Put your own forms as JSON files in `local/` (for example `local/my-form.json`). They show up in the form picker in the dev server (`npm run dev`) only. Only `local/sg-lc.json` (the Local LC form) is committed and included in the laptop bundle; every other file you put in `local/` is git-ignored, so it stays private. None of it is in the built site (`npm run build`). On the laptop, `unpack.py --update` never removes your own files in `local/`; it only overwrites `local/sg-lc.json` with the bundled version.
 
-**Save as default writes the file.** When you run `npm run dev`, Save as default also writes the form to disk: a Local form goes back to its own `local/<name>.json` (the old copy is kept in `local/backup/`, which is git-ignored; logo and pictures are stored inside the file, so it is complete on another computer), and a smart form's changes go to `countries/<CC>.json` (`BASE.json` for All). Next time you start the Studio, picking the form from the menu opens that file. A smart form's copy kept in this browser still wins over the file until you clear it. The built site (`npm run build`, GitHub Pages) has no such endpoint and never writes files.
+**Save as default writes the file.** When you run `npm run dev`, Save as default also writes the form to disk: a Local form goes back to its own `local/<name>.json` (the old copy is kept in `local/backup/`, which is git-ignored; logo and pictures are stored inside the file, so it is complete on another computer), and a smart form's changes go to that country's entry in `countries.json` (`BASE` for All). Next time you start the Studio, picking the form from the menu opens that file. A smart form's copy kept in this browser still wins over the file until you clear it. The built site (`npm run build`, GitHub Pages) has no such endpoint and never writes files.

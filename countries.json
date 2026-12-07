@@ -1,0 +1,23 @@
+{
+  "BASE": {},
+  "SG": {
+    "country": "SG",
+    "name": "Singapore"
+  },
+  "CN": {
+    "country": "CN",
+    "name": "China"
+  },
+  "HK": {
+    "country": "HK",
+    "name": "Hong Kong"
+  },
+  "ID": {
+    "country": "ID",
+    "name": "Indonesia"
+  },
+  "TW": {
+    "country": "TW",
+    "name": "Taiwan"
+  }
+}
