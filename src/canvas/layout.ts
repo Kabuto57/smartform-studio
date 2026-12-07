@@ -1,0 +1,1037 @@
+// THE SMART FORMS' LAYOUT, in the browser: the compact design (lc-form-extras/redesign-mockup/compact-design-spec.md)
+// Where every section, question and box goes. The studio's canvas draws it and writes PDFs from it (form-pdf.ts adds
+// the Acrobat scripts). This is the studio's own layout engine now (it no longer copies lc-form's layout.py): the
+// questions, their ids, rules and scripts are exactly as before; only where they sit and how they look changed.
+// Shapes are kept as objects (not PDF drawing commands), and it also records where each section and question was
+// drawn (`sections`, `questions`), for the canvas to select and drag.
+import METRICS from "./metrics.json";
+import { LINES_MAX, validLines } from "./lines";
+import { BUTTONS, activeRules, isActive, isRequired, type Block, type Field, type Frame, type HeaderButtons, type HeaderSizes, type Logo, type MoveRule, type Rule, type RuleEdit, type Section, type Template, type Values } from "../pdf";
+
+// ---- 1. Settings (layout.py section 1)
+export const W = 595.28, H = 841.89, M = 42;
+export const BOTTOM = 30;
+export const PAGE_ROOM = H - 34 - BOTTOM; // room for content on a page after its header (lc-form's PAGE_ROOM)
+export type RGB = readonly [number, number, number];
+export const RED: RGB = [0.8, 0, 0], INK: RGB = [0, 0, 0], GREY: RGB = [0.35, 0.35, 0.35], RULE: RGB = [0.75, 0.75, 0.75];
+export const WHITE: RGB = [1, 1, 1], ACCENT: RGB = [0, 0, 0], TINT: RGB = [0.88, 0.88, 0.88], BANK_SHADE: RGB = [0.95, 0.95, 0.95];
+export const LABEL = 6.5, TEXT = 8.5, OPT = 7.5, BOX = 13, COLUMNS = 12, COLUMN_GAP = 4, PAD = 6, BAND = 18, SECTION_GAP = 5, INDENT = 13, SIGN_OFF = 46;
+export const BUTTON_W = 110, BUTTON_H = 18, BUTTON_ROW = BUTTON_H + 6;
+
+// ---- 2. Text helpers
+const PLAIN: Record<string, string> = { "‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-", "…": "..." };
+export const safe = (s?: string) => (s ?? "").replace(/[^\n\x20-\x7e\xa0-\xff€]/g, c => PLAIN[c] ?? "?");
+
+type Metrics = { widths: Record<string, number>; kern: Record<string, number> };
+const FONTS = METRICS as { helv: Metrics; bold: Metrics };
+/** How wide text is, in points (Adobe's Helvetica widths and kerning, as Acrobat draws it). */
+export function width(text: string, size: number, bold = false) {
+  const m = bold ? FONTS.bold : FONTS.helv;
+  let units = 0;
+  for (let i = 0; i < text.length; i++) units += (m.widths[text[i]] ?? 0) + (i + 1 < text.length ? m.kern[text.slice(i, i + 2)] ?? 0 : 0);
+  return (units * size) / 1000;
+}
+/** Splits text into lines no wider than max (breaking between words). */
+export function wrap(text: string, size: number, max: number, bold = false) {
+  const lines: string[] = [];
+  for (const paragraph of safe(text).split("\n")) {
+    let line = "";
+    for (const word of paragraph.split(/\s+/)) {
+      const longer = line ? `${line} ${word}` : word;
+      if (line && width(longer, size, bold) > max) { lines.push(line); line = word; }
+      else line = longer;
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+// ---- What a layout is made of
+export type Shape =
+  | { t: "text"; s: string; x: number; y: number; size: number; bold: boolean; color: RGB; ls?: number; hint?: boolean } // ls: letter spacing; hint: pale words inside an empty box, drawn on the canvas only (the PDF keeps them as the box's hover text)
+  | { t: "line"; x1: number; y1: number; x2: number; y2: number; w: number; color: RGB }
+  | { t: "rect"; x: number; y: number; w: number; h: number; fill?: RGB; border?: RGB; bw?: number; dash?: boolean }
+  | { t: "image"; ref: string; x: number; y: number; w: number; h: number; alt?: string }; // y is the bottom edge; ref is the image's hash
+export interface Look { border?: RGB; bw?: number; bg?: RGB | null; hidden?: boolean; state?: string; caption?: string; flags?: number; under?: boolean; arrow?: boolean } // under: only the bottom edge of the border is drawn (a line to write on)
+/** One clickable box of a field: rect = [x1, y1, x2, y2] (PDF points, y up from the page bottom). */
+export interface Widget extends Look { page: number; rect: [number, number, number, number] }
+export interface PdfField {
+  name: string;
+  type: "text" | "choice" | "check" | "radio" | "button";
+  widgets: Widget[];
+  tooltip?: string; required?: boolean; value?: string | number | boolean | null; options?: string[];
+  multiline?: boolean; max?: number; size?: number; readOnly?: boolean; format?: string;
+  shown?: string;     // a date box that displays differently from its value (DD Mon, YYYY): the words drawn in it
+  shrink?: boolean;   // the longest allowed answer would not fit the box: the PDF lets Acrobat shrink the text
+  script?: string;    // a section button: which of lc-form's button scripts it runs (src/smartform)
+}
+/** A drawn area: y is its BOTTOM edge. */
+export interface Box { page: number; x: number; y: number; w: number; h: number }
+export interface Laid {
+  pages: Shape[][];
+  fields: PdfField[];
+  links: { page: number; rect: [number, number, number, number]; target: number }[];
+  sections: (Box & { si: number })[];         // one per section per page it is on
+  texts: (Box & { ti: number })[];            // a fixed copy's printed words (Template.texts), for hit-testing
+  questions: (Box & { id: string; si: number })[];
+  blocks: (Box & { id: string; si: number })[];  // static design blocks, for hit-testing (never in `questions`)
+  logo?: Box;                                    // the header logo on the first page
+  buttons?: HeaderButtons;                       // the Check form / Reset form edits, only when the form has some (so an unedited form lays out as before)
+  rows: { si: number; ids: string[]; cols: number[]; of: number }[]; // the grid: each row's questions and their columns
+  qrExtra: Shape[];                            // the hidden page template for codes 3 and up (not one of `pages`)
+  headerShift: number;                         // how far the Check form / Reset form buttons moved left to make room for the application date in the header
+  lastQuestionPage: number;
+  spare: number;                               // room left at the end of the last page of questions
+  qr: { page: number; slots: [number, number, number][]; button: [number, number]; extra?: [number, number, number][]; single?: boolean }; // extra: where the two codes of an extra page sit, when they are not where the QR page's are; single: one button, Save and Print
+}
+
+/** `v` as a finite number from lo to hi; `d` when it is not a number at all. */
+const clamp = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+const sizeOk = (pw: unknown, ph: unknown) => typeof pw === "number" && typeof ph === "number" && pw > 0 && ph > 0 && Number.isFinite(pw) && Number.isFinite(ph);
+
+// ---- 3. The compact design (compact-design-spec.md, rules 1-16). Everything below is measured with Helvetica metrics.
+const LINE_RE = /\s*\((line )?\d+\)\s*$/i;
+const LH = 7.8;                                   // a label line (6.5 pt at 1.2)
+const GAP_X = 9, GAP_Y = 2;                       // inside a row of choices
+const SEP_GAP = 7;                                // a divider and the room around it
+const LIGHT: RGB = [0.89, 0.89, 0.89], DARK: RGB = [0.5, 0.5, 0.5], HINT: RGB = [0.6, 0.6, 0.6];
+const TINT_BLUE: RGB = [0.8, 0.84, 1], OLD_GREY: RGB = [0.831, 0.816, 0.784]; // a fixed copy's field tint, and the old form's grey for a locked box
+const OFF_FILL: RGB = [0.86, 0.86, 0.86], OFF_LINE: RGB = [0.6, 0.6, 0.6]; // a box that does not apply yet (the same greys the form's script paints)
+const words = (t: string) => (t.toLowerCase().match(/[a-z0-9]+/g) ?? []);
+const STOP = new Set(["to", "the", "of", "a", "an", "and", "or", "for", "in", "on", "by", "with", "as", "is"]);
+
+/** One thing in a section: it is `h` tall and drawn with its top-left corner at (x, top), `w` wide. */
+interface Part { h: number; sep: "light" | "dark" | "none"; paint: (x: number, top: number, w: number) => void; ids?: string[] }
+/** A question in the list a section is made of: `items` is set for a box with lines (the first question holds the rest); `label` overrides the wording shown ("" = no label). */
+interface It { q: Field; items?: Field[]; label?: string }
+/** Something small on a row of choices: `flex` = it takes the room left on its line (at least that wide). */
+interface Atom { w: number; min?: number; flex?: number; grow?: boolean; shrink?: boolean; h?: number; paint: (x: number, top: number, w?: number) => void }
+const rules = (q: Field) => [...(q.requiredIf ?? []), ...(q.activeIf ?? [])];
+
+/** Lays the form out. */
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "07/12/2026" as "07 Dec, 2026" (anything else as it is). */
+export const dateWords = (d: string) => { const p = d.split("/"); return p.length === 3 && MON[+p[1] - 1] ? `${p[0]} ${MON[+p[1] - 1]}, ${p[2]}` : d; };
+const todayText = () => { const t = new Date(); return `${String(t.getDate()).padStart(2, "0")}/${String(t.getMonth() + 1).padStart(2, "0")}/${t.getFullYear()}`; };
+function layOnce(form: Template, given: Values): Laid {
+  // a fixed copy's starting answers: `default` (the word "today" on a date is the day the form is made), unless the answers already say
+  const answers: Values = { ...Object.fromEntries(form.sections.flatMap(s => s.fields).filter(q => q.default !== undefined && !(q.id in given)).map(q => [q.id, q.default === "today" ? todayText() : q.default!])), ...given };
+  const out: Laid = { pages: [], fields: [], links: [], sections: [], texts: [], questions: [], blocks: [], rows: [], qrExtra: [], lastQuestionPage: 0, spare: 0, headerShift: 0, qr: { page: 0, slots: [], button: [0, 0] } };
+  const questions = form.sections.flatMap(s => s.fields);
+  const byId = new Map(questions.map(q => [q.id, q]));
+  // questions combined into one box with lines: the first holds the rest (each stays its own field); a "(line 2)" question after a text question joins it too
+  const groups = new Map<string, Field[]>(), followers = new Set<string>();
+  for (const s of form.sections) s.fields.forEach((q, i) => {
+    if (followers.has(q.id)) return;
+    const declared = validLines(s.fields, i);
+    if (declared.length) { groups.set(q.id, [q, ...declared.map(id => byId.get(id)!)]); declared.forEach(id => followers.add(id)); return; }
+    if (q.kind !== "text" || q.lines?.length) return;
+    const more: Field[] = [];
+    for (let k = i + 1; k < s.fields.length && more.length < LINES_MAX - 1; k++) { const g = s.fields[k]; if (g.kind === "text" && !g.lines?.length && LINE_RE.test(g.label)) more.push(g); else break; }
+    if (more.length) { groups.set(q.id, [q, ...more]); more.forEach(g => followers.add(g.id)); }
+  });
+  const dateQ = byId.get("application_date")?.kind === "date" ? byId.get("application_date") : undefined; // drawn in the page header
+  out.headerShift = dateQ && !isFixed(form) ? 80 + 3 + width("Application date", LABEL) + 8 + 12 : 0; // the buttons move left by this much
+  let page = -1, top = 0, curSi = 0;
+
+  // drawing primitives
+  const txt = (s: string, x: number, y: number, size: number, bold = false, color: RGB = INK, p = page) => { out.pages[p].push({ t: "text", s, x, y, size, bold, color }); };
+  const ln = (x1: number, y1: number, x2: number, y2: number, w: number, color: RGB, p = page) => { out.pages[p].push({ t: "line", x1, y1, x2, y2, w, color }); };
+  const rc = (x: number, y: number, w: number, h: number, o: { fill?: RGB; border?: RGB; bw?: number; dash?: boolean }) => { out.pages[page].push({ t: "rect", x, y, w, h, ...o }); };
+  const reg = (id: string, x: number, y: number, w: number, h: number) => { out.questions.push({ id, si: curSi, page, x, y, w, h }); };
+
+  // the logo's numbers made safe: a height the header band holds (12..24 pt), and a pixel size that is real or the image counts as missing
+  const logo = form.logo, logoOk = !!logo && sizeOk(logo.pw, logo.ph), logoH = clamp(logo?.h, 12, 24, 24);
+  const logoW = logo ? (logoOk ? (logoH * logo.pw) / logo.ph : logoH) : 0;
+  const logoLeft = !!logo && logo.align !== "right", logoGap = logoLeft ? logoW + 8 : 0; // header text moves right of a left logo
+  function newPage(first = false) {
+    page = out.pages.push([]) - 1;
+    const issuer = safe(form.issuer).toUpperCase();
+    if (logo) { // right: beside the Check form / Reset form buttons, not under them
+      const box = { page, x: logoLeft ? M : W - M - 136 - 4 - (first ? out.headerShift : 0) - logoW, y: H - 27.5, w: logoW, h: logoH }; // 2 pt over the rule, 3 pt under the page top at most
+      out.pages[page].push({ t: "image", ref: logoOk ? logo.img : "", x: box.x, y: box.y, w: box.w, h: box.h, alt: logo.alt });
+      out.logo ??= box;
+    }
+    if (issuer) txt(issuer, M + logoGap, H - 22, first ? headerSizes(form.sizes).issuer : 7, true, ACCENT);
+    if (!first) { // the running title shrinks to stop short of the Check form button instead of running under it
+      const tx = M + logoGap + (issuer ? width(issuer, 7, true) + 8 : 0), t = safe(form.title), room = W - M - 136 + 4 - 8 - tx;
+      txt(t, tx, H - 22, Math.min(7, (7 * Math.max(room, 20)) / Math.max(width(t, 7), 1)), false, GREY);
+    }
+    const rule = form.rule; // an edited rule: its own thickness, a move up or down, or hidden (the content below does not move)
+    if (!rule?.hide) ln(M, ruleY(rule), W - M, ruleY(rule), rule ? clamp(rule.w, 0.25, 6, first ? 1.5 : 0.5) : first ? 1.5 : 0.5, ACCENT);
+    top = H - 34;
+  }
+
+  const addField = (name: string, type: PdfField["type"], more: Partial<PdfField> = {}) => {
+    const f: PdfField = { name, type, widgets: [], ...more };
+    out.fields.push(f);
+    return f;
+  };
+  const addWidget = (f: PdfField, x: number, y: number, w: number, h: number, look: Look = {}) => {
+    const b = look.border ? look.bw ?? 0 : 0; // the box grows by half its border on each side
+    f.widgets.push({ page, rect: [x - b / 2, y - b / 2, x + w + b / 2, y + h + b / 2], ...look });
+  };
+
+  // ---- how a question looks
+  const isBlank = (a: Values[string] | undefined) => a === undefined || a === "" || a === false || (Array.isArray(a) && !a.length);
+  const need = (q: Field) => isRequired(q, answers);
+  const always = (q: Field) => need(q) && !!q.required;
+  const starred = (q: Field) => !!q.required || !!q.requiredIf?.length; // room is kept for the * of a question that may be mandatory
+  const lookOf = (q: Field): Look => {
+    const l: Look = need(q) && (isBlank(answers[q.id]) || (q.kind === "radio" && !!form.quiet && !q.required && !Object.keys(given).length)) && !(form.quiet && (q.required || Object.keys(given).length)) ? { border: RED, bw: 1.25, bg: WHITE } : { border: INK, bw: 0.75, bg: WHITE }; // (a quiet copy opens with a tick-made mandatory choice red even when it has its starting answer, as the old form's red frame) // a quiet (copied) form: an always-mandatory box shows no red until Check form; one a tick made mandatory is red when the form opens, not after the person has changed something
+    return activeRules(q).length ? (isActive(q, answers) || !(["text", "long", "date", "select"].includes(q.kind)) ? { ...l, bg: null } : need(q) && isBlank(answers[q.id]) ? { ...l, bg: OFF_FILL } : { border: OFF_LINE, bw: 0.75, bg: OFF_FILL }) : l;
+  };
+
+  function placeBox(q: Field, x: number, y: number, w: number, h: number, look: Look = lookOf(q)) {
+    const answer = answers[q.id], str = typeof answer === "string" ? answer : "";
+    if (q.kind === "select") {
+      const value = str && (q.options ?? []).includes(str) ? safe(str) : null;
+      addWidget(addField(q.id, "choice", { tooltip: q.label, required: always(q), options: (q.options ?? []).map(safe), value, size: TEXT }), x, y, w, h, isFixed(form) ? { ...look, arrow: true } : look); // (a copied form's drop-down draws its arrow itself: a viewer that only draws appearances shows a drop-down)
+    } else if (q.kind === "date") {
+      // a drop-down of real dates ("id__list"), and a calendar box under it shown by Acrobat's JavaScript
+      addWidget(addField(`${q.id}__list`, "choice", { tooltip: safe(q.label), value: str || null, size: TEXT }), x, y, w, h, look);
+      addWidget(addField(q.id, "text", { tooltip: `${safe(q.label)} (DD/MM/YYYY)`, value: str, size: TEXT, format: "date", ...(q.dateShow ? { shown: dateWords(str) } : {}) }), x, y, w, h, { hidden: true, ...(isFixed(form) ? { flags: 34 } : {}), ...look }); // (a copied form: the calendar box is Hidden + NoView until the script shows it)
+    } else {
+      const value = str ? safe(str).slice(0, q.max || undefined) : "";
+      const room = w - 6, oneLine = q.kind === "text" ? safe(str).replace(/\n/g, " ") : "";
+      addWidget(addField(q.id, "text", {
+        tooltip: q.label, required: always(q), multiline: q.kind === "long", max: q.max, value, format: q.format, readOnly: !!q.words?.length,
+        size: Math.min(TEXT, oneLine ? (TEXT * room) / Math.max(room, width(oneLine, TEXT)) : TEXT),
+        shrink: q.kind === "text" && room < width("N".repeat(q.max || 35), TEXT),
+      }), x, y, w, h, look);
+    }
+  }
+
+  // ---- labels (6.5 pt, above the box, the * glued to the last word)
+  function labelLines(text: string, star: boolean, w: number): string[] {
+    const s = safe(text).trim();
+    if (!s) return [];
+    const lines = wrap(s, LABEL, w);
+    const last = lines.length - 1, parts = lines[last].split(" ");
+    if (star && parts.length > 1 && width(lines[last], LABEL) + 7 > w) { lines[last] = parts.slice(0, -1).join(" "); lines.push(parts[parts.length - 1]); }
+    return lines;
+  }
+  const labH = (lines: string[]) => (lines.length ? lines.length * LH + 1.2 : 0);
+  function drawLabel(lines: string[], x: number, y: number, star: boolean) {
+    lines.forEach((l, i) => txt(l, x, y - 6.2 - i * LH, LABEL));
+    if (star && lines.length) txt("*", x + width(lines[lines.length - 1], LABEL) + 1.5, y - 6.2 - (lines.length - 1) * LH, 7.5, true, RED);
+  }
+
+  // ---- a question as a cell: label above, then its box
+  const itLabel = (it: It) => it.label ?? (it.items ? it.q.label.replace(LINE_RE, "") : it.q.label);
+  const itStar = (it: It) => (it.items ?? [it.q]).some(starred);
+  const itNeed = (it: It) => (it.items ?? [it.q]).some(need);
+  const boxH = (it: It) => (it.items ? it.items.length * BOX : it.q.kind === "long" ? it.q.height || (it.q.required ? 40 : 32) : BOX);
+  const fullCol = (W - 2 * M - 2 * PAD - 11 * COLUMN_GAP) / 12;
+  const capBox = (q: Field, w: number) => (q.box && q.box < 12 && ["text", "long", "date", "select"].includes(q.kind) ? Math.min(w, q.box * fullCol + (q.box - 1) * COLUMN_GAP) : w);
+  const cellLines = (it: It, w: number) => labelLines(itLabel(it), itStar(it), w);
+  function drawCell(it: It, x: number, y: number, w: number, lines: string[], lh: number) {
+    drawLabel(lines, x, y, itNeed(it));
+    const h = boxH(it), by = y - lh - h, bw = capBox(it.q, w);
+    if (it.items) {
+      const grp = it.items, open = grp.some(g => need(g) && isBlank(answers[g.id])), off = !open && !!activeRules(grp[0]).length && !isActive(grp[0], answers);
+      rc(x, by, bw, h, open ? { border: RED, bw: 1.25 } : off ? { border: OFF_LINE, bw: 0.75 } : { border: INK, bw: 0.75 });
+      for (let k = 1; k < grp.length; k++) ln(x, by + h - k * BOX, x + bw, by + h - k * BOX, 0.4, off ? OFF_LINE : RULE);
+      grp.forEach((g, k) => { placeBox(g, x, by + h - (k + 1) * BOX, bw, BOX, { bg: off ? OFF_FILL : null }); if (k) reg(g.id, x, by + h - (k + 1) * BOX, bw, BOX); });
+      reg(it.q.id, x, by + h - BOX, bw, BOX + lh);
+    } else { placeBox(it.q, x, by, bw, h); reg(it.q.id, x, by, bw, h + lh); }
+  }
+
+  // ---- widths come from content (rule 6)
+  const boxPt = (q: Field) => q.kind === "select" ? Math.min(250, 4.6 * Math.max(0, ...(q.options ?? []).map(o => o.length)) + 22) : q.kind === "date" ? 80 : Math.max(26, Math.min(260, (q.max || (q.format === "number" || q.format === "amount" ? 5 : 26)) * 4.6 + 8));
+  const needW = (it: It, frac: number) => it.items ? (511 * frac / 12) * 0.42 : it.q.kind === "long" ? (511 * frac / 12) * 0.85 : Math.max(3.6 * itLabel(it).length + (it.q.required ? 10 : 4), boxPt(it.q), 40); // (the mockups' own guess of a label's width)
+  const isShort = (it: It | undefined) => !!it && !it.items && ["text", "date", "select"].includes(it.q.kind);
+
+  /** Cells side by side, widths in proportion to what each needs; labels in a row get the same height. */
+  function rowOf(cells: { it: It; w: number }[], w: number, gap = COLUMN_GAP, minLab = 0, each = 0): Part {
+    const total = cells.reduce((a, c) => a + c.w, 0), room = w - gap * (cells.length - 1);
+    const ws = cells.map(c => each || (room * c.w) / total);
+    const lines = cells.map((c, i) => cellLines(c.it, ws[i])), lh = Math.max(minLab, ...lines.map(labH));
+    const h = lh + Math.max(...cells.map(c => boxH(c.it)));
+    return { h, sep: "light", ids: cells.map(c => c.it.q.id), paint: (x, y) => { let cx = x; cells.forEach((c, i) => { drawCell(c.it, cx, y, ws[i], lines[i], lh); cx += ws[i] + gap; }); } };
+  }
+  /** Questions one under another in a column (the name / address blocks). */
+  function stackOf(its: It[], w: number, gap = 3) {
+    const lines = its.map(it => cellLines(it, w)), hs = its.map((it, i) => labH(lines[i]) + boxH(it));
+    return { h: hs.reduce((a, b) => a + b, 0) + gap * (its.length - 1), paint: (x: number, y: number) => { its.forEach((it, i) => { drawCell(it, x, y, w, lines[i], labH(lines[i])); y -= hs[i] + gap; }); } };
+  }
+  // ---- rows of small things: choices, ticks, a label and its box (the mockups' `.row`: 9 pt between items, a label sits 2 pt before its box)
+  const radioField = new Map<string, PdfField>();
+  const SPACE = (w: number): Atom => ({ w, paint: () => {} });
+  const label = (q: Field | undefined, text: string, bold = false): Atom => {
+    const s = safe(text);
+    return { w: width(s, LABEL, bold) + (q && s && need(q) ? 7 : 0) + 2, paint: (x, y) => { txt(s, x, y - 8.8, LABEL, bold); if (q && s && need(q)) txt("*", x + width(s, LABEL, bold) + 1.5, y - 8.8, 7.5, true, RED); } };
+  };
+  /** Atoms one after another as one atom (a question's label and choices that must stay on one line); `id` registers the whole as that question's hit box. */
+  const seq = (atoms: Atom[], gap = GAP_X, id?: string): Atom => {
+    const w = atoms.reduce((a, b) => a + b.w, 0) + gap * Math.max(0, atoms.length - 1);
+    return { w, paint: (x, y) => { let cx = x; atoms.forEach(a => { a.paint(cx, y); cx += a.w + gap; }); if (id) reg(id, x, y - BOX, w, BOX); } };
+  };
+  /** Static words that must hide with their question (showIf): a read-only text box "<id>__lab" (k = 0, the label) or "<id>__lab<k>" (option k), no border, no fill. */
+  const hideFlags = (q: Field) => (!q.showIf?.length || isActive({ ...q, activeIf: q.showIf }, answers) ? {} : { flags: 34 }); // hidden at open (F = 34: Hidden and NoView, so a viewer that ignores scripts or the Hidden bit still shows nothing) while its rule does not hold
+  function labBox(q: Field, k: number, text: string, x: number, base: number, size: number, bold = false, wd?: number) {
+    const w = wd ?? width(text, size, bold) + 5;
+    addWidget(addField(k ? `${q.id}__lab${k}` : `${q.id}__lab`, "text", { value: text, readOnly: true, size, tooltip: text }), x - 2, base - size * 0.3 - 1.5, w, size + 3, { bg: null, ...hideFlags(q) });
+  }
+  /** One choice: its round (or square) box at (x, y) and its words (`lines`, one or more) beside it. */
+  function drawOpt(q: Field, i: number, x: number, y: number, lines: string[]) {
+    const o = (q.options ?? [])[i], look = lookOf(q), cy = y - 10.5 - (Math.max(1, lines.length) - 1) * 4.5; // the box sits level with the middle of its words
+    if (q.kind === "radio") {
+      if (!radioField.has(q.id)) radioField.set(q.id, addField(q.id, "radio", { tooltip: q.label, required: always(q), options: (q.options ?? []).map(safe), value: typeof answers[q.id] === "string" && (q.options ?? []).includes(answers[q.id] as string) ? (q.options ?? []).indexOf(answers[q.id] as string) : null }));
+      addWidget(radioField.get(q.id)!, x, cy, 8, 8, { state: String(i), ...look, bg: look.bg ?? WHITE, ...hideFlags(q) }); // (hidden at open while its showIf does not hold, even where no script runs)
+    } else {
+      const a = answers[q.id];
+      addWidget(addField(`${q.id}__${i}`, "check", { tooltip: `${q.label}: ${o}`, value: Array.isArray(a) && a.includes(o) }), x, cy, 8, 8, { ...look, ...hideFlags(q) });
+    }
+    if (q.showIf?.length) lines.forEach((l, k) => labBox(q, i + 1, l, x + 11, y - 9.1 - k * 9, OPT)); // hides with the question
+    else lines.forEach((l, k) => txt(l, x + 11, y - 9.1 - k * 9, OPT));
+  }
+  const optionAtoms = (q: Field): Atom[] => (q.options ?? []).map((o, i) => ({ w: 11 + width(safe(o), OPT), paint: (x, y) => drawOpt(q, i, x, y, [safe(o)]) }));
+  const tickWidth = (q: Field, bold: boolean) => 11 + width(safe(q.label), OPT, bold) + (need(q) ? 7 : 0);
+  const tickAtom = (q: Field, bold = false): Atom => ({ w: tickWidth(q, bold), paint: (x, y) => {
+    addWidget(addField(q.id, "check", { tooltip: q.label, required: always(q), value: answers[q.id] === true }), x, y - 10.5, 8, 8, lookOf(q));
+    txt(safe(q.label), x + 11, y - 9.1, OPT, bold);
+    if (need(q)) txt("*", x + 11 + width(safe(q.label), OPT, bold) + 1.5, y - 9.1, 8, true, RED);
+    reg(q.id, x, y - BOX, tickWidth(q, bold), BOX);
+  } });
+  /** A label and its box on one line; `flex`: the box takes the room left on its line (at least that wide). */
+  const pair = (q: Field, text: string | null, w: number, flex?: number, g = GAP_X): Atom => {
+    const l = text === null ? undefined : label(q, text), lw = l ? l.w + g : 0;
+    return { w: lw + w, min: lw + 30, flex: flex === undefined ? undefined : lw + flex, paint: (x, y, aw = lw + w) => {
+      l?.paint(x, y);
+      placeBox(q, x + lw, y - BOX, aw - lw, BOX); reg(q.id, x, y - BOX, aw, BOX);
+    } };
+  };
+  /** The same as two atoms (they may wrap onto separate lines, as the mockups' rows do): the label, then the box. The hit box covers both when they share a line. */
+  const split = (q: Field, text: string | null, w: number, o: { grow?: boolean; shrink?: boolean; min?: number; flex?: number; h?: number } = {}): Atom[] => {
+    const l = text === null ? undefined : label(q, text), st = { x: 0, y: 0 };
+    const lab: Atom[] = l ? [{ w: l.w, paint: (x, y) => { l.paint(x, y); st.x = x; st.y = y; } }] : [];
+    return [...lab, { w, min: o.min ?? 30, flex: o.flex, grow: o.grow, shrink: o.shrink, h: o.h, paint: (x, y, aw = w) => { placeBox(q, x, y - (o.h ?? BOX), aw, o.h ?? BOX); const same = l && st.y === y && st.x < x; reg(q.id, same ? st.x : x, y - (o.h ?? BOX), same ? x + aw - st.x : aw, o.h ?? BOX); } }];
+  };
+  /** One line that never wraps (the mockups' `flex-wrap: nowrap` rows): boxes that grow share the room left, boxes that shrink give way down to their minimum. */
+  function nowrap(atoms: Atom[], w: number, gap = GAP_X) {
+    const free = w - atoms.reduce((a, b) => a + b.w, 0) - gap * Math.max(0, atoms.length - 1);
+    const grow = atoms.filter(a => a.grow), shr = atoms.filter(a => a.shrink), basis = shr.reduce((a, b) => a + b.w, 0);
+    const ws = atoms.map(a => free >= 0 ? (a.grow ? a.w + free / grow.length : a.w) : a.shrink ? Math.max(a.min ?? 30, a.w + (free * a.w) / basis) : a.grow ? Math.max(a.min ?? 30, a.w + free / grow.length) : a.w);
+    return { h: Math.max(BOX, ...atoms.map(a => a.h ?? 0)), paint: (x0: number, y: number) => { let x = x0; atoms.forEach((a, i) => { a.paint(x, y, ws[i]); x += ws[i] + gap; }); } };
+  }
+  /** A "please specify" box: no label of its own, its label is a pale hint on the page (the canvas shows it; the PDF has it as the box's hover text). */
+  const hintBox = (q: Field, hint: string, grow: boolean): Atom => {
+    const h = safe(hint), need60 = Math.max(60, h ? width(h, OPT) + 8 : 0);
+    return { w: need60, flex: grow ? 60 : undefined, paint: (x, y, aw = need60) => {
+      placeBox(q, x, y - BOX, aw, BOX); reg(q.id, x, y - BOX, aw, BOX);
+      if (h && !isActive(q, answers) && isBlank(answers[q.id])) out.pages[page].push({ t: "text", s: h, x: x + 3, y: y - BOX + 3.7, size: OPT, bold: false, color: HINT, hint: true });
+    } };
+  };
+  function flow(atoms: Atom[], w: number, gap = GAP_X) {
+    const at: { a: Atom; x: number; row: number; w: number }[] = [];
+    let x = 0, row = 0;
+    for (const a of atoms) {
+      let aw = a.w;
+      if (a.flex !== undefined) { if (x > 0 && w - x < a.flex) { row++; x = 0; } aw = Math.max(a.flex, w - x); }
+      else {
+        if (x > 0 && x + aw > w) { row++; x = 0; }
+        if (a.min !== undefined) aw = Math.min(aw, Math.max(a.min, w - x)); // a box shrinks before it runs off the row
+      }
+      at.push({ a, x, row, w: aw });
+      x += aw + gap;
+    }
+    const rows = atoms.length ? row + 1 : 0;
+    return { h: rows * BOX + Math.max(0, rows - 1) * GAP_Y, paint: (x0: number, y: number) => at.forEach(p => p.a.paint(x0 + p.x, y - p.row * (BOX + GAP_Y), p.w)) };
+  }
+  const flowPart = (atoms: Atom[], ids: string[], w: number, sep: Part["sep"] = "light"): Part => { const f = flow(atoms, w); return { h: f.h, sep, ids, paint: (x, y) => f.paint(x, y) }; };
+  type Sub = { h: number; paint: (x: number, y: number) => void };
+  const stackSubs = (subs: Sub[], gap = 2): Sub => ({ h: subs.reduce((a, s) => a + s.h, 0) + gap * Math.max(0, subs.length - 1), paint: (x, y) => { subs.forEach(s => { s.paint(x, y); y -= s.h + gap; }); } });
+  // the mockups' own width guesses decide which things share a row (a measured width would arrange some rows differently)
+  const inlineW = (q: Field) => q.kind === "date" ? 80 : q.kind === "select" ? Math.max(45, Math.min(200, 4.6 * Math.max(0, ...(q.options ?? []).map(o => o.length)) + 18)) : Math.max(26, Math.min(260, (q.max || (q.format === "number" || q.format === "amount" ? 5 : 26)) * 4.6 + 8));
+  const guessRadio = (f: Field) => (f.options ?? []).reduce((a, o) => a + 4.2 * o.length + 16, 0);
+
+  // ---- radio questions, inline (rule 9)
+  const specifyFor = (radio: Field, q: Field) => ["text", "select", "date", "long"].includes(q.kind) && rules(q).some(r => r.field === radio.id);
+  const longChoice = (q: Field) => (q.options ?? []).some(o => o.length > 70);
+  const isSpecify = (x: Field) => /specify|other/i.test(x.label);
+  /** A radio question and the boxes its answers open (`extras`, each with the label to show): label and choices on one row, a "please specify" box at the row's end. */
+  function radioRow(q: Field, extras: { x: Field; text: string }[], w: number, qText = q.label, optIndent = 13): Sub {
+    const tail = (grow: boolean) => extras.flatMap((e): Atom[] => isSpecify(e.x) ? [hintBox(e.x, e.text, grow)] : [SPACE(6), ...split(e.x, e.text, inlineW(e.x))]);
+    const guess = 3.4 * qText.length + guessRadio(q) + extras.reduce((a, e) => a + 3.4 * e.text.length + 70, 0);
+    const done = (h: number, paint: (x: number, y: number) => void): Sub => ({ h, paint: (x, y) => { paint(x, y); reg(q.id, x, y - h, w, h); } });
+    if (longChoice(q)) { // one choice per line, each wrapped in the full width
+      const lines = (q.options ?? []).map(o => wrap(o, OPT, w - optIndent - 12)), parts: Sub[] = [flow([label(q, qText)], w)];
+      lines.forEach((l, i) => parts.push({ h: Math.max(BOX, l.length * 8.6 + 2), paint: (x, y) => drawOpt(q, i, x + optIndent, y - (Math.max(BOX, l.length * 8.6 + 2) - l.length * 9) / 2 + 2, l) }));
+      if (extras.length) parts.push(flow(tail(true), w));
+      const h = parts.reduce((a, p) => a + p.h, 0);
+      return done(h, (x, y) => { parts.forEach(p => { p.paint(x, y); y -= p.h; }); });
+    }
+    if (guess > 430) { // the label on its own line, the choices (and the boxes) under it
+      const f = flow([...optionAtoms(q), ...tail(false)], w, 12), h = LH + 2 + f.h;
+      return done(h, (x, y) => { drawLabel([safe(qText)], x, y, need(q)); f.paint(x, y - LH - 2); });
+    }
+    const f = flow([label(q, qText), ...optionAtoms(q), ...tail(true)], w);
+    return done(f.h, (x, y) => f.paint(x, y));
+  }
+  const owner = (q: Field, x: Field) => (q.options ?? []).find(o => rules(x).some(r => r.field === q.id && r.values.includes(o)));
+  /** A radio question whose choices each open their own boxes: each choice on its own line with its first box after it, the choice's other boxes in a row under it. */
+  function ownedRadio(q: Field, extras: Field[], w: number): Part {
+    const asked = (o: string) => new Set(words(`${q.label} ${o}`));
+    const rows: Sub[] = [];
+    (q.options ?? []).forEach((o, n) => {
+      const mine = extras.filter(x => owner(q, x) === o), first = mine[0];
+      const atoms: Atom[] = [...(n === 0 ? [label(q, q.label), SPACE(6)] : []), optionAtoms(q)[n], ...(first ? split(first, words(first.label).every(t => asked(o).has(t)) ? null : first.label, inlineW(first), { grow: true, min: 40, h: first.kind === "long" ? 26 : undefined }) : [])];
+      rows.push(nowrap(atoms, w));
+      const rest = mine.slice(1), cols = Math.min(3, rest.length);
+      for (let k = 0; k < rest.length; k += cols) { const r = rowOf(rest.slice(k, k + cols).map(f => ({ it: { q: f } as It, w: 1 })), w, 10, 0, (w - 10 * (cols - 1)) / cols); rows.push({ h: r.h + 2, paint: (x, y) => r.paint(x, y, w) }); }
+    });
+    const all = stackSubs(rows, 3);
+    return { h: all.h, sep: "light", ids: [q.id, ...extras.map(x => x.id)], paint: (x, y) => { all.paint(x, y); reg(q.id, x, y - all.h, w, all.h); } };
+  }
+
+  // ---- tick boxes and the questions they open (rules 10, 11)
+  const parentCheck = (q: Field, seen = new Set<string>()): string | undefined => {
+    for (const r of rules(q)) {
+      const p = byId.get(r.field);
+      if (!p || seen.has(p.id)) continue;
+      seen.add(p.id);
+      if (p.kind === "check") return p.id;
+      const up = parentCheck(p, seen);
+      if (up) return up;
+    }
+    return undefined;
+  };
+  const itemOf = (f: Field): It => (groups.has(f.id) ? { q: f, items: groups.get(f.id) } : { q: f });
+  const repeats = (k: It, tick: Field) => {
+    const mine = words(itLabel(k)).filter(w => !STOP.has(w)), theirs = words(tick.label).filter(w => !STOP.has(w));
+    return !!mine.length && mine.every(m => theirs.some(t => t.startsWith(m) || m.startsWith(t)));
+  };
+  const simple = (f: Field) => ["text", "date", "select"].includes(f.kind) && !groups.has(f.id);
+
+  /** The rows under a tick box (or in its details column): each follow-up question is a row of its own (the mockups' follow_rows). */
+  function followParts(kids: Field[], w: number, text: (f: Field) => string = f => f.label, optIndent = 13): Sub[] {
+    const subs: Sub[] = [];
+    for (let i = 0; i < kids.length; i++) {
+      const q = kids[i];
+      if (q.kind === "radio") {
+        const extras: Field[] = [];
+        while (i + 1 < kids.length && kids[i + 1].kind !== "radio" && !groups.has(kids[i + 1].id) && specifyFor(q, kids[i + 1])) extras.push(kids[++i]);
+        subs.push(radioRow(q, extras.map(x => ({ x, text: text(x) })), w, text(q), optIndent));
+      } else if (q.kind === "checks") {
+        const atoms = [label(q, text(q)), ...optionAtoms(q)], nx = kids[i + 1];
+        if (nx && ["text", "date"].includes(nx.kind) && !groups.has(nx.id) && (nx.max || 99) <= 4) { atoms.push(...split(nx, text(nx), inlineW(nx))); i++; }
+        const f = flow(atoms, w);
+        subs.push({ h: f.h, paint: (x, y) => { f.paint(x, y); reg(q.id, x, y - f.h, w, f.h); } });
+      } else if (groups.has(q.id) || q.kind === "long") {
+        const it = { ...itemOf(q), label: text(q) === q.label ? undefined : text(q) } as It, lines = cellLines(it, w), lh = labH(lines);
+        subs.push({ h: lh + boxH(it), paint: (x, y) => drawCell(it, x, y, w, lines, lh) });
+      } else {
+        const run: Field[] = [];
+        let room = 470;
+        while (i < kids.length && simple(kids[i])) { const wk = inlineW(kids[i]) + 6 + 3.6 * kids[i].label.length; if (run.length && wk > room) break; run.push(kids[i]); room -= wk + 12; i++; }
+        i--;
+        const f = flow(run.flatMap((x, n): Atom[] => [...(n ? [SPACE(12)] : []), ...split(x, text(x), inlineW(x))]), w);
+        subs.push({ h: f.h, paint: (x, y) => f.paint(x, y) });
+      }
+    }
+    return subs;
+  }
+
+  /** A tick box and its follow-ups as one block (a darker line above it). Follows the mockups' tick-box rules case by case. */
+  function tickPart(q: Field, rawKids: Field[], w: number, docList: boolean, nameCol: number): Part {
+    let kids = rawKids.map(itemOf);
+    if (kids.length === 1 && repeats(kids[0], q)) kids = [{ ...kids[0], label: "" }]; // a lone follow-up that only repeats the tick box shows no label
+    const shown = (f: Field) => kids[rawKids.indexOf(f)].label ?? f.label;
+    const ids = [q.id, ...rawKids.map(k => k.id)], bold = docList;
+    const nameLen = 4.4 * q.label.length + 30;
+    let room = docList && nameLen <= nameCol ? (511 - nameCol - 20) * 0.85 : 400 - 4.4 * q.label.length - 20;
+    const inline: Field[] = [];
+    let rest = [...rawKids];
+    while (rest.length && ["text", "date", "select", "radio"].includes(rest[0].kind) && !groups.has(rest[0].id) && !(rest[0].kind === "radio" && (rest[0].options ?? []).some(o => o.length > 30))) {
+      const k = rest[0], wk = 3.4 * shown(k).length + (k.kind === "radio" ? guessRadio(k) : inlineW(k) + 8) + 12;
+      if (wk > room) break;
+      inline.push(k); rest = rest.slice(1); room -= wk;
+    }
+    const inlineAtoms = (lead: boolean): Atom[] => inline.flatMap((k, n): Atom[] => [...(lead || n ? [SPACE(12)] : []), ...(k.kind === "radio" ? [seq([label(k, shown(k)), ...optionAtoms(k)], GAP_X, k.id)] : split(k, shown(k), inlineW(k)))]);
+    const mk = (h: number, paint: Part["paint"]): Part => ({ h, sep: "dark", ids, paint });
+    const nameLines = wrap(q.label, OPT, w - 11 - 7, bold), oneLine = nameLines.length === 1;
+    // the tick box and its name over several lines
+    const tall = (x: number, y: number, bw: number, nw = bw) => {
+      addWidget(addField(q.id, "check", { tooltip: q.label, required: always(q), value: answers[q.id] === true }), x, y - 10.5, 8, 8, lookOf(q));
+      nameLines.forEach((l, k) => txt(l, x + 11, y - 9.1 - k * 9, OPT, bold));
+      if (need(q)) txt("*", x + 11 + width(nameLines[nameLines.length - 1], OPT, bold) + 1.5, y - 9.1 - (nameLines.length - 1) * 9, 8, true, RED);
+      reg(q.id, x, y - nameLines.length * 9 - 4, nw, nameLines.length * 9 + 4);
+    };
+    const nh = nameLines.length * 9 + 4;
+    const boxes = [...inline, ...rest];
+    if (oneLine && boxes.length > 2 && boxes.every(simple)) {
+      // many boxes: the tick box's own row, then rows of three under it (label above, boxes in line)
+      const head = flow([tickAtom(q)], w), gw = w - INDENT, rows3: Part[] = [];
+      for (let n = 0; n < boxes.length; n += 3) rows3.push(rowOf(boxes.slice(n, n + 3).map(f => ({ it: { q: f } as It, w: 1 })), gw, 10, 0, (gw - 20) / 3));
+      const hh = rows3.reduce((a, r) => a + r.h + 3, 0);
+      return mk(head.h + 2 + 1 + hh, (x, y) => { head.paint(x, y); let yy = y - head.h - 3; rows3.forEach(r => { r.paint(x + INDENT, yy, gw); yy -= r.h + 3; }); });
+    }
+    if (!docList) { // the tick box's own row (with the follow-ups that fit on it), then each follow-up under it, indented
+      const sub = stackSubs(followParts(rest, w - INDENT, shown));
+      if (oneLine) { const head = flow([tickAtom(q, bold), ...inlineAtoms(true)], w); return mk(head.h + (sub.h ? 2 + sub.h : 0), (x, y) => { head.paint(x, y); sub.paint(x + INDENT, y - head.h - 2); }); }
+      const inl = flow(inlineAtoms(false), w - INDENT);
+      return mk(nh + (inl.h ? inl.h + 2 : 0) + (sub.h ? 2 + sub.h : 0), (x, y) => { tall(x, y, w); inl.paint(x + INDENT, y - nh - 2); sub.paint(x + INDENT, y - nh - (inl.h ? inl.h + 2 : 0) - 2); });
+    }
+    // a documents list
+    if (!rest.length && !inline.length) { const f = flow([tickAtom(q, bold)], w); return mk(f.h, (x, y) => f.paint(x, y)); }
+    const wide = nameLen > nameCol || rest.some(k => groups.has(k.id) || k.kind === "long");
+    if (wide && inline.length && oneLine) { // a long name: its first follow-ups on the name's own row (a 9 pt gap after the tick box), the rest under it
+      const tick: Atom = { w: 8, paint: (x, y) => { addWidget(addField(q.id, "check", { tooltip: q.label, required: always(q), value: answers[q.id] === true }), x, y - 10.5, 8, 8, lookOf(q)); } };
+      const name: Atom = { w: width(safe(q.label), OPT, true) + (starred(q) ? 7 : 0), paint: (x, y) => { txt(safe(q.label), x, y - 9.1, OPT, true); if (need(q)) txt("*", x + width(safe(q.label), OPT, true) + 1.5, y - 9.1, 8, true, RED); reg(q.id, x - 17, y - BOX, width(safe(q.label), OPT, true) + 17, BOX); } };
+      const head = flow([tick, name, ...inlineAtoms(true)], w), sub = stackSubs(followParts(rest, w - INDENT, shown, 26), 3);
+      return mk(head.h + (sub.h ? 2 + sub.h : 0), (x, y) => { head.paint(x, y); sub.paint(x + INDENT, y - head.h - 2); });
+    }
+    if (!wide && rest.length && [...inline, ...rest].every(simple)) { // boxes only: one row, the tick box's name first, then each label with its box
+      const f = flow([tickAtom(q, true), ...[...inline, ...rest].map(k => pair(k, shown(k), inlineW(k), undefined, 3))], w, 12);
+      return mk(f.h, (x, y) => f.paint(x, y));
+    }
+    // the name, and its details beside it (a short name) or under it (a long one)
+    const dw = wide ? w - INDENT : w - nameCol - 4, nw = wide ? w - 13 : nameCol - 13;
+    const nl = wrap(q.label, OPT, nw, true), nH = nl.length * 9 + 4;
+    const inl = inline.length ? flow(inlineAtoms(false), dw) : undefined, subs = followParts(rest, dw, shown, 26);
+    const det = stackSubs([...(inl ? [inl] : []), ...subs], 3);
+    const name = (x: number, y: number) => {
+      addWidget(addField(q.id, "check", { tooltip: q.label, required: always(q), value: answers[q.id] === true }), x, y - 10.5, 8, 8, lookOf(q));
+      nl.forEach((l, k) => txt(l, x + 13, y - 9.1 - k * 9, OPT, true));
+      if (need(q)) txt("*", x + 13 + width(nl[nl.length - 1], OPT, true) + 1.5, y - 9.1 - (nl.length - 1) * 9, 8, true, RED);
+      reg(q.id, x, y - nH, wide ? w : nameCol, nH);
+    };
+    if (wide) return mk(nH + 2 + det.h, (x, y) => { name(x, y); det.paint(x + INDENT, y - nH - 2); });
+    return mk(Math.max(nH, det.h), (x, y) => { name(x, y); det.paint(x + nameCol + 4, y); });
+  }
+
+  // ---- originals / copies lists (rule 12)
+  function docTable(rows: { name: string; box?: Field; o: Field; c: Field }[], w: number): Part {
+    const half = Math.ceil(rows.length / 2), cols = [rows.slice(0, half), rows.slice(half)].filter(r => r.length);
+    const colW = (w - (cols.length - 1) * 12) / cols.length, nw = 62, rowH = BOX + 3;
+    const ids = rows.flatMap(r => [...(r.box ? [r.box.id] : []), r.o.id, r.c.id]);
+    return { h: 9.5 + half * rowH, sep: "light", ids, paint: (x, y) => {
+      cols.forEach((rs, ci) => {
+        const x0 = x + ci * (colW + 12), nameW = colW - 2 * nw - 8;
+        txt("Document", x0, y - 7, LABEL, true); txt("no. of original(s)", x0 + nameW + 4 + (nw - width("no. of original(s)", LABEL, true)) / 2, y - 7, LABEL, true); txt("no. of copy(ies)", x0 + nameW + 8 + nw + (nw - width("no. of copy(ies)", LABEL, true)) / 2, y - 7, LABEL, true);
+        rs.forEach((r, k) => {
+          const ry = y - 9.5 - k * rowH;
+          ln(x0, ry - rowH + 0.25, x0 + colW, ry - rowH + 0.25, 0.5, LIGHT);
+          const lw = width(safe(r.name), LABEL);
+          txt(safe(r.name), x0, ry - 9.3, LABEL);
+          if (r.box) { placeBox(r.box, x0 + lw + 4, ry - 1.5 - BOX, Math.max(30, nameW - lw - 4), BOX); reg(r.box.id, x0, ry - rowH, nameW, rowH); }
+          placeBox(r.o, x0 + nameW + 4, ry - 1.5 - BOX, nw, BOX); reg(r.o.id, x0 + nameW + 4, ry - 1.5 - BOX, nw, BOX);
+          placeBox(r.c, x0 + nameW + 8 + nw, ry - 1.5 - BOX, nw, BOX); reg(r.c.id, x0 + nameW + 8 + nw, ry - 1.5 - BOX, nw, BOX);
+        });
+      });
+    } };
+  }
+
+  // ---- a section's parts, in order
+  /** `frac`: how many of the page's 12 columns the section is wide. `minLab`: label lines of the paragraph boxes in a side-by-side pair. */
+  function partsOf(fields: Field[], w: number, frac: number, minLab = 0): Part[] {
+    const parts: Part[] = [];
+    let its: It[] = fields.filter(q => !followers.has(q.id)).map(itemOf);
+    const checks = its.filter(it => it.q.kind === "check").length, docList = checks >= 4;
+    const nameCol = Math.max(148, ...its.filter(it => it.q.kind === "check" && 4.4 * it.q.label.length + 30 <= 210).map(it => 4.4 * it.q.label.length + 30)); // (the mockups' guess of a tick box's name)
+    let grid: It[] = [];
+    const flush = () => {
+      const room = (511 * frac / 12) * 0.85, rows: { it: It; w: number }[][] = []; // (measured on the section's full width, as the mockups are)
+      let row: { it: It; w: number }[] = [], used = 0, fc = 0;
+      for (const it of grid) {
+        const nw = needW(it, frac);
+        if (row.length && (used + nw + 6 > room || fc >= 12)) { rows.push(row); row = []; used = 0; fc = 0; }
+        row.push({ it, w: nw }); used += nw + 6;
+        fc = it.q.cols && !it.items ? fc + it.q.cols : 0;
+      }
+      if (row.length) rows.push(row);
+      for (const r of rows) {
+        const sum = r.reduce((a, c) => a + c.w + 6, 0);
+        if (r.every(c => isShort(c.it)) && sum <= room * 0.55 && grid.length <= 3) { // a short section: each label beside its box
+          const f = nowrap(r.flatMap((c, i): Atom[] => [...(i ? [SPACE(10)] : []), ...split(c.it.q, itLabel(c.it), Math.max(inlineW(c.it.q) * 1.6, 90), { shrink: true })]), w);
+          parts.push({ h: f.h, sep: "light", ids: r.map(c => c.it.q.id), paint: (x, y) => f.paint(x, y) });
+        } else parts.push(rowOf(r, w, COLUMN_GAP, minLab));
+      }
+      grid = [];
+    };
+    for (let i = 0; i < its.length; i++) {
+      const it = its[i], q = it.q;
+      if (q.kind === "check") {
+        flush();
+        let j = i + 1;
+        while (j < its.length && parentCheck(its[j].q) === q.id) j++;
+        const kids = its.slice(i + 1, j).map(k => k.q);
+        const guess = (f: Field) => 4 * f.label.length + 30; // (the mockups' estimate of how wide a tick box's name is)
+        if (docList && !kids.length && guess(q) <= 250) { // a tick box with nothing under it: two to a row when both are short
+          const one = [q];
+          if (j < its.length && its[j].q.kind === "check" && guess(its[j].q) <= 250 && !(its[j + 1] && parentCheck(its[j + 1].q) === its[j].q.id)) { one.push(its[j].q); j += 1; }
+          if (one.length === 2) {
+            const [a0, a1] = one.map(x => tickAtom(x, true));
+            parts.push({ h: BOX, sep: "dark", ids: one.map(x => x.id), paint: (x, y) => { a0.paint(x, y); a1.paint(x + w / 2, y); } });
+          } else parts.push(tickPart(q, [], w, true, nameCol));
+        } else parts.push(tickPart(q, kids, w, docList, nameCol));
+        i = j - 1;
+        continue;
+      }
+      if (q.kind === "radio") {
+        flush();
+        const extras: Field[] = [];
+        while (i + 1 < its.length && its[i + 1].q.kind !== "radio" && !its[i + 1].items && specifyFor(q, its[i + 1].q)) extras.push(its[++i].q);
+        if (extras.length > 2 && !longChoice(q) && extras.every(x => owner(q, x))) { parts.push(ownedRadio(q, extras, w)); continue; }
+        // a box whose label only repeats the question and its choices shows no label
+        const asked = new Set(words(`${q.label} ${(q.options ?? []).join(" ")}`));
+        const shownText = (x: Field) => (words(x.label).every(t => asked.has(t)) ? "" : x.label);
+        const spec = extras.filter(isSpecify).slice(0, 1), rest = extras.filter(x => !spec.includes(x));
+        const rowW = 3.4 * q.label.length + guessRadio(q) + rest.reduce((a, x) => a + 3.4 * shownText(x).length + inlineW(x) + 14, 0) + (spec.length ? 120 : 0);
+        const inRow = rest.length > 0 && rest.length <= 2 && rowW <= (430 * frac) / 12;
+        const row = radioRow(q, (inRow ? [...spec, ...rest] : spec).map(x => ({ x, text: shownText(x) })), w);
+        parts.push({ h: row.h, sep: "light", ids: [q.id, ...extras.map(x => x.id)], paint: (x, y) => row.paint(x, y) });
+        grid.push(...(inRow ? [] : rest).map(x => ({ q: x, label: shownText(x) === "" ? "" : undefined } as It)));
+        continue;
+      }
+      if (q.kind === "checks") { flush(); parts.push(flowPart([label(q, q.label), ...optionAtoms(q)], [q.id], w)); continue; }
+      // originals / copies
+      const dr: { name: string; box?: Field; o: Field; c: Field }[] = [];
+      let k = i;
+      while (k < its.length) {
+        const f0 = its[k].q, f1 = its[k + 1]?.q, f2 = its[k + 2]?.q, m = f0.kind === "text" && !its[k].items ? /^(.*?): no\. of original\(s\)$/.exec(f0.label) : null;
+        if (m && f1 && f1.label === `${m[1]}: no. of copy(ies)`) { dr.push({ name: m[1], o: f0, c: f1 }); k += 2; continue; }
+        if (f0.kind === "text" && !its[k].items && f1?.label === "Originals" && f2?.label === "Copies") { dr.push({ name: f0.label, box: f0, o: f1, c: f2 }); k += 3; continue; }
+        break;
+      }
+      if (dr.length) { flush(); parts.push(docTable(dr, w)); i = k - 1; continue; }
+      // a name beside an address (rule 8)
+      const next = its[i + 1];
+      if (i === 0 && frac >= 8 && isShort(it) && next?.items) {
+        flush();
+        const left = [it]; let k2 = i + 2;
+        while (left.length < 3 && isShort(its[k2])) left.push(its[k2++]);
+        const right = [next]; let k3 = k2;
+        while (right.length < 3 && isShort(its[k3])) right.push(its[k3++]);
+        const lw = Math.max(...left.map(l => width(safe(itLabel(l)), LABEL) + 12)) * 1.2, lcw = Math.min(0.65, Math.max(0.5, lw / w)) * w - 3;
+        const L = stackOf(left, lcw), R = stackOf(right, w - lcw - 6);
+        parts.push({ h: Math.max(L.h, R.h), sep: "light", ids: [...left, ...right].map(x => x.q.id), paint: (x, y) => { L.paint(x, y); R.paint(x + lcw + 6, y); } });
+        i = k3 - 1;
+        continue;
+      }
+      // an address followed by short questions: they stack beside it
+      if (it.items && frac >= 8 && isShort(next)) {
+        flush();
+        const most = it.items.length >= 4 ? 3 : it.items.length === 3 ? 2 : 1, side: It[] = [];
+        let k2 = i + 1;
+        while (side.length < most && isShort(its[k2])) side.push(its[k2++]);
+        const aw = w * 0.6 - 3, A = stackOf([it], aw), S = stackOf(side, w - aw - 6);
+        parts.push({ h: Math.max(A.h, S.h), sep: "light", ids: [it, ...side].map(x => x.q.id), paint: (x, y) => { A.paint(x, y); S.paint(x + aw + 6, y); } });
+        i = k2 - 1;
+        continue;
+      }
+      grid.push(it);
+    }
+    flush();
+    return parts;
+  }
+
+  // ---- static design blocks
+  const BLOCK_MAX = PAGE_ROOM - 40; // no block is taller than a page's room
+  const blockSize = (b: Block, w: number) => {
+    const bw = (w * (b.type === "spacer" ? COLUMNS : Math.round(clamp(b.cols, 1, COLUMNS, COLUMNS)))) / COLUMNS;
+    if (b.type === "spacer") return { w: bw, h: clamp(b.h, 0, 200, 0), ok: true };
+    if (b.type === "divider") return { w: bw, h: 6, ok: true };
+    if (b.type === "heading") return { w: bw, h: ([10, 12, 14, 18].includes(b.size as number) ? b.size! : 12) * 1.25 + 4, ok: true };
+    const ok = sizeOk(b.pw, b.ph), own = clamp(b.h, 1, BLOCK_MAX, 0);
+    return { w: bw, h: own || Math.min(BLOCK_MAX, ok ? (bw * b.ph) / b.pw : bw / 2), ok };
+  };
+  function blockPart(b: Block, w: number): Part {
+    const { w: bw, h, ok } = blockSize(b, w);
+    return { h, sep: "light", paint: (x0, y, pw) => {
+      const align = "align" in b && b.align ? b.align : b.type === "image" ? "center" : "left";
+      const x = align === "left" ? x0 : align === "right" ? x0 + pw - bw : x0 + (pw - bw) / 2;
+      if (b.type === "image") out.pages[page].push({ t: "image", ref: ok ? b.img : "", x, y: y - h, w: bw, h, alt: b.alt });
+      else if (b.type === "divider") ln(x, y - 3, x + bw, y - 3, [0.5, 1, 2].includes(b.weight as number) ? b.weight! : 0.5, RULE);
+      else if (b.type === "heading") {
+        const size = [10, 12, 14, 18].includes(b.size as number) ? b.size! : 12, label = safe(b.text), tw = width(label, size, true);
+        txt(label, align === "left" ? x0 : align === "right" ? x0 + pw - tw : x0 + (pw - tw) / 2, y - size, size, true);
+      }
+      out.blocks.push({ id: b.id, si: curSi, page, x, y: y - h, w: bw, h });
+    } };
+  }
+  /** The section's parts, with each static block between them where its `before` anchor puts it. */
+  function sectionParts(s: Section, w: number, frac: number, minLab = 0): Part[] {
+    const fields = s.fields.filter(q => q !== dateQ);
+    if (!s.blocks?.length) return partsOf(fields, w, frac, minLab);
+    const items: Part[] = [];
+    let run: Field[] = [], held: Block[] = []; // blocks anchored to a later line of a combined box wait until the box is done
+    const flush = () => { items.push(...partsOf(run, w, frac, minLab)); run = []; };
+    const at = (id?: string) => s.blocks!.filter(b => b.before === id || (id === undefined && !(b.before && s.fields.some(q => q.id === b.before))));
+    for (const q of fields) {
+      const bs = at(q.id);
+      if (followers.has(q.id)) { held.push(...bs); continue; }
+      if (bs.length || held.length) { flush(); items.push(...[...held, ...bs].map(b => blockPart(b, w))); held = []; }
+      run.push(q);
+    }
+    flush();
+    items.push(...[...held, ...at(undefined)].map(b => blockPart(b, w)));
+    return items;
+  }
+
+  // ---- one section
+  const HEAD = BAND, TOP_PAD = 4, BOT_PAD = 5;
+  const titleOf = (s: Section) => safe(s.title.toUpperCase() + (s.bankOnly && !/bank/i.test(s.title) ? "  (to be completed by the Bank)" : ""));
+  /** A heading's words, letter-spaced, wrapped to the room beside the number chip (a narrow section's title takes two lines, as in the mockups). */
+  const headWords = (t: string, w: number) => {
+    const lines: string[] = [];
+    let line = "";
+    for (const word of t.split(" ")) { const next = line ? `${line} ${word}` : word; if (line && width(next, 7.5, true) + 0.45 * next.length > w - 16 - 2 * PAD) { lines.push(line); line = word; } else line = next; }
+    return [...lines, line];
+  };
+  const headH = (t: string, w: number) => { const n = headWords(t, w).length; return n > 1 ? 7 + n * 8.6 : HEAD; };
+  const noteOf = (s: Section, w: number) => (s.note ? wrap(s.note, 7, w) : []);
+  const extrasH = (s: Section) => (s.buttons?.length ? BUTTON_ROW : 0) + (s.signoff ? SIGN_OFF : 0);
+  const gapOf = (p: Part, first: boolean) => (first ? 0 : p.sep === "none" ? 0 : SEP_GAP);
+  const bodyH = (parts: Part[]) => parts.reduce((a, p, i) => a + p.h + gapOf(p, i === 0), 0);
+  const sectionHeight = (s: Section, w: number, frac: number, minLab = 0) => {
+    const note = noteOf(s, w - 2 * PAD), parts = sectionParts(s, w - 2 * PAD, frac, minLab);
+    return Math.max(headH(titleOf(s), w) + TOP_PAD + (note.length ? note.length * 9 + 4 : 0) + bodyH(parts) + extrasH(s) + BOT_PAD, s.min_height ?? 0);
+  };
+
+  function drawSection(s: Section, index: number, no: number, area: { x: number; w: number }, frac: number, mayBreak: boolean, bottom?: number, minLab = 0) {
+    curSi = index;
+    const inner = { x: area.x + PAD, w: area.w - 2 * PAD }, parts = sectionParts(s, inner.w, frac, minLab), note = noteOf(s, inner.w);
+    const noteH = note.length ? note.length * 9 + 4 : 0, keep = !mayBreak || !!s.signoff || !!s.bankOnly || !!s.min_height;
+    const whole = sectionHeight(s, area.w, frac, minLab), startH = headH(titleOf(s), area.w) + TOP_PAD + noteH + (parts[0]?.h ?? 0) + (parts[1] ? parts[1].h + SEP_GAP : 0) + BOT_PAD;
+    if (mayBreak && top - (keep ? whole : Math.min(whole, startH)) < BOTTOM) newPage();
+    let boxTop = top;
+    const firstPage = page;
+    const title = titleOf(s);
+    const drawHead = (cont: boolean) => {
+      const t = cont ? `${title} (CONTINUED)` : title, tx = area.x + PAD + 16, lines = headWords(t, area.w), hh = lines.length > 1 ? 7 + lines.length * 8.6 : HEAD;
+      rc(area.x + PAD, top - (hh - 11) / 2 - 11, 11, 11, { fill: INK });
+      const ns = String(no);
+      txt(ns, area.x + PAD + (11 - width(ns, 7, true)) / 2, top - (hh - 11) / 2 - 8.4, 7, true, WHITE);
+      const hs = Math.min(7.5, (7.5 * (area.w - 2 * PAD - 16)) / Math.max(...lines.map(l => width(l, 7.5, true) + 0.45 * l.length))); // letter-spaced, as in the mockups
+      lines.forEach((l, k) => out.pages[page].push({ t: "text", s: l, x: tx, y: top - (hh - lines.length * 8.6) / 2 - 7.2 - k * 8.6, size: hs, bold: true, color: INK, ls: 0.06 * hs }));
+      ln(area.x, top - hh, area.x + area.w, top - hh, 0.5, INK);
+      top -= hh + TOP_PAD;
+    };
+    const outline = () => {
+      rc(area.x, top, area.w, boxTop - top, { border: INK, bw: 0.75 });
+      out.sections.push({ si: index, page, x: area.x, y: top, w: area.w, h: boxTop - top });
+    };
+    if (s.bankOnly) rc(area.x, boxTop - (bottom !== undefined ? Math.max(whole, boxTop - bottom) : whole), area.w, bottom !== undefined ? Math.max(whole, boxTop - bottom) : whole, { fill: BANK_SHADE });
+    drawHead(false);
+    for (const l of note) { txt(l, inner.x, top - 7, 7); top -= 9; }
+    if (note.length) top -= 4;
+
+    let first = true;
+    for (const p of parts) {
+      const gap = gapOf(p, first);
+      if (mayBreak && !keep && top - gap - p.h - BOT_PAD < BOTTOM) {
+        outline();
+        newPage();
+        boxTop = top;
+        drawHead(true);
+        first = true;
+      }
+      const g = gapOf(p, first);
+      if (g) ln(inner.x, top - 3, inner.x + inner.w, top - 3, p.sep === "dark" ? 0.75 : 0.5, p.sep === "dark" ? DARK : LIGHT);
+      top -= g;
+      p.paint(inner.x, top, inner.w);
+      out.rows.push({ si: index, ids: p.ids ?? [], cols: (p.ids ?? []).map(() => Math.max(1, Math.round(12 / Math.max(1, (p.ids ?? []).length)))), of: 12 });
+      top -= p.h;
+      first = false;
+    }
+
+    if (s.buttons?.length) {
+      if (mayBreak && top - BUTTON_ROW - BOT_PAD < BOTTOM) { outline(); newPage(); boxTop = top; drawHead(true); }
+      const x0 = inner.x + inner.w - s.buttons.length * (BUTTON_W + 6) + 6;
+      s.buttons.forEach((name, k) => {
+        const f = addField(`__s${index + 1}_${name.replace(/-/g, "_")}`, "button", { size: 8, script: name });
+        addWidget(f, x0 + k * (BUTTON_W + 6), top - 2 - BUTTON_H, BUTTON_W, BUTTON_H, { caption: BUTTONS[name], border: ACCENT, bg: ACCENT, bw: 0, flags: 0 });
+      });
+      top -= BUTTON_ROW;
+    }
+    if (s.signoff) {
+      const cw = (inner.w - 24) / 3;
+      ["Authorised signature(s)", "Date", "Company stamp"].forEach((label, k) => {
+        const x = inner.x + k * (cw + 12);
+        ln(x, top - 34, x + cw, top - 34, 0.75, INK);
+        txt(label, x, top - 42, LABEL, false, GREY);
+      });
+      top -= SIGN_OFF;
+    }
+    top -= BOT_PAD;
+    if (s.min_height && page === firstPage) top = Math.min(top, boxTop - s.min_height); // blank space at the bottom of the box
+    if (bottom !== undefined) top = Math.min(top, bottom);
+    outline();
+    top -= SECTION_GAP;
+  }
+
+  // ---- the whole form
+  function drawTitle() {
+    newPage(true);
+    const z = headerSizes(form.sizes);
+    if (dateQ) { // the application date, on the line of the buttons (the buttons move left to make room)
+      const lab = "Application date", lw = width(lab, LABEL) + 8, bw = 80, x = W - M - bw;
+      txt(lab, x - 3 - lw, H - 22.6, LABEL);
+      txt("*", x - 3 - lw + width(lab, LABEL) + 1.5, H - 22.6, 7.5, true, RED);
+      curSi = form.sections.findIndex(s => s.fields.includes(dateQ));
+      placeBox(dateQ, x, H - 25, bw, BOX);
+      reg(dateQ.id, x - 3 - lw, H - 25, bw + 3 + lw, BOX);
+    }
+    const titleLines = wrap(form.title, z.title, titleWidth("", z.code), true); // a long title wraps, never under the buttons
+    titleLines.forEach((l, i) => txt(l, M, H - 48 - titleDrop(z.title) - i * titleLead(z.title), z.title, true));
+    top = H - 54 - titleDrop(z.title) - (titleLines.length - 1) * titleLead(z.title);
+    const note = `${safe(form.note ?? "")}  * Mandatory. Boxes outlined in red must be completed; a red note under a question says when it becomes mandatory.`;
+    for (const l of wrap(note, z.note, W - 2 * M)) { txt(l, M, top - (z.note + 0.5), z.note, false, GREY); top -= noteLead(z.note); }
+    top -= 5;
+  }
+
+  const onlyLong = (s?: Section) => !!s && s.width !== "full" && s.fields.filter(q => q !== dateQ && !followers.has(q.id)).every(q => q.kind === "long") && s.fields.some(q => q !== dateQ);
+  const small = (s: Section) => {
+    const f = s.fields.filter(q => q !== dateQ);
+    return s.width !== "full" && !s.signoff && f.length > 0 && f.length <= 4 && !f.some(q => q.kind === "check" || q.kind === "long" || q.kind === "checks" || (q.kind === "radio" && (q.options ?? []).join("").length > 40));
+  };
+  const weight = (s: Section) => s.fields.filter(q => q !== dateQ && !followers.has(q.id)).reduce((a, q) => a + (groups.get(q.id)?.length ?? ({ long: 4, radio: 1, check: 2 } as Record<string, number>)[q.kind] ?? 1), 0);
+
+  function drawSections() {
+    const full = { x: M, w: W - 2 * M };
+    // a section whose only question is the application date (drawn in the header) is left out; the others are numbered in the order drawn
+    const shown = form.sections.map((s, i) => ({ s, i })).filter(({ s }) => !(dateQ && s.fields.includes(dateQ) && s.fields.length === 1 && !s.signoff && !s.blocks?.length && !s.buttons?.length && !s.note));
+    for (let k = 0; k < shown.length; ) {
+      const a = shown[k], b = shown[k + 1];
+      const pairLong = !!b && onlyLong(a.s) && onlyLong(b.s);
+      const pairSmall = !!b && !pairLong && ((small(a.s) && small(b.s)) || (a.s.width === "half" && b.s.width === "half"));
+      if (pairLong || pairSmall) {
+        const wa = weight(a.s), wb = weight(b.s), fa = pairLong ? 6 : wa * 2 <= wb ? 4 : wb * 2 <= wa ? 8 : 6;
+        const avail = W - 2 * M - SECTION_GAP, wL = (avail * fa) / 12, wR = avail - wL;
+        const ml = pairLong ? Math.max(...[a, b].map(x => Math.max(0, ...x.s.fields.filter(q => q !== dateQ).map(q => labelLines(q.label, starred(q), (x === a ? wL : wR) - 2 * PAD).length)))) * LH + 1.2 : 0;
+        const ha = sectionHeight(a.s, wL, fa, ml), hb = sectionHeight(b.s, wR, 12 - fa, ml), both = Math.max(ha, hb);
+        if (top - both < BOTTOM) newPage();
+        const start = top, bottom = start - both;
+        drawSection(a.s, a.i, k + 1, { x: M, w: wL }, fa, false, bottom, ml);
+        top = start;
+        drawSection(b.s, b.i, k + 2, { x: M + wL + SECTION_GAP, w: wR }, 12 - fa, false, bottom, ml);
+        k += 2;
+        continue;
+      }
+      if (a.s.width === "half") {
+        const hw = (W - 2 * M - SECTION_GAP) / 2;
+        if (top - sectionHeight(a.s, hw, 6) < BOTTOM) newPage();
+        drawSection(a.s, a.i, k + 1, { x: M, w: hw }, 6, false);
+      } else drawSection(a.s, a.i, k + 1, full, 12, true);
+      k += 1;
+    }
+  }
+
+  const QR = 300;
+  function drawQrPage() {
+    newPage();
+    curSi = 0;
+    const x0 = M, w = W - 2 * M, y0 = H - 40;
+    txt("APPLICATION QR CODE (FOR BANK USE)", x0 + PAD, y0 - 11.9, 7.5, true);
+    ln(x0, y0 - HEAD, x0 + w, y0 - HEAD, 0.5, INK);
+    let y = y0 - HEAD - 4;
+    for (const l of wrap("When the form is filled in, press Generate QR Code (under the code), then Print Form. The Bank scans the code to read the application (all the answers, as JSON). If the answers are too long for one code, more codes appear: a second one under the buttons and, for very long answers, more on extra pages after this one (up to 16 in all). The Bank scans all of them. Do not write on or fold the codes.", 7, w - 2 * PAD)) {
+      txt(l, x0 + PAD, y - 7, 7, false, GREY);
+      y -= 9;
+    }
+    const label = 12, gap = 10, buttonH = 22, x = (W - QR) / 2, firstY = y - 6 - label - QR, buttonsY = firstY - gap - buttonH, secondY = buttonsY - gap - label - QR;
+    out.qr = { page, slots: [[x, firstY, QR], [x, secondY, QR]], button: [(W - 312) / 2, buttonsY] };
+    rc(x, firstY, QR, QR, { border: RULE, bw: 0.5 });
+    rc(x0, secondY - 8, w, y0 - (secondY - 8), { border: INK, bw: 0.75 });
+  }
+
+  /** A fixed copy's QR codes in a block of its own page (where the old form has its paper barcodes): the two codes side by side, the two buttons above them. The extra codes still go on pages after the last page. */
+  function drawQrBlock(b: Frame) {
+    page = b.page; curSi = 0;
+    const label = 12, SZ = QR, sx = b.x + (b.w - SZ) / 2; // one code, 300 pt (version 40: smaller does not scan from paper); a second code is made on a new page
+    const words = "Please do not write on or cover this section", note = wrap("When you have finished, press Save and Print. The QR code takes a few seconds to appear, then printing opens. A long application gets a second code on an extra page. Do not write on or fold the codes.", 7, b.w - 2 * PAD);
+    rc(b.x, b.y - b.h, b.w, b.h, { border: INK, bw: 0.75 });
+    txt(words, b.x + b.w - 10 - width(words, 8, true), b.y - 15, 8, true); // the words on their own line at the right
+    let y = b.y - 20;
+    for (const l of note) { txt(l, b.x + PAD, y - 7, 7, false, GREY); y -= 9; }
+    const buttonTop = y - 6, y0 = buttonTop - 22 - 8 - label - SZ;
+    rc(sx, y0, SZ, SZ, { border: RULE, bw: 0.5 });
+    const ex = (W - SZ) / 2, y1 = H - 100 - label - SZ; // the extra page (a hidden template, copied after the last page when more codes are needed): two codes one under the other
+    out.qr = { page, slots: [[sx, y0, SZ]], button: [b.x + (b.w - 300) / 2, buttonTop - 22], extra: [[ex, y1, SZ], [ex, y1 - 24 - SZ, SZ]], single: true };
+  }
+
+  /** The extra QR code page: a hidden page template (not one of the pages), copied after the QR code page when more than 2 codes are needed. */
+  function drawQrExtra() {
+    newPage();
+    txt("APPLICATION QR CODE (CONTINUED)", M, H - 56, 11, true);
+    let y = H - 70;
+    for (const l of wrap("More codes of the same application, continuing from the QR code page. The Bank scans every code, in order. Do not write on or fold the codes.", 8, W - 2 * M)) {
+      txt(l, M, y, 8, false, GREY);
+      y -= 10;
+    }
+    drawFoot(out.pages.length - 1, 0, false);
+    out.qrExtra = out.pages.pop()!;
+  }
+
+  /** The footer (rule 16): the form code left, "Page X of Y" right, no rule, 12 pt from the page bottom. */
+  function drawFoot(i: number, count: number, numbered = true) {
+    txt(safe(form.formCode || form.title), M, 12, 6.5, false, GREY, i);
+    if (!numbered) return;
+    const label = `Page ${i + 1} of ${count}`;
+    txt(label, W - M - width(label, 6.5), 12, 6.5, false, GREY, i);
+  }
+  function drawFooters() {
+    const count = out.pages.length;
+    out.pages.forEach((_, i) => drawFoot(i, count));
+  }
+
+  // ---- the fixed layout (a copy of a form that was drawn by hand): every section has a `frame`, every question an `at`; nothing flows
+  function drawFixed() {
+    const starFor = (q: Field) => (form.quiet ? !!q.required && need(q) : need(q)); // a quiet copy draws the * only where the old form's words have it: always-mandatory questions
+    const capLines = (q: Field, i: number) => { const c = q.captions?.[i] ?? (q.options ?? [])[i]; return c ? [safe(c)] : []; }; // the words beside a choice (a copy may draw none: its words are drawn elsewhere)
+    const FS = 7, BOXH = 10, texts = (f: FixedFrame | undefined) => ({ size: f?.size ?? FS, bold: !!f?.bold });
+    const pages = Math.max(form.pages ?? 1, ...form.sections.map(s => (s.frame?.page ?? 0) + 1), ...(form.texts ?? []).map(x => x.frame.page + 1));
+    for (let i = 0; i < pages; i++) out.pages.push([]);
+    const lg = form.logo as FixedLogo | undefined;
+    if (lg && sizeOk(lg.pw, lg.ph) && lg.w > 0) { // the logo is on every page of a copy (the old form repeats its header)
+      const box = { page: 0, x: lg.x, y: lg.y, w: lg.w, h: lg.h ?? 40 };
+      for (let p = 0; p < pages; p++) out.pages[p].push({ t: "image", ref: lg.img, x: box.x, y: box.y, w: box.w, h: box.h, alt: lg.alt });
+      out.logo = box;
+    }
+    const fieldLook = (q: Field): Look => { // the old forms' boxes: no outline, the reader's own field tint; greyed when locked; a thin red outline while a mandatory one is blank
+      const l = lookOf(q);
+      if (q.line) return l.border === RED ? { ...l, bw: 0.75, bg: null } : { border: INK, bw: 0.5, bg: null, under: true }; // an underlined box: a line to write on (the box's own border, so it hides and moves with it), no tint, locked or not
+      return { ...l, border: l.border === RED ? RED : undefined, bw: l.border === RED ? 0.75 : 0, bg: l.bg === OFF_FILL ? OLD_GREY : TINT_BLUE };
+    };
+    const moved = (m?: MoveRule) => (m?.when.length && isActive({ id: "", label: "", kind: "text", activeIf: m.when } as Field, answers) ? m.dy : 0); // up is +
+    // printed words at `f`: with a showIf, one read-only box per line ("s<n>__note__lab", "s<n>__note__lab1" ...: the script shows and hides them with the block; a multi-line box would be drawn in a font of the viewer's choice), else plain text
+    const drawWords = (note: string, f: FixedFrame, showIf: Rule[] | undefined, move: MoveRule | undefined, n: number, x: number, ty: number) => {
+      const { size, bold } = texts(f), lines = noteLines(f, note);
+      if (!showIf?.length) { for (const l of lines) { txt(l, x + 2, ty - size, size, bold); ty -= size * 1.25; } return; }
+      const shown = isActive({ id: "", label: "", kind: "text", activeIf: showIf } as Field, answers);
+      lines.forEach((line, k) => {
+        const base = ty - size * (1 + 1.25 * k) + moved(move);
+        addWidget(addField(k ? `s${n}__note__lab${k}` : `s${n}__note__lab`, "text", { value: line, readOnly: true, size, tooltip: line }), x, base - size * 0.3 - 1.5, width(line, size, bold) + 6, size + 3, { bg: null, ...(shown ? {} : { flags: 34 }) });
+      });
+    };
+    const drawText = (ti: number) => { // the printed words: placed as a section's note was (their boxes are named s<n>__note after the sections: the script reads that name)
+      const it = form.texts![ti], f = it.frame as FixedFrame;
+      page = Math.max(0, f.page); curSi = 0;
+      const h = f.h > 0 ? f.h : 24;
+      out.texts.push({ ti, page, x: f.x, y: f.y - h, w: f.w, h });
+      drawWords(it.text, f, it.showIf, it.move, form.sections.length + ti, f.x, f.y - 1);
+    };
+    const placed = (form.texts ?? []).map((it, ti) => ({ ti, at: Math.min(it.layer ?? Infinity, form.sections.length) }));
+    form.sections.forEach((s, si) => {
+      placed.filter(x => x.at === si).forEach(x => drawText(x.ti)); // (words that lay under this section)
+      const f = s.frame as FixedFrame, { size } = texts(f);
+      page = Math.max(0, f.page); curSi = si;
+      const top = f.y, x = f.x;
+      let h = f.h;
+      if (!(h > 0)) h = Math.max(20, ...s.fields.map(q => (q.at?.y ?? 0) + (q.at?.h ?? BOXH))) + 4;
+      out.sections.push({ si, page, x, y: top - h, w: f.w, h });
+      if (s.bankOnly) rc(x, top - h, f.w, h, { fill: BANK_SHADE });
+      if (s.ellipse) for (let k = 0; k < 40; k++) { // the frame is an ellipse (as many short lines)
+        const a1 = (2 * Math.PI * k) / 40, a2 = (2 * Math.PI * (k + 1)) / 40, cx = x + f.w / 2, cy = top - h / 2;
+        ln(cx + (f.w / 2) * Math.cos(a1), cy + (h / 2) * Math.sin(a1), cx + (f.w / 2) * Math.cos(a2), cy + (h / 2) * Math.sin(a2), 0.6, INK);
+      }
+      for (const [side, [x1, y1, x2, y2]] of Object.entries({ t: [x, top, x + f.w, top], r: [x + f.w, top, x + f.w, top - h], b: [x, top - h, x + f.w, top - h], l: [x, top, x, top - h] }))
+        if (f.edges?.includes(side)) ln(x1, y1, x2, y2, 0.6, INK);
+      let ty = top - 1;
+      if (s.title) { txt(safe(s.title), x + 2, ty - size, size, true); ty -= size * 1.25; }
+      if (s.note) drawWords(s.note, f, s.showIf, s.move, si, x, ty);
+      const column = new Map<number, number>(); // labels beside their boxes line up: the widest label of the questions that start at the same left edge
+      for (const q of s.fields) if (q.at && q.label && ["text", "date", "select"].includes(q.kind)) {
+        const w = width(safe(q.label), FS) + 3 + (starred(q) ? 7 : 0);
+        if (w + 24 <= q.at.w) column.set(Math.round(q.at.x), Math.max(column.get(Math.round(q.at.x)) ?? 0, w));
+      }
+      for (const q of s.fields) {
+        const at = q.at;
+        if (!at) continue;
+        const ax = x + at.x, ay = top - at.y + moved(q.move), aw = at.w;
+        const lab = safe(q.label), own = lab ? width(lab, FS) + 3 + (starFor(q) ? 7 : 0) : 0, lw = at.lab ? at.lab : own && own + 24 <= aw ? Math.min(aw - 24, Math.max(own, column.get(Math.round(at.x)) ?? 0)) : own;
+        const drawLab = (lx: number, base: number) => { if (lab) { if (q.showIf?.length) labBox(q, 0, lab, lx, base, FS); else txt(lab, lx, base, FS); } if (lab && starFor(q)) txt("*", lx + width(lab, FS) + 1.5, base, 7.5, true, RED); };
+        let bottom = ay - BOXH;
+        if (q.kind === "check") {
+          const lines = wrap(lab, FS, Math.max(20, aw - 11));
+          addWidget(addField(q.id, "check", { tooltip: q.label, required: always(q), value: answers[q.id] === true }), ax, ay - 8.5, 8, 8, { ...lookOf(q), ...hideFlags(q) });
+          if (q.showIf?.length) labBox(q, 0, lines.join(" "), ax + 11, ay - 7, FS); // hides with the question
+          else lines.forEach((l, k) => txt(l, ax + 11, ay - 7 - k * 8.4, FS));
+          if (starFor(q) && lines.length) txt("*", ax + 11 + width(lines[lines.length - 1], FS) + 1.5, ay - 7 - (lines.length - 1) * 8.4, 7.5, true, RED);
+          bottom = ay - Math.max(10, lines.length * 8.4 + 2);
+        } else if (q.kind === "radio" || q.kind === "checks") {
+          let cx = ax, cy = ay;
+          if (lab) { drawLab(ax, cy - 7); cx += lw + 4; }
+          if (q.spots?.length === (q.options ?? []).length) { // each choice where the old form has it
+            let low = 0;
+            (q.options ?? []).forEach((_o, i) => { const [dx, dy] = q.spots![i]; drawOpt(q, i, ax + dx, ay - dy, capLines(q, i)); low = Math.max(low, dy); });
+            cy = ay - low;
+          } else (q.options ?? []).forEach((o, i) => {
+            const ow = 11 + width(safe(o), OPT);
+            if (cx > ax && cx + ow > ax + aw) { cx = ax; cy -= 11; }
+            drawOpt(q, i, cx, cy, capLines(q, i));
+            cx += ow + 8;
+          });
+          bottom = cy - 11;
+        } else {
+          const tall = q.kind === "long", full = tall ? at.h ?? 50 : BOXH, bh = tall || q.line ? full : full - 1.5, beside = (!!lab || !!at.lab) && (!!at.lab || lw + 24 <= aw); // (a pale box is a little lower than its line so it does not cover the words above it; a line with no words of its own may still keep the label room of the first line)
+          let bx = ax, bw = aw, by = ay - full;
+          if (at.below) { // the words under the box, at its right (the old caption is at the bottom)
+            bx = ax; bw = aw; by = ay - full;
+            if (lab) txt(lab, ax + aw - width(lab, FS), by - 7.5, FS);
+          } else if (beside && at.after) { bw = aw - lw; if (lab) { const wx = ax + bw + 1; if (q.showIf?.length) labBox(q, 0, lab, wx, ay - 7.2, FS); else txt(lab, wx, ay - 7.2, FS); } } // the words after the box (the old caption sits at the right)
+          else if (beside) { if (lab) drawLab(ax, ay - 7.2); bx = ax + lw; bw = aw - lw; }
+          else if (lab) { drawLab(ax, ay - 6.2); by = ay - 8 - full; }
+          placeBox(q, bx, by, bw, bh, { ...fieldLook(q), ...hideFlags(q) });
+          if (q.kind === "select") { // the chosen words must fit the box (less the arrow): a smaller font for a long list
+            const widest = Math.max(1, ...(q.options ?? []).map(o => width(safe(o), 7)));
+            out.fields[out.fields.length - 1].size = Math.max(5, Math.min(TEXT, (7 * (bw - 14)) / widest));
+          }
+          bottom = by;
+        }
+        reg(q.id, ax, bottom, aw, ay - bottom);
+      }
+    });
+    placed.filter(x => x.at === form.sections.length).forEach(x => drawText(x.ti)); // (words on top of all)
+    out.lastQuestionPage = pages - 1;
+  }
+
+  if (form.buttons) out.buttons = form.buttons;
+  if (isFixed(form)) { drawFixed(); if (form.qrBlock) drawQrBlock(form.qrBlock); else drawQrPage(); drawQrExtra(); return out; } // the copied pages, then the QR code page (the answers as JSON: Generate QR Code, Print Form) and its extra-codes template
+  drawTitle();
+  drawSections();
+  out.lastQuestionPage = page;
+  out.spare = top - BOTTOM;
+  drawQrPage();
+  drawQrExtra();
+  drawFooters();
+  return out;
+}
+
+/** A form copied from one that was drawn by hand: every section has a `frame` (so nothing flows). The frame may also say which edges of its box are drawn (t r b l), and the size and weight of the section's text. */
+export interface FixedFrame extends Frame { edges?: string; size?: number; bold?: boolean }
+/** A fixed-layout copy's logo: where it sits on page 1 (x from the left, y the bottom edge, in points) and how wide it is. */
+export interface FixedLogo extends Logo { x: number; y: number; w: number }
+/** The lines of a fixed copy's wording (a text item, or a section's note): a single line of wording (its frame one line tall) is never wrapped. */
+export function noteLines(f: FixedFrame, note: string): string[] {
+  const size = f.size ?? 7;
+  return !note.includes("\n") && (f.h ?? 99) <= size * 1.8 ? [note] : wrap(note, size, f.w - 3, !!f.bold);
+}
+export const isFixed = (form: Template) => form.sections.length > 0 && form.sections.every(s => !!s.frame);
+
+/** The form laid out in the compact design (every smart form; see compact-design-spec.md). */
+export function layout(form: Template, answers: Values = {}): Laid { return layOnce(form, answers); }
+
+/** Where the rule under the header row is (PDF points, y up): H - 29 unless the form moved it, and never off the page. */
+/** The page-1 header texts' sizes (pt): the default each is drawn at, and the range an edit is kept in. */
+export const HEADER_SIZE = { title: { dflt: 14, min: 10, max: 28 }, issuer: { dflt: 9, min: 7, max: 14 }, note: { dflt: 7, min: 7, max: 14 }, code: { dflt: 7, min: 7, max: 14 } } as const;
+/** The four sizes with the defaults filled in (an out-of-range or missing one is the default or the nearest end). */
+export const headerSizes = (s?: HeaderSizes) => Object.fromEntries((Object.keys(HEADER_SIZE) as (keyof HeaderSizes)[]).map(k => [k, clamp(s?.[k], HEADER_SIZE[k].min, HEADER_SIZE[k].max, HEADER_SIZE[k].dflt)])) as Record<keyof HeaderSizes, number>;
+/** Line height of a wrapped title (17 at 14pt), and how far a title bigger than 14pt moves down to clear the rule. */
+export const titleLead = (size: number) => Math.round((size * 1.2 + 0.2) * 100) / 100;
+export const titleDrop = (size: number) => Math.max(0, size - 14) * 0.75;
+/** Line height of the instructions (9 at 7pt). */
+export const noteLead = (size: number) => Math.round((size * 1.2 + 0.6) * 100) / 100;
+/** How wide the title may run: up to the form code (12pt gap), or the right margin when there is no code. */
+export const titleWidth = (code: string, codeSize = 7) => W - 2 * M - (code ? width(code, codeSize) + 12 : 0);
+export const ruleY = (rule?: RuleEdit) => (rule ? Math.min(H - 4, Math.max(4, H - 29 + clamp(rule.dy, -H, H, 0))) : H - 29);
+/** "Check form" and "Reset form" at the top right of every page, as lc-form's step 2 adds them (on screen only), with the form's edits
+ *  (caption, a move kept on the page, hidden: such a button is still listed, with `hidden`, so the canvas can offer it back). */
+export const headerButtons = (pages: number, edit?: HeaderButtons, shift = 0) =>
+  ([["check", "Check form", W - M - 136 + 4], ["reset", "Reset form", W - M - 68 + 4]] as const).flatMap(([which, caption, x0]) => {
+    const e = edit?.[which], y = Math.min(H - 13, Math.max(0, H - 25 + clamp(e?.dy, -H, H, 0)));
+    // on page 1 the buttons sit left of the application date (`shift`); on the other pages they keep the right-hand edge
+    return Array.from({ length: pages }, (_, page) => ({ page, which, caption: e?.caption || caption as string, x: Math.min(W - 64, Math.max(0, x0 - (page === 0 ? shift : 0) + clamp(e?.dx, -W, W, 0))), y, w: 64, h: 13, ...(e?.hide && { hidden: true }) }));
+  });

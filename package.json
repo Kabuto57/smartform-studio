@@ -1,0 +1,23 @@
+{
+  "name": "smartform-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Design, fill and export PDF forms. Runs entirely in the browser.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "prebuild": "node -e \"require('fs').cpSync('node_modules/pdfjs-dist/standard_fonts','public/standard_fonts',{recursive:true})\"",
+    "predev": "node -e \"require('fs').cpSync('node_modules/pdfjs-dist/standard_fonts','public/standard_fonts',{recursive:true})\""
+  },
+  "dependencies": {
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "5.4.296"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "typescript": "7.0.2",
+    "vite": "8.3.5"
+  }
+}

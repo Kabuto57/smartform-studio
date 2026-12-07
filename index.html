@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PDF Template Studio</title>
+  <link rel="icon" href="data:,">
+  <meta name="description" content="Design a fillable PDF form, fill it, and pull the answers back out as JSON. Your files never leave your browser.">
+</head>
+<body>
+  <header class="top" id="top" aria-label="Top bar">
+    <div class="tl">
+      <span class="logo" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg></span>
+      <nav class="steps" aria-label="Steps">
+        <button type="button" data-view="design" aria-selected="true">Design</button>
+        <button type="button" data-view="fill" aria-selected="false">Fill</button>
+      </nav>
+      <select id="templateSel" class="sl" aria-label="Form">
+        <option value="">Open a form…</option>
+        <optgroup label="Other" id="otherForms">
+          <option value="guarantee">Simple banker's guarantee (sample)</option>
+          <option value="blank">Blank form</option>
+          <option value="open">Upload a PDF template…</option>
+        </optgroup>
+      </select>
+      <input type="file" id="templateIn" aria-label="Upload a PDF template" accept="application/pdf,.pdf" class="sr" tabindex="-1">
+      <button type="button" id="makeDefault" class="mkd" hidden title="Save as default (opens Versions)" aria-label="Save as default (opens Versions)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M7 3v5h8V3M7 21v-7h10v7"/></svg><span class="t">Save as default</span></button>
+    </div>
+    <div class="tm">
+      <div class="cg" id="cg" role="group" aria-label="Countries to edit"></div>
+      <details class="menu cm" id="cm">
+        <summary aria-label="Countries">Countries</summary>
+        <div class="menu-list cm-list" id="cmList" role="group" aria-label="Countries to edit"></div>
+      </details>
+    </div>
+    <div class="tr">
+      <span class="hist" id="historyTools">
+        <button type="button" id="cvUndo" class="ib" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+        <button type="button" id="cvRedo" class="ib" title="Redo (Shift+Ctrl/Cmd+Z)" aria-label="Redo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
+      </span>
+      <div class="tc" id="designTools">
+        <div class="zg" role="group" aria-label="Zoom">
+          <button type="button" id="cvZoomOut" class="ib" title="Zoom out" aria-label="Zoom out"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+          <button type="button" id="cvZoom" class="ib" title="Zoom (100% fits the width). Click to reset" aria-label="Reset zoom to 100%">100%</button>
+          <button type="button" id="cvZoomIn" class="ib" title="Zoom in" aria-label="Zoom in"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></button>
+          <button type="button" id="cvFit" class="ib fitb" title="Fit the page to the width" aria-label="Fit width"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/></svg></button>
+        </div>
+        <div class="seg" id="modeSeg" data-m="d" role="group" aria-label="Mode"><button type="button" id="mDesign" aria-pressed="true">Edit</button><button type="button" id="mPrev" aria-pressed="false" title="Preview: the form without handles, links or selection">Preview</button></div>
+      </div>
+      <button type="button" id="helpBtn" class="ib" title="Help: keyboard shortcuts and developer files" aria-label="Help: keyboard shortcuts and developer files"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></svg><i class="todo-dot" hidden></i></button>
+      <span class="saved ok" id="lastSaved" role="status" title="Saved automatically in this browser after every change. To keep a copy or share it, use Save &amp; Export."><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="svtx"><span class="svl">Last saved · </span><span id="lastSavedAt" class="svt">--:--</span></span></span>
+      <button type="button" id="saveBtn" class="primary" hidden title="Save the answers you filled in as a PDF">Save filled PDF</button>
+      <button type="button" id="dlMenu" class="cta" aria-label="Save &amp; Export" title="Save &amp; Export: the whole smart form with its main menu, and the product forms, as PDFs"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><span class="t">Save &amp; Export</span></button>
+    </div>
+  </header>
+  <p id="status" class="editing" role="status"><span id="statusText"></span></p>
+  <p id="notice" class="notice" hidden><span class="notice-body"><span id="noticeText"></span> <button type="button" id="noticeWhy" class="link" aria-expanded="false" hidden>Why?</button><span id="noticeMore" class="more" hidden></span></span><button type="button" id="noticeClose" aria-label="Close message">×</button></p>
+  <main class="cv" id="canvas" aria-label="Form canvas" hidden></main>
+  <main class="main">
+    <section class="pane" data-name="Form builder">
+      <div class="pane-bar"><button type="button" class="pane-toggle" title="Close Form builder" aria-expanded="true">‹</button><span class="pane-name">Form builder</span></div>
+      <div class="panel" id="panel"></div>
+    </section>
+    <div class="split" role="separator" aria-label="Drag to resize"></div>
+    <section class="pane" data-name="PDF">
+      <div class="pane-bar"><button type="button" class="pane-toggle" title="Close PDF" aria-expanded="true">‹</button><span class="pane-name">PDF</span>
+        <span class="zoom"><button type="button" id="zoomOut" title="Zoom out">−</button><span id="zoomPct">Fit</span><button type="button" id="zoomIn" title="Zoom in">+</button><button type="button" id="zoomFit" title="Fit to the pane's width">Fit width</button></span></div>
+      <div id="preview" role="img" aria-label="PDF preview"></div>
+    </section>
+  </main>
+  <dialog id="fileDialog" class="file-dialog" aria-labelledby="fileName">
+    <header><div><h2 id="fileName">Form file</h2><p>Put it in lc-form's <code>forms</code> folder, then run <code>python build.py</code> with its name: that builds the full PDF, with the checks, buttons and QR code.</p></div>
+      <div class="file-actions"><button type="button" id="fileCopy">Copy</button><button type="button" id="fileSave" class="primary">Download</button>
+      <form method="dialog"><button aria-label="Close">×</button></form></div></header>
+    <pre id="fileCode" class="code"></pre>
+  </dialog>
+  <dialog id="helpDialog" class="file-dialog help" aria-labelledby="helpTitle">
+    <header><h2 id="helpTitle">Keyboard shortcuts</h2><form method="dialog"><button aria-label="Close">×</button></form></header>
+    <dl class="keys">
+      <dt>T / C / S</dt><dd>Add a Text question, a Tick box, or a Signature section (Edit mode, not while typing)</dd>
+      <dt>/</dt><dd>Search the form's questions</dd>
+      <dt>Ctrl/Cmd + Z</dt><dd>Undo</dd><dt>Shift + Ctrl/Cmd + Z</dt><dd>Redo</dd>
+      <dt>Ctrl/Cmd + C / V</dt><dd>Copy the selection, paste it after the selection</dd>
+      <dt>Ctrl/Cmd + D</dt><dd>Duplicate the selection</dd><dt>Delete or Backspace</dt><dd>Delete the selection</dd>
+      <dt>Esc</dt><dd>Deselect, or cancel what you are doing</dd>
+      <dt>Up / Down, Alt + Up / Down</dt><dd>Move the selection one place earlier or later (Alt + Up / Down on a page thumbnail moves the page)</dd>
+      <dt>Left / Right</dt><dd>One column narrower or wider (a section: half or full width)</dd>
+      <dt>Shift + Left / Right</dt><dd>Shorten or lengthen the answer box</dd>
+      <dt>Shift + F10, or the menu key</dt><dd>Open the menu for the selection or the page</dd>
+      <dt>Ctrl/Cmd + + / - / 0</dt><dd>Zoom in, out, back to the page width</dd>
+      <dt>Ctrl/Cmd + wheel</dt><dd>Zoom</dd><dt>Space + drag, or middle-button drag</dt><dd>Pan the page</dd>
+      <dt>Double-click</dt><dd>Edit a label or a section title in place (Enter saves, Esc cancels)</dd>
+      <dt>Arrow keys on a divider</dt><dd>Resize a panel (Shift: bigger steps; Home / End; double-click resets)</dd>
+    </dl>
+    <section class="dev" aria-labelledby="devTitle">
+      <h3 id="devTitle">Developer files</h3>
+      <p class="menu-state">Changes: <span id="saveState" class="state"></span></p>
+      <button type="button" id="countryBtn"><b>Changes file</b></button>
+      <button type="button" id="codeBtn"><b>Form file for lc-form</b></button>
+      <button type="button" id="cvCodeBtn" class="cv-code-btn" aria-pressed="false" hidden><b>Form file (code view)</b></button>
+    </section>
+  </dialog>
+  <dialog id="exportDialog" class="file-dialog help" aria-labelledby="exportTitle">
+    <header><h2 id="exportTitle">Save &amp; Export</h2><form method="dialog"><button aria-label="Close">×</button></form></header>
+    <div id="exportList" class="export-list" role="group" aria-label="Forms to download"></div>
+    <div class="export-foot"><button type="button" id="exportGo" class="primary">Download selected</button></div>
+  </dialog>
+  <dialog id="mkdDialog" class="file-dialog help mkd-dialog" aria-labelledby="mkdTitle">
+    <form method="dialog" id="mkdForm">
+      <header><h2 id="mkdTitle">Save as default</h2><button type="button" id="mkdClose" aria-label="Close">×</button></header>
+      <div class="mkd-body">
+        <p id="mkdText"></p>
+        <ul id="mkdList" hidden></ul>
+        <label class="mkd-f">Name (optional)<input id="mkdName" maxlength="60" autocomplete="off" placeholder="For example: approved by Legal"></label>
+        <div id="mkdVerBox" hidden>
+          <label class="mkd-f">Form version<input id="mkdVer" autocomplete="off" aria-describedby="mkdVerNote"></label>
+          <label class="cmi"><input type="checkbox" id="mkdTick" checked> Update the version in the form code</label>
+          <p id="mkdVerNote" class="mkd-note"></p>
+        </div>
+        <p id="mkdErr" class="mkd-err" role="alert" hidden></p>
+      </div>
+      <div class="export-foot mkd-foot"><button type="button" id="mkdCancel">Cancel</button><button type="submit" id="mkdGo" class="primary">Save as default</button></div>
+    </form>
+  </dialog>
+  <dialog id="pickDialog" class="file-dialog">
+    <header><p id="pickText"></p><form method="dialog"><button aria-label="Close">×</button></form></header>
+    <div id="pickList" class="picks"></div>
+  </dialog>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

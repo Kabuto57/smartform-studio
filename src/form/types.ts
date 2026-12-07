@@ -1,0 +1,195 @@
+// THE VOCABULARY OF A FORM
+// What a question, a rule, a section and a whole form ("template") look like, the answer formats
+// (amount, phone, ...), and a few small text helpers used everywhere.
+
+/** The kinds of question a form can have. */
+export type Kind =
+  | "text"    // one line of text
+  | "long"    // a paragraph
+  | "date"    // a date (DD/MM/YYYY)
+  | "radio"   // pick one option
+  | "checks"  // tick any of several options
+  | "check"   // a single tick box
+  | "select"; // a drop-down list
+
+/** One question on the form. */
+export interface Field {
+  id: string;            // the key: the field's name in the PDF and in the extracted data, e.g. "applicant_name"
+  label: string;         // the wording shown on the form
+  dateShow?: boolean;    // a date box: shown as DD Mon, YYYY (the answer is still DD/MM/YYYY)
+  ask?: string;          // the name used in Check form's messages and the QR code's wording when the label does not say it (no label drawn, or only "Name:")
+  kind: Kind;
+  options?: string[];    // the choices, for radio / checks / select
+  half?: boolean;        // half width: two half questions share a row
+  required?: boolean;    // always mandatory
+  requiredIf?: Rule[];   // mandatory only when another answer matches (any one rule is enough)
+  showIf?: Rule[];       // hidden (with its label), not mandatory and cleared, unless one of these holds (a fixed copy's alternative blocks)
+  spots?: [number, number][]; // a fixed copy's radio: where each choice sits, [dx, dy] points from the question's spot (down is +)
+  line?: boolean;        // a fixed copy: drawn as just a line to write on (no box, no tint), as the old form's boxes are
+  activeIf?: Rule[];     // only answerable when one of these holds (default: the requiredIf rules); greyed and locked otherwise
+  max?: number;          // the most characters allowed, as on the bank's form
+  format?: Format;       // which keys the box accepts, and what a whole answer must look like
+  at?: Spot;             // placed by hand in the studio's layout editor (otherwise arranged automatically)
+  // The smart forms' layout options (lc-form's form files; the studio's canvas):
+  cols?: number;         // how much of the row it takes, out of 12 (12 whole row, 6 half); otherwise from its label and max
+  box?: number;          // text, long, date, select: the answer box is only this many grid columns wide (at most the question's width)
+  beside?: number;       // label beside a box this wide, even when the label is long
+  words?: string[];      // filled in by the form: the amount in words, from these questions; read-only
+  lines?: string[];      // text: the ids of the questions straight after it that share its box, drawn as one label over one box with a ruled line per question (each stays its own field)
+  height?: number;       // paragraph boxes: the whole box this many points tall (default 50)
+  // A fixed copy of an old form (every section placed by hand): what the old form did that the studio did not
+  captions?: string[];   // a pick-one: the words drawn beside each choice when they differ from the choices ("" = none)
+  default?: string | boolean; // filled in when the form opens (and by Reset form); the QR code carries it like any answer
+  set?: SetRule[];       // "Fill in with ...": when a condition starts to hold, the answer is set once (the person may change it)
+  oneOf?: string[];      // "At least one of": the ids of the questions (this one included) of which one must be answered, once this one is mandatory
+  move?: MoveRule;       // the question's boxes sit this far higher while a condition holds (the old form flows a block up when the one before it is hidden)
+  // Typing rules (a business user sets these per box): checked key by key as the person types
+  with?: string;         // the id of the question that shares this one's limit: this answer and that one together at most `total` characters
+  total?: number;        // ... the shared limit (65 for the two lines of a shipment place)
+  needs?: string;        // the id of a question that must be answered first: nothing can be typed here while it is blank, and this box is cleared if it is emptied (an amount needs its currency)
+  decimals?: number;     // a number: always shown with this many decimals when the person leaves the box
+}
+
+/** "Fill in with": set `value` (a tick box: true / false) when one of `when` holds. `blank`: only if the question is still blank. */
+export interface SetRule { when: Rule[]; value: string | boolean; blank?: boolean }
+/** "Move up": while one of `when` holds the boxes sit `dy` points higher (negative: lower). */
+export interface MoveRule { when: Rule[]; dy: number }
+
+/** What a button a section adds can do (lc-form acrobat_js.py BUTTON_JS). */
+export const BUTTONS = { "check-form": "Check form", "reset-form": "Reset form", "generate-qr": "Generate QR Code", "print-form": "Print Form" } as const;
+export type ButtonName = keyof typeof BUTTONS;
+
+/** Where a section sits on the page, in PDF points (the studio's layout editor). y is its TOP edge, counted from
+ *  the page's bottom; h 0 = as tall as its questions need. */
+export interface Frame { page: number; x: number; y: number; w: number; h: number }
+/** Where a question sits inside its section: x from the section's left edge, y down from its top edge. h: paragraph
+ *  boxes only (the whole question's height). */
+export interface Spot { x: number; y: number; w: number; h?: number; lab?: number; after?: boolean; below?: boolean } // lab: a fixed copy's label room (points): the box starts after it, on the same line; after: the label room is at the right end and the words sit after the box; below: the words sit under the box, at its right
+
+/**
+ * A condition on another answer: "when FIELD is one of VALUES".
+ * A tick box's values are "true" / "false". With `not`, it means "when FIELD is anything else (but not blank)".
+ */
+export interface Rule { field: string; values: string[]; not?: boolean }
+
+export interface Section {
+  title: string;
+  fields: Field[];
+  showIf?: Rule[];     // a fixed copy: its note (static wording) is hidden unless one of these holds
+  move?: MoveRule;     // a fixed copy: its note sits higher while a condition holds
+  ellipse?: boolean;   // a fixed copy: the frame is drawn as an ellipse (the old form's S.V. circle), not as a box
+  note?: string;       // a paragraph under the heading, e.g. the applicant's declaration
+  signoff?: boolean;   // the PDF adds signature, date and company-stamp lines after the questions
+  bankOnly?: boolean;  // filled in by the bank: drawn as a shaded "for bank use only" panel
+  frame?: Frame;       // placed by hand on the page (otherwise the sections flow down the pages in order)
+  cols?: number;       // questions in an even grid of this many columns, labels lined up (otherwise each takes the width it needs)
+  width?: "full" | "half"; // smart forms: always the whole width / half the page (otherwise the layout decides)
+  new_page?: boolean;  // smart forms: starts on a new page (spelt as in lc-form's form files)
+  min_height?: number; // smart forms: the section's box is at least this many points tall (blank space at the bottom)
+  buttons?: ButtonName[]; // smart forms: a row of buttons at its bottom right
+  blocks?: Block[];    // static design blocks (images, headings, dividers, spacers); NOT questions, so they stay out of `fields`
+}
+
+/** A fixed copy's printed words (a heading, a paragraph, a caption): drawn at `frame` (`size` points, `bold`), never a question and never listed
+ *  in the Fill step. `showIf` / `move`: the words show with a block and move up with it, as a section's note does. */
+export interface TextItem { text: string; frame: Frame & { size?: number; bold?: boolean }; showIf?: Rule[]; move?: MoveRule;
+  layer?: number } // layer: drawn after this many sections of the list (so lines of later sections lie over it, as they did when the words were a section); absent = on top of all
+
+/** A static block between a section's questions. `before`: the id of the question it sits above (absent = after the last). */
+export type Block = { id: string; before?: string } & (
+  | { type: "image"; img: string; mime: "image/png" | "image/jpeg"; pw: number; ph: number; cols?: number; align?: "left" | "center" | "right"; h?: number; alt: string }
+  | { type: "heading"; text: string; size?: 10 | 12 | 14 | 18; align?: "left" | "center" | "right"; cols?: number }
+  | { type: "divider"; weight?: 0.5 | 1 | 2; cols?: number; align?: "left" | "center" | "right" }
+  | { type: "spacer"; h: number });
+
+/** The company logo in the form's header: img is the image's SHA-256 (hex); pw, ph its pixel size; h its height in points. */
+export interface Logo { img: string; mime: "image/png" | "image/jpeg"; pw: number; ph: number; h?: number; align?: "left" | "right"; alt: string }
+
+/** A check across two answers (lc-form's FORM["checks"]), each skipped while its answers are blank:
+ *  order: a is not before b (s 0) or strictly after b (s 1); range: a is from lo to hi;
+ *  lengths: account a has one of the lengths listed for currency b ("*": any other). */
+export type Check =
+  | { t: "order"; a: string; b: string; s: 0 | 1; m: string }
+  | { t: "range"; a: string; lo: number; hi: number; m: string }
+  | { t: "lengths"; a: string; b: string; by: Record<string, number[]>; m: string };
+
+/** How a header button (Check form, Reset form) differs from where lc-form puts it: a new caption, a move in points (right and up are +), or hidden. Unset: as lc-form has it. */
+export interface ButtonEdit { caption?: string; dx?: number; dy?: number; hide?: boolean }
+export interface HeaderButtons { check?: ButtonEdit; reset?: ButtonEdit }
+/** The rule under the header row: its thickness in points (all pages), a move up or down in points (up is +), or hidden. */
+export interface RuleEdit { w?: number; dy?: number; hide?: boolean }
+/** The header texts' font sizes in points, when edited (no key: the size lc-form draws: title 14, issuer 9, note 7, code 7). Page 1 only. */
+export interface HeaderSizes { title?: number; issuer?: number; note?: number; code?: number }
+/** A whole form. */
+export interface Template {
+  title: string;
+  note: string;          // the instructions under the title
+  sections: Section[];
+  texts?: TextItem[];    // a fixed copy: its printed words, placed by hand (not sections: they hold no question)
+  base?: string;         // an uploaded PDF (base64) whose own fields are filled, instead of drawing a new layout
+  design?: "new";        // the LC only: draw it in the new design instead of the bank's own layout
+  issuer?: string;       // who issues the form, shown at the top of every page, e.g. "Demo Bank · Trade Services"
+  formCode?: string;     // the form's reference and version, shown in the header and footer, e.g. "Form LC-01 · v1.0"
+  pages?: number;        // at least this many pages (the layout editor's empty pages to draw on)
+  checks?: Check[];      // smart forms: checks across answers
+  qrFormat?: string;     // smart forms: "pipe" = the QR codes hold the old smart form's pipe-delimited records (lc-form's lc_pipe_form.py)
+  pipe?: unknown;        // ... and this is its table of positions, carried as lc-form has it (the studio does not read it)
+  file?: string;         // smart forms: the form file's name in lc-form/forms (e.g. "lc_form.py"), for the export
+  pdfName?: string;      // smart forms: the PDF's file name when built (the form file's PDF_NAME)
+  logo?: Logo;           // smart forms: a logo in the header of every page
+  buttons?: HeaderButtons; // the Check form / Reset form buttons, when edited (no key: as lc-form draws them)
+  rule?: RuleEdit;       // the rule under the header row, when edited
+  sizes?: HeaderSizes;   // the page-1 header texts' font sizes, when edited
+  qrBlock?: Frame;       // a fixed copy: the QR codes and their two buttons sit in this block of a page (where the old form has its paper barcodes) instead of a page of their own
+  quiet?: boolean;       // a fixed copy: no red box on a blank mandatory question until Check form is pressed (as the old form shows it only on Confirm & Print)
+  header?: { copy?: string; date?: boolean }; // a fixed copy's page header: a small label under the title block ("ORIGINAL COPY") and the application date box
+}
+
+/** An answer: text, the ticked options of a "tick any" question, or a tick box's true / false. */
+export type Value = string | string[] | boolean;
+/** All the answers of a form, by question id. */
+export type Values = Record<string, Value>;
+
+/** One answer read back out of a filled PDF, with its question. */
+export interface Row { section: string; id: string; label: string; value: Value; required?: boolean }
+export interface Extracted { template?: Template; rows: Row[]; data: Record<string, unknown> }
+
+/**
+ * Answer formats.
+ *   bad: the keys refused while typing (the same in the studio and in Acrobat)
+ *   ok:  what a whole answer must look like
+ *   say: what to tell the person when it doesn't
+ */
+export const FORMATS = {
+  number:  { bad: "[^0-9]",      ok: /^\d+$/,                           say: "should be a whole number" },
+  amount:  { bad: "[^0-9.,]",    ok: /^\d{1,3}(,?\d{3})*(\.\d{1,2})?$/,  say: "is not an amount" },
+  phone:   { bad: "[^0-9+() -]", ok: /^\+?[\d ()-]*\d[\d ()-]*$/,        say: "is not a phone number (digits, spaces, + - ( ) only)" },
+  account: { bad: "[^0-9-]",     ok: /^\d[\d-]*\d$|^\d$/,               say: "is not an account number (digits and - only)" },
+  // the smart forms' own (lc-form layout.py FORMATS)
+  cif:     { bad: "[^0-9]",       ok: /^\d{7}$/,                          say: "should be your 7-digit C.I.F. number" },
+  ref12:   { bad: "[^0-9]",       ok: /^\d{12}$/,                         say: "should be a 12-digit reference number (e.g. 553010012345)" },
+  fx8:     { bad: "[^0-9]",       ok: /^\d{8}$/,                          say: "should be an 8-digit FX contract number" },
+  fx2:     { bad: "[^0-9]",       ok: /^\d{2}$/,                          say: "should be a 2-digit FX contract sequence" },
+  swift:   { bad: "[^A-Za-z0-9]", ok: /^[A-Za-z0-9]{8}([A-Za-z0-9]{3})?$/, say: "is not a SWIFT address (8 or 11 letters and digits)" },
+};
+export type Format = keyof typeof FORMATS;
+
+/** "Funny characters": anything the bank's SWIFT messages can't carry (plus # & @ %, used in unit numbers and company names). */
+export const BAD_CHARS = "[^A-Za-z0-9 .,\\-/()':?+#&@%\\r\\n]";
+
+/** The names shown for each kind of question in the studio. */
+export const KINDS: Record<Kind, string> = {
+  text: "Text", long: "Paragraph", date: "Date", radio: "Pick one", checks: "Tick any", check: "Tick box", select: "Drop-down",
+};
+export const hasOptions = (k: Kind) => k === "radio" || k === "checks" || k === "select";
+
+// ponytail: standard fonts only cover Latin-1. Embed a Unicode font (pdf-lib + fontkit) if names in other scripts matter.
+const PLAIN: Record<string, string> = { "‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-", "…": "..." };
+/** Text the PDF's standard font can draw: curly quotes and dashes become plain ones, anything else unknown becomes "?". */
+export const safe = (s: string) => s.replace(/[^\n\x20-\x7e\xa0-\xff€]/g, c => PLAIN[c] ?? "?");
+
+/** The PDF field name of option i of a "tick any" question: bencert_sent_by__0, bencert_sent_by__1, ... */
+export const subId = (id: string, i: number) => `${id}__${i}`;
+
+/** A safe field key from any text: "Applicant Name & Co" becomes "applicant_name_and_co". */
+export const slug = (s: string) => s.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "field";

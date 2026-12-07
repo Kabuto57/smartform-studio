@@ -1,0 +1,2600 @@
+// THE CANVAS (studio, Design step, for every form drawn in the smart-form layout)
+//   left    Add: drag a kind of question (or a section) onto the page, or click it to add after the selection.
+//           Outline: the sections, to jump to one.
+//   middle  The pages, drawn exactly as lc-form builds them (layout.ts). Click a question or a section heading to
+//           select it; drag to move it. Click the label or the answer box of the selected question (or Alt+click) to select
+//           just that part. A dependent question has a small "if 2.1" tag; links to the questions it depends on show for the
+//           selection and the one the pointer is over (or all of them: Show all conditions).
+//           The selection gets handles: drag a question's right edge to set its width (it snaps to the 12-column
+//           grid), a section's right edge for half or full width. The answer box part: its right edge sets its length (box),
+//           a paragraph box's bottom edge its height. The label part: its right edge sets a box beside it (beside).
+//           Its small toolbar adds an "if" by clicking, on the page, the question that decides it (conditions.ts).
+//   code    "Code" opens the form file beside the pages (code-pane.ts): each follows the other.
+//   right   Properties of the selection (wording, position and size, data binding, and the rules for when it must be answered), or of the
+//           form when nothing is selected. Review: what lc-form would refuse, and tips, most with a fix.
+//           The code and the right-hand panel are resized by dragging their edge.
+// The layout keeps to the smart forms' grid: a question's width is a share of 12 columns, a section is auto, full
+// or half width, and may start a new page. That is all that can be changed, so every form stays in the house style.
+// Keys: Delete removes, Esc deselects, Alt+Up/Down moves, Ctrl/Cmd+C copies, Ctrl/Cmd+V pastes, Ctrl/Cmd+D duplicates, Ctrl/Cmd+Z undoes (Shift: redoes).
+//   Right-click (or Shift+F10 / the menu key) opens a menu: Copy, Paste, Duplicate, Lock, Delete; on empty page space, Paste here.
+//   The Pages tab: each thumbnail has a "..." menu (duplicate the page, move it, delete it).
+// Design: the Add tab's Design group adds an Image, Heading, Divider, Spacer or the header Logo. A picture can also be dropped on a page or pasted
+//   (Ctrl/Cmd+V); every picture goes through image-store's putImage. A block is selected on the page or in the Layout tab and has its own
+//   properties; Alt+Up/Down moves it, and it copies, pastes, duplicates and deletes like a question. In Base and country versions blocks, the logo
+//   and a label beside its box are recorded in the changes file (countries/merge.ts; only each picture's hash, never the picture).
+import { h } from "../dom";
+import { BUTTONS, FORMATS, KINDS, hasOptions, type Block, type ButtonName, type Check, type Field, type HeaderSizes, type Kind, type Rule, type Section, type Template, type Values } from "../pdf";
+import { codePane, markLine, showCode } from "./code-pane";
+import { cardKey, conditionsOf, linkTarget, setAnswers as setCardAnswers, setThen as setCardThen, setValue as setCardValue, unlinkTarget, type IfThen } from "./if-then";
+import { applySet, conditionPopup, copyRuleSet, defaultRule, ruleTip, rulesEditor, whyNotDecide, type Effect, type Key, type RulesCtx } from "./conditions";
+import { formFile, formFileName } from "./form-file";
+import { readFormFile } from "./read-form-file";
+import { lineRun } from "./lines";
+import { allFields, cloneFields, cloneSections, dependents, locate, minHeightFor, moveField, removeBlock, removeField, renameField, rulesOf, uniqueBlockId, uniqueId, wouldCycle } from "./edit";
+import { imageUrl, putImage, storeStatus } from "./image-store";
+import { LISTS } from "./forms";
+import { countryNames } from "../countries/store";
+import { HEADER_MAX, SECTION_MAX, canRecord, sectionKey, type Control, type Target } from "../countries/merge";
+const LIST_NAMES: Record<string, string> = { CURRENCIES: "Currencies", COUNTRIES: "Countries", ISO_COUNTRIES: "Country codes (2 letters)" };
+import { BAND, COLUMN_GAP, H, LABEL, M, PAD, SECTION_GAP, TEXT, W, HEADER_SIZE, headerButtons, headerSizes, isFixed, layout, noteLead, ruleY, titleDrop, titleLead, safe, width, wrap, type Box, type Laid } from "./layout";
+import { CAPTION_MAX, cleanButtons, cleanRule, cleanSizes } from "./clean-form";
+import { SNAP, alignedWith, pickEdge, snap, targets } from "./guides";
+import { pagesSvg } from "./render";
+import { review, type Issue } from "./review";
+import { refitAll, resizer, roomFor } from "../resizer";
+import { drawVersions, type VersionsDeps } from "./versions-panel";
+
+export interface CanvasHost {
+  form(): Template;
+  /** The form's starting answers (the form file's DEFAULTS). */
+  values(): Values;
+  setValues(v: Values): void;
+  /** The form changed (save it). */
+  changed(): void;
+  /** With a country version selected (not Base): its code, the questions it changed or added in this form, those it hid, and its changes that no longer fit the base. */
+  country?(): { code: string; also: string[]; base: boolean; changed: Set<string>; added: Set<string>; hidden: { id: string; label: string }[]; stale: string[]; changedSections: Set<number>; newSections: Set<number> } | undefined;
+  /** With several countries selected: those (of them) whose version of this question is not the first one's. */
+  differs?(id: string): string[];
+  /** With several countries selected: those (of them) whose logo, design block ("block:<id>") or header text ("head:title|note|issuer|code") is not the first one's; "logo" is the logo. */
+  differsDesign?(part: string): string[];
+  /** Whether a selected country has its own entry for that design part (Back to All drops it). */
+  hasOverride?(part: string): boolean;
+  /** Drops every selected country's own entry for that design part; the form is changed in place. */
+  backDesign?(part: string): void;
+  /** Drops the country's changes to one section's width and minimum height. */
+  backSection?(si: number): void;
+  /** Drops the country's changes to one question (its wording, its hiding, its adding); the form is changed in place. */
+  backToBase?(id: string): void;
+  /** The Versions tab (versions-panel.ts): what a version of the open form is and how it is loaded. */
+  versions?: VersionsDeps;
+  /** Says something under the top bar (a picture refused, pictures kept only for this tab). */
+  notify?(message: string, error?: boolean): void;
+}
+
+type Sel = { si: number; id?: string; block?: string; logo?: boolean; text?: number } | undefined; // a section (si), a question (id), a design block (block: its id, in section si), the header logo, or a fixed copy's printed words (text: its index in Template.texts; si is 0 and unused)
+type Drop = { si: number; qi: number; page: number; x: number; y: number; h: number; vertical: boolean } | undefined;
+type Dragged = { kind: "field"; id: string } | { kind: "new"; make: () => Field | Section } | { kind: "section"; si: number } | { kind: "text"; ti: number } | { kind: "button" } | { kind: "block"; make: () => Block };
+
+const WIDTHS: [string, number | undefined][] = [["Auto", undefined], ["1/4", 3], ["1/3", 4], ["1/2", 6], ["2/3", 8], ["3/4", 9], ["Full", 12]];
+const FORMAT_NAMES: Record<string, string> = { number: "Whole number", amount: "Amount", phone: "Phone", account: "Account no.", cif: "C.I.F. (7 digits)", ref12: "Reference (12 digits)", fx8: "FX contract (8 digits)", fx2: "FX sequence (2 digits)", swift: "SWIFT address" };
+const pct = (v: number, of: number) => `${(v / of) * 100}%`;
+
+let host: CanvasHost, root: HTMLElement, laid: Laid | undefined, sel: Sel, zoom = 1, tab: "props" | "review" = "props", showAllLogic = false, preview = false;
+type HeadPart = "issuer" | "title" | "code" | "note" | "check" | "reset" | "rule";
+/** The header parts that are not text: the two buttons and the rule (selected, moved, shown or hidden; the buttons are renamed in the panel). */
+const isMovable = (p: HeadPart): p is "check" | "reset" | "rule" => p === "check" || p === "reset" || p === "rule";
+let headSel: HeadPart | undefined; // a part of the page header is selected (the issuer, title, form code, note, or the Check form / Reset form buttons); no question or section then
+let part: "label" | "box" | undefined; // a part of the selected question is selected (its label, or its answer box): the handles are that part's
+let hoverId: string | undefined; // the question the pointer is over: its links show (drawLogic only, never a full render)
+let inline: (() => void) | undefined; // sizes the open in-place editor again (the page was zoomed)
+const undo: string[] = [], redo: string[] = [];
+let typing = false; // an inspector box is being typed in: one undo step for the whole edit
+const autoKey = new WeakSet<Field>(); // new questions whose key follows their wording until the key is edited
+let picking: string | undefined; // choosing the question that decides this one: waiting for a click on it
+let pickSlot: { key: Key; i: number } | undefined; // the click fills this card of the question (none: a pop-up asks what the new "if" does)
+let ruleMsg: RulesCtx["message"]; // the message under a card ("2.1 already depends on this question, so it can't decide it.")
+let ruleList: RulesCtx["open"]; // the open list of questions on a card
+let thenPick: IfThen | undefined; // IF -> THEN: the card whose questions are being clicked on the page (picking is its deciding question)
+let freshCard: IfThen | undefined; // a card no question has joined yet
+let answersShown: Values = {}, previewKey: string | undefined; // IF -> THEN "Show this on the page": the answer the canvas draws the form with (none = the blank page; hidden blocks stay hidden)
+let ifMsg: RulesCtx["ifMessage"]; // the refusal under that card
+let ruleHint: { id: string; text: string } | undefined; // "Suggested: ..." after Only if... filled the first card
+let ruleNote: { id: string; text: string } | undefined; // what the rule pickers refused
+const remembered = (key: string) => { try { return localStorage.getItem(`cv-${key}`); } catch { return null; } };
+const remember = (key: string, v: string) => { try { localStorage.setItem(`cv-${key}`, v); } catch { /* not remembered */ } };
+let codeOpen = remembered("code") === "1";
+const LEFT_TABS = ["add", "layout", "pages", "versions"] as const;
+type LeftTab = typeof LEFT_TABS[number];
+let leftTab: LeftTab = LEFT_TABS.find(k => k === remembered("left-tab")) ?? "add";
+let outlineQ = ""; // the outline's search box
+const shortcuts = new Map<string, () => void>(); // single-letter keys of the Add tiles
+
+const t = () => host.form();
+/** In Base or a country version the edits go into a changes file, which cannot hold everything: what it cannot hold is switched off, with the reason, instead of offered and then undone. */
+const recorded = () => !!host.country?.();
+const whyNot = () => `This can't be changed here (${host.country?.()?.code}): change it in lc-form's form file.`;
+/** Whether a control is switched off: in Base or a country, when canRecord (countries/merge.ts, the one list the record path is tested against) says the file cannot hold the edit. */
+const off = (c: Control, to: Target = {}) => recorded() && !canRecord(c, to);
+const no = (c: Control, to: Target = {}) => (off(c, to) ? { disabled: true, title: whyNot() } : {});
+/** What a question is, for canRecord: one this version added itself carries its whole definition in the file. */
+const qTarget = (id: string): Target => ({ added: !!host.country?.()?.added.has(id) });
+const num = (id: string) => { const at = locate(t(), id); return at ? `${at.si + 1}.${at.qi + 1}` : "?"; };
+
+// ---- history
+function snapshot() {
+  undo.push(JSON.stringify(t()));
+  if (undo.length > 100) undo.shift();
+  redo.length = 0;
+}
+/** Every change goes through here: remember the form for Undo, change it, redraw. */
+function edit(change: (f: Template) => void, keepPanel = false) {
+  if (!typing) snapshot();
+  ruleMsg = ruleList = ruleHint = ruleNote = ifMsg = undefined;
+  change(t());
+  host.changed();
+  render(keepPanel);
+}
+function restore(from: string[], to: string[]) {
+  const prev = from.pop();
+  if (!prev) return;
+  ruleMsg = ruleList = ruleHint = ruleNote = ifMsg = undefined;
+  to.push(JSON.stringify(t()));
+  const form = t() as unknown as Record<string, unknown>; // changed in place: the studio holds this object
+  for (const k of Object.keys(form)) delete form[k];
+  Object.assign(form, JSON.parse(prev));
+  if (sel && !t().sections[sel.si]) sel = undefined;
+  if (sel?.id && !locate(t(), sel.id)) sel = { si: sel.si };
+  host.changed();
+  render();
+}
+
+// ---- new things
+const SAMPLE_OPTIONS = ["Yes", "No"];
+function newField(kind: Kind): Field {
+  const label = { text: "New question", long: "Details", date: "Date", radio: "Choose one", checks: "Tick all that apply", check: "Tick if it applies", select: "Choose from the list" }[kind];
+  const f: Field = { id: uniqueId(t(), label), label, kind };
+  if (kind === "text") Object.assign(f, { half: true, max: 35 });
+  if (hasOptions(kind)) f.options = [...SAMPLE_OPTIONS];
+  autoKey.add(f);
+  return f;
+}
+const NEW_SECTIONS: [string, () => Section][] = [
+  ["Section", () => ({ title: "New section", fields: [newField("text")] })],
+  ["Bank use section", () => ({ title: "For Bank Use Only", bankOnly: true, fields: [{ id: uniqueId(t(), "bank_reference"), label: "Bank reference", kind: "text", half: true, max: 35 }] })],
+  ["Signature section", () => ({ title: "Authorised Signature(s)", signoff: true, fields: [{ id: uniqueId(t(), "signatory_name"), label: "Name of authorised signatory", kind: "text", half: true, max: 35 }] })],
+];
+/** Where an added question goes: after the selected question, else at the end of the selected (or last) section. */
+function addField(f: Field) {
+  edit(form => {
+    if (!form.sections.length) form.sections.push({ title: "Details", fields: [] });
+    const at = sel?.id ? locate(form, sel.id) : undefined;
+    const si = at?.si ?? sel?.si ?? form.sections.length - 1;
+    form.sections[si].fields.splice(at ? at.qi + 1 : form.sections[si].fields.length, 0, f);
+    sel = { si, id: f.id };
+  });
+  focusLabel();
+}
+function addSection(s: Section, at = sel ? sel.si + 1 : t().sections.length) {
+  edit(form => { form.sections.splice(at, 0, s); sel = { si: at }; });
+}
+/** Adds the first button the section doesn't have yet (Check form, then Reset form, ...). */
+function addButton(si = sel?.si ?? t().sections.length - 1) {
+  const s = t().sections[si];
+  const next = (Object.keys(BUTTONS) as ButtonName[]).find(b => !s?.buttons?.includes(b));
+  if (!s || !next) return;
+  edit(() => { (s.buttons ??= []).push(next); sel = { si }; });
+}
+
+// ---- design blocks: images, headings, dividers, spacers, and the header logo
+const KIND_NAME = { image: "Image", heading: "Heading", divider: "Divider", spacer: "Spacer" } as const;
+const blockName = (b: Block) => (b.type === "image" ? `Image: ${b.alt || "no description"}` : b.type === "heading" ? `Heading: ${b.text}` : KIND_NAME[b.type]);
+/** Where a block is: its section and its place among that section's blocks. */
+function blockAt(id: string) {
+  for (let si = 0; si < t().sections.length; si++) {
+    const bi = t().sections[si].blocks?.findIndex(b => b.id === id) ?? -1;
+    if (bi >= 0) return { si, bi, block: t().sections[si].blocks![bi] };
+  }
+  return undefined;
+}
+/** A section's questions and blocks in the order the page shows them (a block sits above the question named by its `before`, or after the last one). */
+type Item = { block: Block } | { field: Field };
+function seqOf(s: Section): Item[] {
+  const at = (id?: string) => (s.blocks ?? []).filter(b => b.before === id || (id === undefined && !(b.before && s.fields.some(q => q.id === b.before))));
+  return [...s.fields.flatMap((q): Item[] => [...at(q.id).map(block => ({ block })), { field: q }]), ...at(undefined).map(block => ({ block }))];
+}
+/** Writes an order back: each block's `before` is the question that follows it, and the section's blocks are in that order. */
+function setSeq(s: Section, seq: Item[]) {
+  const blocks: Block[] = [];
+  seq.forEach((it, i) => {
+    if (!("block" in it)) return;
+    const next = seq.slice(i + 1).find((x): x is { field: Field } => "field" in x);
+    if (next) it.block.before = next.field.id; else delete it.block.before;
+    blocks.push(it.block);
+  });
+  if (blocks.length) s.blocks = blocks; else delete s.blocks;
+}
+/** Adds a block: at `at` (a section and the question it goes above; none: the end), else after the selected block or question, else at the end of the selected (or last) section. */
+function addBlock(b: Block, at?: { si: number; before?: string }) {
+  edit(f => {
+    if (!f.sections.length) f.sections.push({ title: "Details", fields: [] });
+    const cur = sel?.block ? blockAt(sel.block) : undefined, q = sel?.id ? locate(f, sel.id) : undefined;
+    const si = Math.min(at?.si ?? cur?.si ?? q?.si ?? (sel && !sel.logo && sel.text === undefined ? sel.si : f.sections.length - 1), f.sections.length - 1), sec = f.sections[si], seq = seqOf(sec);
+    const ix = at ? (at.before ? seq.findIndex(x => "field" in x && x.field.id === at.before) : -1)
+      : cur ? seq.findIndex(x => "block" in x && x.block.id === cur.block.id) + 1 : q ? seq.findIndex(x => "field" in x && x.field.id === q.field.id) + 1 : -1;
+    seq.splice(ix < 0 ? seq.length : ix, 0, { block: b });
+    setSeq(sec, seq);
+    sel = { si, block: b.id };
+  });
+}
+const newBlock = (type: "heading" | "divider" | "spacer"): Block => ({ id: uniqueBlockId(t(), type), ...(type === "heading" ? { type, text: "Heading", size: 14 as const } : type === "spacer" ? { type, h: 20 } : { type }) });
+const imageBlock = (p: { img: string; mime: "image/png" | "image/jpeg"; pw: number; ph: number }): Block => ({ id: uniqueBlockId(t(), "image"), type: "image", img: p.img, mime: p.mime, pw: p.pw, ph: p.ph, cols: 6, alt: "" });
+
+/** Pictures the person gave, through putImage (the one intake: checked, shrunk, stored). A refusal is said in its own plain words and adds nothing;
+ *  whenever the browser cannot keep pictures after the tab closes, that is said too. */
+async function takeImages(files: File[]) {
+  const got: Awaited<ReturnType<typeof putImage>>[] = [], said: string[] = [];
+  for (const file of files) {
+    try { got.push(await putImage(file)); } catch (e) { said.push((e as Error).message); }
+  }
+  if (got.length && storeStatus().sessionOnly) said.push("Images are kept only until this tab closes");
+  if (said.length) host.notify?.(said.join(" "), got.length < files.length);
+  return got;
+}
+async function addPictures(files: File[], at?: { si: number; before?: string }) {
+  for (const p of await takeImages(files)) addBlock(imageBlock(p), at);
+}
+async function setLogo(file?: File) {
+  const [p] = file ? await takeImages([file]) : [];
+  if (p) edit(f => { f.logo = { alt: "", ...f.logo, img: p.img, mime: p.mime, pw: p.pw, ph: p.ph }; sel = { si: 0, logo: true }; });
+}
+async function replaceImage(id: string, file?: File) {
+  const [p] = file ? await takeImages([file]) : [];
+  const b = p && blockAt(id)?.block;
+  if (b && b.type === "image") edit(() => { Object.assign(b, { img: p.img, mime: p.mime, pw: p.pw, ph: p.ph }); });
+}
+let imageIn: HTMLInputElement | undefined, imageDone: ((files: File[]) => void) | undefined;
+/** Opens the file picker (PNG or JPG); `done` gets the files chosen. */
+function chooseImages(multiple: boolean, done: (files: File[]) => void) {
+  if (!imageIn) return;
+  imageIn.multiple = multiple;
+  imageDone = done;
+  imageIn.value = "";
+  imageIn.click();
+}
+/** Pictures dropped on a page go into the nearest section, above the question under the pointer. */
+function dropPictures(e: DragEvent) {
+  const files = [...(e.dataTransfer?.files ?? [])];
+  if (!files.length || preview || !laid) return;
+  const at = pointAt(e), si = at && sectionAt(at.page, at.y);
+  if (!at || si === undefined) return void addPictures(files);
+  const mine = laid.questions.filter(q => q.si === si), under = mine.find(q => q.page === at.page && at.x >= q.x && at.x <= q.x + q.w && at.y >= q.y && at.y <= q.y + q.h); // (else the first question the pointer is above)
+  const before = (under ?? mine.find(q => q.page > at.page || (q.page === at.page && at.y > q.y)))?.id;
+  void addPictures(files, { si, before });
+}
+let pasteTimer: ReturnType<typeof setTimeout> | undefined;
+/** The browser's paste: files from the clipboard are pictures to add; anything else is the app's own clipboard. Not while typing in a box. */
+function onPaste(e: ClipboardEvent) {
+  if (root.hidden || !root.isConnected || preview || (e.target as Element | null)?.closest?.("input, textarea, select, [contenteditable]")) return;
+  clearTimeout(pasteTimer);
+  e.preventDefault();
+  const files = [...(e.clipboardData?.files ?? [])];
+  if (files.length) void addPictures(files); else paste();
+}
+
+// ---- mount
+export function mountCanvas(el: HTMLElement, h_: CanvasHost) {
+  host = h_;
+  root = el;
+  addEventListener("keydown", keys);
+  addEventListener("paste", onPaste);
+  addEventListener("keyup", e => { if (e.key === " ") { spaceDown = false; root.classList.remove("space"); } });
+  addEventListener("blur", () => { spaceDown = false; root.classList.remove("space"); });
+  new ResizeObserver(() => sizePages()).observe(el);
+  // Alt held: the label and the answer box of any question can be clicked on their own (the parts are inert otherwise, until the question is selected)
+  addEventListener("keydown", e => { if (e.key === "Alt") root.classList.add("alt"); });
+  addEventListener("keyup", e => { if (e.key === "Alt") root.classList.remove("alt"); });
+  addEventListener("blur", () => root.classList.remove("alt"));
+  // the controls that live in the top bar (index.html)
+  const $ = (id: string) => document.getElementById(id)!;
+  $("cvUndo").onclick = () => restore(undo, redo);
+  $("cvRedo").onclick = () => restore(redo, undo);
+  $("cvZoomOut").onclick = () => setZoom(zoom / 1.2);
+  $("cvZoomIn").onclick = () => setZoom(zoom * 1.2);
+  $("cvZoom").onclick = $("cvFit").onclick = () => setZoom(1);
+  $("cvCodeBtn").onclick = () => toggleCode();
+  $("mDesign").onclick = () => setPreview(false);
+  $("mPrev").onclick = () => setPreview(true);
+}
+
+/** Preview: the form as it will look, without handles, links or a selection (and without the panels). */
+function setPreview(on: boolean) {
+  preview = on;
+  root.classList.toggle("preview", on);
+  document.getElementById("modeSeg")!.dataset.m = on ? "p" : "d";
+  document.getElementById("mDesign")!.setAttribute("aria-pressed", String(!on));
+  document.getElementById("mPrev")!.setAttribute("aria-pressed", String(on));
+  if (picking) stopPick();
+  if (on) select(undefined);
+  else drawLogic();
+  sizePages(); // the pages have the whole width in Preview
+}
+
+/** Makes `next` the form (a saved version): one undo step. The studio records it in the changes files like any edit. */
+export function applyForm(next: Template) {
+  edit(f => { const o = f as unknown as Record<string, unknown>; for (const k of Object.keys(o)) delete o[k]; Object.assign(o, structuredClone(next)); sel = headSel = undefined; });
+}
+/** Sets the form code (the version in it, from Make default): one undo step, recorded like any edit. */
+export function setFormCode(code: string) { edit(f => { f.formCode = code; }); }
+/** Selects nothing (a different form was opened). */
+export function resetCanvas() { answersShown = {}; previewKey = undefined; sel = headSel = undefined; ruleMsg = ruleList = ruleHint = ruleNote = ifMsg = undefined; freshCard = thenPick = undefined; undo.length = redo.length = 0; }
+
+export function render(keepPanel = false) {
+  if (sel?.block && !blockAt(sel.block)) sel = t().sections[sel.si] ? { si: sel.si } : undefined; // a block that is gone (undone, or deleted)
+  if (sel?.logo && !t().logo) sel = undefined;
+  if (sel?.text !== undefined && !t().texts?.[sel.text]) sel = undefined; // words that are gone (undone, or deleted)
+  laid = layout(t(), answersShown);
+  const issues = review(t(), laid);
+  if (!root.firstChild) build();
+  drawPages();
+  drawOutline();
+  drawVersionsTab();
+  document.querySelectorAll<HTMLButtonElement>(".cv-kind[data-needs-file]").forEach(b => { // what a changes file cannot hold (section buttons) is switched off in Base and a country
+    if (b.dataset.was === undefined) b.dataset.was = b.title;
+    b.disabled = off((b.dataset.needsFile || "section-new") as Control);
+    b.title = b.disabled ? whyNot() : b.dataset.was;
+  });
+  if (!keepPanel) drawPanel(issues);
+  else updateReviewCount(issues);
+  if (codeOpen) { showCode(codeText()); markSelection(); }
+}
+
+const codeText = () => formFile(t(), host.values(), t().pdfName, t().file ?? formFileName(t()));
+/** The code was edited and reads: it becomes the form (changed in place: the studio holds this object). */
+function applyCode(code: string) {
+  const read = readFormFile(code);
+  snapshot();
+  const form = t() as unknown as Record<string, unknown>, keep = { file: t().file };
+  for (const k of Object.keys(form)) delete form[k];
+  Object.assign(form, read.template, keep, read.pdfName ? { pdfName: read.pdfName } : {});
+  host.setValues(read.defaults);
+  if (sel && !t().sections[sel.si]) sel = undefined;
+  if (sel?.id && !locate(t(), sel.id)) sel = { si: sel.si };
+  host.changed();
+  render();
+}
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function markSelection() {
+  if (!codeOpen) return;
+  if (sel?.id) markLine(new RegExp(`^\\s*\\w+\\(${escapeRe(JSON.stringify(sel.id))}`));
+  else if (sel) markLine(new RegExp(`^\\s*section\\(${escapeRe(JSON.stringify(t().sections[sel.si]?.title ?? ""))}`));
+  else markLine();
+}
+function toggleCode(open = !codeOpen) {
+  codeOpen = open;
+  remember("code", open ? "1" : "0");
+  root.classList.toggle("code-open", open);
+  document.getElementById("cvCodeBtn")!.setAttribute("aria-pressed", String(open));
+  if (open) { showCode(codeText()); markSelection(); }
+  refitAll(); // the form file takes its room (the panels give way), then the pages fit what is left
+  sizePages();
+}
+
+/** The canvas keeps at least this much width, whatever the panels ask for. */
+const STAGE_MIN = 420, CV_PAD = 20;
+/** A divider between a panel and the pages (src/resizer.ts): sets the CSS width `--name` on the canvas, within its own limits and the room the window leaves. */
+function divider(name: string, pane: HTMLElement, label: string, min: number, max: number, def: number, grow: 1 | -1) {
+  const others = () => [...root.children].filter(c => c !== pane && !c.classList.contains("cv-stage")).reduce((n, c) => n + (c as HTMLElement).offsetWidth, 0); // the other panels and the dividers showing
+  return resizer({
+    label, min, def, grow, className: `cv-split ${name}`, store: `cv-${name}`,
+    max: () => roomFor(max, root.clientWidth - CV_PAD, others(), STAGE_MIN),
+    get: () => pane.getBoundingClientRect().width,
+    set: w => root.style.setProperty(`--${name}`, `${w}px`),
+    onChange: sizePages,
+  });
+}
+
+let zoomPill: HTMLElement | undefined;
+function build() {
+  const add = h("div", { className: "cv-pane", id: "cvAddPane", role: "tabpanel", "aria-labelledby": "cvTabAdd" },
+    h("p", { className: "cv-intro" }, "Add a question to the page."),
+    h("div", { className: "cv-kinds" }, ...(Object.keys(KINDS) as Kind[]).map(k => paletteItem(KINDS[k], glyph(k), () => newField(k), f => addField(f as Field), false, k === "text" ? "t" : k === "check" ? "c" : undefined))),
+    h("hr", { className: "cv-dvd" }),
+    h("div", { className: "cv-kinds" }, ...NEW_SECTIONS.map(([name, make]) => paletteItem(name, glyph(name), make, s => addSection(s as Section), true, name === "Signature section" ? "s" : undefined)), buttonItem()),
+    h("hr", { className: "cv-dvd" }),
+    h("div", { className: "cv-gname", id: "cvDesignName" }, "Design"),
+    h("div", { className: "cv-kinds", id: "cvDesign", role: "group", "aria-labelledby": "cvDesignName" },
+      designTile("Image", "Add a picture (PNG or JPG) after the selected question. You can also drop or paste pictures on the page.", () => chooseImages(true, files => void addPictures(files))),
+      designTile("Heading", "Add a heading line. Or drag it onto the page.", () => { addBlock(newBlock("heading")); focusLabel(); }, () => newBlock("heading")),
+      designTile("Divider", "Add a thin line across the section. Or drag it onto the page.", () => addBlock(newBlock("divider")), () => newBlock("divider")),
+      designTile("Spacer", "Add blank space between questions. Or drag it onto the page.", () => addBlock(newBlock("spacer")), () => newBlock("spacer")),
+      designTile("Logo", "Header logo: a picture at the top of every page (PNG or JPG).", () => chooseImages(false, files => void setLogo(files[0])))),
+    h("input", { type: "file", id: "cvImageIn", accept: "image/png,image/jpeg", hidden: true, "aria-label": "Choose a picture", onchange: () => {
+      const files = [...(imageIn!.files ?? [])], done = imageDone;
+      imageDone = undefined;
+      imageIn!.value = "";
+      if (files.length) done?.(files);
+    } }),
+    h("p", { className: "cv-hint" }, "Drag onto a page, or click to add after the selected question."),
+  );
+  imageIn = add.querySelector<HTMLInputElement>("#cvImageIn")!;
+  const layout = h("div", { className: "cv-pane", id: "cvLayoutPane", role: "tabpanel", "aria-labelledby": "cvTabLayout" },
+    h("div", { className: "cv-sbox" }, searchIcon(), h("input", { id: "cvSearch", type: "search", "aria-label": "Search questions", placeholder: "Search questions", autocomplete: "off", oninput: (e: Event) => { outlineQ = (e.target as HTMLInputElement).value; drawOutline(); } }), h("kbd", {}, "/")),
+    h("ol", { className: "cv-outline", id: "cvOutline" }),
+    h("div", { className: "cv-emp", id: "cvOutlineEmpty", hidden: true }),
+  );
+  const pages = h("div", { className: "cv-pane", id: "cvPagesPane", role: "tabpanel", "aria-labelledby": "cvTabPages" }, h("div", { className: "cv-thumbs", id: "cvThumbs" }), h("button", { type: "button", className: "cv-small cv-addpg", id: "cvAddPage", title: BLANK_WHY, disabled: true }, "Add blank page"));
+  const versions = h("div", { className: "cv-pane", id: "cvVersionsPane", role: "tabpanel", "aria-labelledby": "cvTabVersions" });
+  const tabBtn = (k: LeftTab, name: string, d: string, ...extra: Node[]) => h("button", { type: "button", role: "tab", id: `cvTab${name}`, className: "cv-ltab", "aria-label": name, "aria-controls": `cv${name}Pane`, onclick: () => setLeftTab(k) }, icon(d), h("span", { className: "cv-tx" }, name), ...extra);
+  const ltabs = h("div", { className: "cv-ltabs", role: "tablist", "aria-label": "Left panel sections", onkeydown: (e: KeyboardEvent) => {
+    const i = LEFT_TABS.indexOf(leftTab), to = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? LEFT_TABS.length - 1 : undefined;
+    if (to === undefined) return;
+    e.preventDefault();
+    setLeftTab(LEFT_TABS[(to + LEFT_TABS.length) % LEFT_TABS.length], true);
+  } },
+    tabBtn("add", "Add", "M12 5v14M5 12h14"),
+    tabBtn("layout", "Layout", "M12 3 3 8l9 5 9-5-9-5zM3 13l9 5 9-5"),
+    tabBtn("pages", "Pages", "M7 3h8l4 4v14H7zM15 3v4h4", h("span", { className: "cv-count", id: "cvPageCount" })),
+    tabBtn("versions", "Versions", "M12 7v5l3 2M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4"),
+  );
+  root.classList.toggle("code-open", codeOpen);
+  document.getElementById("cvCodeBtn")!.setAttribute("aria-pressed", String(codeOpen));
+  const left = h("aside", { className: "cv-left", "aria-label": "Add, layout, pages and versions" }, ltabs, add, layout, pages, versions);
+  const code = h("div", { className: "cv-code" }, codePane({
+    apply: applyCode,
+    pick: ({ id, title }) => {
+      const at = id ? locate(t(), id) : undefined, si = at?.si ?? t().sections.findIndex(s => s.title === title);
+      if (si < 0) return;
+      select(at ? { si, id } : { si });
+      scrollTo(si, at ? id : undefined);
+    },
+  }));
+  const right = h("aside", { className: "cv-right", "aria-label": "Properties and review" },
+    h("div", { className: "cv-tabs", role: "tablist" },
+      h("button", { type: "button", role: "tab", id: "cvTabProps", onclick: () => { tab = "props"; render(); } }, "Properties"),
+      h("button", { type: "button", role: "tab", id: "cvTabReview", onclick: () => { tab = "review"; render(); } }, "Review ", h("span", { className: "cv-count", id: "cvCount" })),
+    ),
+    h("div", { className: "cv-panel", id: "cvPanel", role: "tabpanel" }),
+  );
+  root.replaceChildren(
+    left,
+    divider("left-w", left, "Resize the left panel", 200, 420, 260, 1),
+    code,
+    divider("code-w", code, "Resize the form file", 280, 900, 420, 1),
+    h("div", { className: "cv-stage" },
+      h("div", { className: "cv-view" },
+        // floats over the pages (an overlay, never in the flow: picking moves nothing)
+        h("div", { className: "cv-pickbar", id: "cvPickBar", role: "status", hidden: true }),
+        // the selection's numbers and tools: a glass toolbar floating over the top of the pages (the pages start below it), shown only with a selection
+        h("div", { className: "cv-over", hidden: true }, h("span", { id: "cvStat", className: "cv-stat-bar" }), h("div", { className: "cv-selbar", id: "cvSelBar" })),
+        h("div", { className: "cv-topband" }),
+        h("span", { id: "cvPages", className: "sr" }),
+        h("div", { className: "cv-scroll", id: "cvScroll", onpointerover: (e: PointerEvent) => { const id = (e.target as HTMLElement).closest<HTMLElement>(".cv-q")?.dataset.id; if (id !== hoverId) { hoverId = id; drawLogic(); } }, oncontextmenu: contextMenu,
+          ondragover: (e: DragEvent) => { if (!e.dataTransfer?.types.includes("Files")) return; e.preventDefault(); (e.currentTarget as HTMLElement).classList.add("dropping"); },
+          ondragleave: (e: DragEvent) => (e.currentTarget as HTMLElement).classList.remove("dropping"),
+          ondrop: (e: DragEvent) => { (e.currentTarget as HTMLElement).classList.remove("dropping"); if (!e.dataTransfer?.files.length) return; e.preventDefault(); e.stopPropagation(); dropPictures(e); },
+          onpointerleave: () => { if (hoverId) { hoverId = undefined; drawLogic(); } }, onpointerdown: (e: PointerEvent) => { if ((e.target as HTMLElement).closest(".cv-hit, .cv-pop, .cv-float, .cv-inline-edit")) return; if (picking) return stopPick(); select(undefined); } }),
+        // floats over the pages' top right corner: showing it moves nothing
+        h("div", { className: "cv-toast", id: "cvToast", role: "status", "aria-live": "polite" }),
+        h("label", { className: "cv-tool" }, h("input", { type: "checkbox", id: "cvShowAll", checked: showAllLogic, onchange: (e: Event) => { showAllLogic = (e.target as HTMLInputElement).checked; drawLogic(); } }), "Show all conditions"),
+      ),
+    ),
+    divider("panel-w", right, "Resize the properties panel", 260, 480, 300, -1),
+    right,
+  );
+  zoomPill ??= document.querySelector<HTMLElement>(".zg") ?? undefined; // the zoom buttons float top left of the page area (they keep their ids and handlers); kept in a variable, so a rebuilt view gets the same pill back instead of finding it gone
+  if (zoomPill) { zoomPill.classList.add("cv-zoom"); root.querySelector(".cv-view")!.append(zoomPill); }
+  refitAll(); // now the panels are in place, the room each may take is known
+  setLeftTab(leftTab);
+  zoomAndPan(document.getElementById("cvScroll")!);
+}
+
+/** Ctrl/Cmd + wheel zooms; Space + drag or a middle-button drag pans. */
+let spaceDown = false;
+function zoomAndPan(scroll: HTMLElement) {
+  scroll.addEventListener("wheel", e => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); } }, { passive: false });
+  scroll.addEventListener("pointerdown", e => {
+    if (!(e.button === 1 || (e.button === 0 && spaceDown))) return;
+    e.preventDefault();
+    e.stopPropagation(); // not a click on a box
+    const x0 = e.clientX, y0 = e.clientY, left = scroll.scrollLeft, top = scroll.scrollTop;
+    scroll.setPointerCapture(e.pointerId);
+    scroll.classList.add("panning");
+    const move = (ev: PointerEvent) => { scroll.scrollLeft = left - (ev.clientX - x0); scroll.scrollTop = top - (ev.clientY - y0); };
+    const up = () => { scroll.classList.remove("panning"); scroll.removeEventListener("pointermove", move); scroll.removeEventListener("pointerup", up); scroll.removeEventListener("pointercancel", up); };
+    scroll.addEventListener("pointermove", move);
+    scroll.addEventListener("pointerup", up);
+    scroll.addEventListener("pointercancel", up);
+  }, true);
+}
+
+const svgEl = (d: string, size: number) => {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("width", String(size)); svg.setAttribute("height", String(size)); svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = `<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
+  return svg;
+};
+const icon = (d: string) => svgEl(d, 16);
+const searchIcon = () => svgEl("M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zm9 16-4-4", 16);
+
+/** The top bar's save icon: show the Versions tab (the left panel cannot be collapsed, only resized). */
+export const showVersions = () => setLeftTab("versions", true);
+function setLeftTab(k: LeftTab, focus = false) {
+  leftTab = k;
+  remember("left-tab", k);
+  LEFT_TABS.forEach(x => {
+    const b = document.getElementById(`cvTab${x[0].toUpperCase()}${x.slice(1)}`) as HTMLButtonElement, on = x === k;
+    b.setAttribute("aria-selected", String(on));
+    b.tabIndex = on ? 0 : -1;
+    if (on && focus) b.focus();
+    (document.getElementById(b.getAttribute("aria-controls")!) as HTMLElement).hidden = !on;
+  });
+  drawVersionsTab();
+}
+/** The Versions tab is drawn only while it is showing (every edit redraws it then: what Reset to default would do depends on the form). */
+function drawVersionsTab() {
+  const pane = document.getElementById("cvVersionsPane");
+  if (leftTab === "versions" && pane && host.versions) drawVersions(pane, host.versions);
+}
+
+// ---- the Pages tab: small copies of the pages. Redrawn 150ms after the last edit, and only the pages whose drawing changed.
+let thumbTimer: ReturnType<typeof setTimeout> | undefined, thumbSrc: string[] = [], thumbShown: string[] = [], thumbRenders = 0;
+function drawThumbs(svgs: string[]) {
+  thumbSrc = svgs;
+  document.getElementById("cvPageCount")!.textContent = String(svgs.length);
+  document.getElementById("cvTabPages")!.setAttribute("aria-label", `Pages, ${svgs.length}`);
+  clearTimeout(thumbTimer);
+  if (!thumbShown.length) flushThumbs(); else thumbTimer = setTimeout(flushThumbs, 150);
+}
+function flushThumbs() {
+  const box = document.getElementById("cvThumbs");
+  if (!box) return;
+  thumbSrc.forEach((svg, p) => {
+    let w = box.children[p] as HTMLElement | undefined;
+    if (!w) { w = thumb(p); box.append(w); }
+    const th = w.firstElementChild!;
+    if (thumbShown[p] !== svg) { th.firstElementChild!.innerHTML = svg; thumbShown[p] = svg; box.dataset.renders = String(++thumbRenders); }
+  });
+  while (box.children.length > thumbSrc.length) box.lastElementChild!.remove();
+  thumbShown.length = thumbSrc.length;
+}
+
+// ---- page operations (the thumbnails' menu). The layout flows sections down the pages (a section may start a page: new_page); it does not read
+// Section.frame or Template.pages, so the page a section is on is what laid says, and "hand-placed" pages (every section framed) are the only ones that can move.
+const FLOW_WHY = "This page flows automatically; use the section's 'Start on a new page' option.";
+const BLANK_WHY = "A blank page can't be added here: pages are drawn only for the sections on them (give a section 'Start on a new page' instead).";
+const pageSecs = (p: number) => [...new Set(laid!.sections.filter(s => s.page === p).map(s => s.si))];
+/** The sections that begin on page p (not the ones continuing from the page before). */
+const startsOn = (p: number) => pageSecs(p).filter(si => laid!.sections.find(s => s.si === si)!.page === p);
+const isQrPage = (p: number) => p > laid!.lastQuestionPage;
+const handPlaced = (p: number) => { const sis = pageSecs(p); return sis.length > 0 && sis.every(si => !!t().sections[si].frame); };
+const pageWhy = (p: number) => off("section-page") ? whyNot() : isQrPage(p) ? "The QR code pages are made by the form." : undefined;
+function dupPageWhy(p: number) {
+  const starts = startsOn(p);
+  return pageWhy(p) ?? (!starts.length ? "No section starts on this page." : starts.some(si => laid!.sections.some(s => s.si === si && s.page !== p)) ? "A section on this page runs on to the next page." : undefined);
+}
+function movePageWhy(from: number, to: number) {
+  if (to === from) return undefined;
+  const bad = pageWhy(from) ?? (to < 0 ? "This is the first page." : isQrPage(to) ? "This is the last page." : undefined);
+  if (bad) return bad;
+  for (let p = Math.min(from, to); p <= Math.max(from, to); p++) if (!handPlaced(p)) return FLOW_WHY;
+  return undefined;
+}
+function deletePageWhy(p: number) {
+  return pageWhy(p) ?? (p === 0 ? "The first page can't be deleted." : t().sections[startsOn(p)[0]]?.new_page ? undefined : "This page starts only because the one before it is full: move or delete its sections instead.");
+}
+/** One page to another place (the pages between shift by one): only when every page involved is hand-placed. */
+function movePage(from: number, to: number) {
+  const why = movePageWhy(from, to);
+  if (why) return toast(why);
+  if (to === from) return;
+  edit(f => { for (const s of f.sections) if (s.frame) { const k = s.frame.page; s.frame.page = k === from ? to : from < to && k > from && k <= to ? k - 1 : from > to && k >= to && k < from ? k + 1 : k; } });
+  toast(`Moved page ${from + 1} to ${to + 1}`);
+}
+/** A copy of the sections that begin on page p, right after them; it starts a page of its own, and the page after it keeps starting where it did. */
+function duplicatePage(p: number) {
+  const why = dupPageWhy(p);
+  if (why) return toast(why);
+  const starts = startsOn(p), last = starts[starts.length - 1];
+  edit(f => {
+    const copies = cloneSections(f, starts.map(si => f.sections[si]));
+    copies[0].new_page = true;
+    f.sections.splice(last + 1, 0, ...copies);
+    const next = f.sections[last + 1 + copies.length];
+    if (next && laid!.sections.find(s => s.si === last + 1)?.page === p + 1) next.new_page = true;
+    sel = { si: last + 1 };
+  });
+  toast(`Duplicated page ${p + 1}`);
+}
+/** Page p's sections join the page before: the first one stops starting a page. (If the page before is full they flow on, and the page stays.) */
+function deletePage(p: number) {
+  const why = deletePageWhy(p), first = startsOn(p)[0], before = laid!.pages.length;
+  if (why) return toast(why);
+  edit(f => { delete f.sections[first].new_page; sel = { si: first }; });
+  toast(laid!.pages.length < before ? `Page ${p + 1} removed` : `Page ${p + 1} is still needed: the page before it is full`);
+}
+function pageMenu(p: number, at: HTMLElement | { x: number; y: number }) {
+  const r = at instanceof HTMLElement ? at.getBoundingClientRect() : undefined, x = r ? r.left : (at as { x: number }).x, y = r ? r.bottom + 4 : (at as { y: number }).y;
+  openMenu(x, y, [
+    { label: "Duplicate page", run: () => duplicatePage(p), off: dupPageWhy(p) },
+    { label: "Move up", kbd: "Alt+↑", run: () => movePage(p, p - 1), off: movePageWhy(p, p - 1) },
+    { label: "Move down", kbd: "Alt+↓", run: () => movePage(p, p + 1), off: movePageWhy(p, p + 1) },
+    { label: "Add blank page", run: () => {}, off: off("section-page") ? whyNot() : BLANK_WHY },
+    { label: "Delete page…", danger: true, off: deletePageWhy(p), run: () => openMenu(x, y, [
+      { label: "Move its sections to the previous page", run: () => deletePage(p) },
+      { label: "Cancel", run: () => {} },
+    ], `Delete page ${p + 1}? Its ${startsOn(p).length === 1 ? "section" : "sections"} will join page ${p}.`) },
+  ]);
+}
+let dragged = false; // a thumbnail was just dragged: the click that follows the release does not scroll
+/** A page thumbnail (the button) and its "..." menu button. Drag the thumbnail to reorder (the same rules as Move up / down). */
+function thumb(p: number) {
+  const th = h("button", { type: "button", className: "cv-th", "aria-label": `Page ${p + 1}`, title: `Go to page ${p + 1}`,
+    onclick: () => { if (!dragged) document.querySelector(`.cv-page[data-page="${p}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" }); },
+    onkeydown: (e: KeyboardEvent) => { if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); e.stopPropagation(); movePage(p, p + (e.key === "ArrowUp" ? -1 : 1)); } },
+    onpointerdown: (e: PointerEvent) => dragThumb(e, th, p),
+  }, h("div", { className: "cv-tp" }), h("span", { className: "cv-cap" }, `Page ${p + 1}`));
+  const more = h("button", { type: "button", className: "cv-thmore", "aria-label": `Page ${p + 1} actions`, "aria-haspopup": "menu", title: "Page actions", onclick: () => pageMenu(p, more) }, "⋯");
+  return h("div", { className: "cv-thw", "data-p": String(p), oncontextmenu: (e: MouseEvent) => { e.preventDefault(); if (e.button === 2) pageMenu(p, { x: e.clientX, y: e.clientY }); } }, th, more);
+}
+function dragThumb(e: PointerEvent, th: HTMLElement, from: number) {
+  if (e.button !== 0) return;
+  const x0 = e.clientX, y0 = e.clientY;
+  let ghost: HTMLElement | undefined, to = from;
+  const clear = () => document.querySelectorAll(".cv-thw.drop-before, .cv-thw.drop-after").forEach(x => x.classList.remove("drop-before", "drop-after"));
+  track(e, th, ev => {
+    if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+    ghost ??= document.body.appendChild(h("div", { className: "cv-ghost" }, `Page ${from + 1}`));
+    Object.assign(ghost.style, { left: `${ev.clientX + 12}px`, top: `${ev.clientY + 10}px` });
+    clear();
+    const w = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>(".cv-thw");
+    to = w ? +w.dataset.p! : from;
+    if (w && to !== from) w.classList.add(to > from ? "drop-after" : "drop-before");
+  }, ok => {
+    ghost?.remove();
+    clear();
+    if (!ghost) return;
+    dragged = true;
+    setTimeout(() => { dragged = false; });
+    if (ok) movePage(from, to);
+  });
+}
+
+// ---- clipboard, duplicate, and the context menu
+type Clip = { kind: "field"; data: Field } | { kind: "section"; data: Section } | { kind: "block"; data: Block };
+let clip: Clip | undefined; // the app's own clipboard: what ⌘C took, copied again (fresh keys) at every paste
+const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+function toast(msg: string) {
+  const el = document.getElementById("cvToast");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+}
+/** Pasting a section adds a section, which Base and a country cannot hold; one question is held (it is added with its whole definition). */
+const pasteWhy = () => !clip ? "Nothing copied yet." : clip.kind === "section" && off("section-new") ? whyNot() : undefined;
+const dupWhy = (s: NonNullable<Sel>) => (!s.id && !s.block && !s.logo && s.text === undefined && off("section-new") ? whyNot() : undefined);
+function copySel() {
+  if (!sel) return toast("Select a question or a section to copy.");
+  if (sel.logo) return toast("The logo can't be copied: there is one logo.");
+  if (sel.text !== undefined) return toast("Printed text can't be copied.");
+  if (sel.block) {
+    const b = blockAt(sel.block)!.block;
+    clip = { kind: "block", data: structuredClone(b) };
+    try { void navigator.clipboard?.writeText(JSON.stringify(clip)).catch(() => {}); } catch { /* the app's own clipboard still holds it */ }
+    return toast(`Copied ${blockName(b)}`);
+  }
+  const f = sel.id ? locate(t(), sel.id)?.field : undefined, s = t().sections[sel.si];
+  clip = f ? { kind: "field", data: structuredClone(f) } : { kind: "section", data: structuredClone(s) };
+  try { void navigator.clipboard?.writeText(JSON.stringify(clip)).catch(() => {}); } catch { /* the app's own clipboard still holds it; the system one is never read */ }
+  toast(f ? `Copied ${num(f.id)} ${f.label}` : `Copied section ${sel.si + 1} ${s.title}`);
+}
+/** The page showing in the middle of the canvas (a question page). */
+function currentPage() {
+  const sc = document.getElementById("cvScroll")!, mid = sc.getBoundingClientRect().top + sc.clientHeight / 2;
+  const i = [...sc.querySelectorAll<HTMLElement>(".cv-page")].findIndex(pg => pg.getBoundingClientRect().bottom > mid);
+  return Math.min(Math.max(i, 0), laid!.lastQuestionPage);
+}
+const lastSectionOn = (p: number) => Math.max(-1, ...laid!.sections.filter(s => s.page === p).map(s => s.si));
+/** Pastes after the selected question, into the selected section, or (nothing selected) at the end of the current page's last section; `to` says where instead. One undo step. */
+function paste(to?: { si?: number; id?: string; page?: number }) {
+  const why = pasteWhy();
+  if (why) return toast(why === "Nothing copied yet." ? `Nothing copied yet. Select a question or a section and press ${MOD}C.` : why);
+  const c = clip!, ref = to ?? (sel ? { si: sel.si, id: sel.id } : { page: currentPage() });
+  const si = ref.si ?? lastSectionOn(ref.page ?? 0);
+  if (c.kind === "block") { // a copy with a fresh id, after the selected question (or block), or in the section asked for
+    const q = ref.id ? locate(t(), ref.id) : undefined, secs = t().sections;
+    addBlock({ ...structuredClone(c.data), id: uniqueBlockId(t(), c.data.id) } as Block, to || !sel?.block ? (q ? { si: q.si, before: secs[q.si].fields[q.qi + 1]?.id } : { si: Math.max(0, Math.min(si, secs.length - 1)) }) : undefined);
+    return toast(`Pasted ${blockName(c.data)}`);
+  }
+  edit(f => {
+    if (c.kind === "section") {
+      const at = f.sections.length ? Math.min(si, f.sections.length - 1) + 1 : 0;
+      f.sections.splice(at, 0, cloneSections(f, [c.data])[0]);
+      sel = { si: at };
+      return;
+    }
+    if (!f.sections.length) f.sections.push({ title: "Details", fields: [] });
+    const [copy] = cloneFields(f, [c.data]).fields, at = ref.id ? locate(f, ref.id) : undefined, to_ = at?.si ?? Math.max(0, Math.min(si, f.sections.length - 1));
+    f.sections[to_].fields.splice(at ? at.qi + 1 : f.sections[to_].fields.length, 0, copy);
+    sel = { si: to_, id: copy.id };
+  });
+  scrollTo(sel!.si, sel!.id);
+  toast(sel!.id ? `Pasted as ${num(sel!.id)}` : `Pasted section as ${sel!.si + 1}`);
+}
+
+type MenuItem = { label: string; run: () => void; kbd?: string; off?: string; danger?: boolean };
+let closeMenu: (() => void) | undefined;
+/** A glass menu over the page at (x, y), kept inside the window (fixed: it moves nothing). Arrows move, Enter chooses, Esc or a click outside closes. An item that is off says why in its tooltip. */
+function openMenu(x: number, y: number, items: MenuItem[], note?: string) {
+  closeMenu?.();
+  const back = document.activeElement as HTMLElement | null;
+  const btns = items.map(it => h("button", { type: "button", role: "menuitem", tabIndex: -1, className: it.danger ? "danger" : "", title: it.off ?? "", "aria-disabled": String(!!it.off),
+    onclick: () => { if (it.off) return; close(false); it.run(); } }, it.label, it.kbd ? h("kbd", {}, it.kbd) : null));
+  const menu = h("div", { className: "cv-menu", role: "menu" }, ...(note ? [h("p", { className: "cv-menu-note" }, note)] : []), ...btns);
+  const away = (e: Event) => { if (!menu.contains(e.target as Node)) close(false); };
+  const shut = () => close(false);
+  function close(refocus = true) {
+    menu.remove();
+    closeMenu = undefined;
+    removeEventListener("pointerdown", away, true); removeEventListener("scroll", shut, true); removeEventListener("blur", shut); removeEventListener("resize", shut);
+    if (refocus && back?.isConnected) back.focus();
+  }
+  menu.onkeydown = e => {
+    e.stopPropagation(); // the canvas's own keys (Delete, arrows) must not act while a menu is open
+    const i = btns.indexOf(document.activeElement as HTMLButtonElement), n = btns.length;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); btns[(i + (e.key === "ArrowDown" ? 1 : -1) + n) % n].focus(); }
+    else if (e.key === "Home" || e.key === "End") { e.preventDefault(); btns[e.key === "Home" ? 0 : n - 1].focus(); }
+    else if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); close(); }
+  };
+  addEventListener("pointerdown", away, true); addEventListener("scroll", shut, true); addEventListener("blur", shut); addEventListener("resize", shut);
+  closeMenu = close;
+  document.body.append(menu);
+  const r = menu.getBoundingClientRect();
+  Object.assign(menu.style, { left: `${Math.max(8, Math.min(x, innerWidth - r.width - 8))}px`, top: `${Math.max(8, Math.min(y, innerHeight - r.height - 8))}px` });
+  (btns.find(b => b.getAttribute("aria-disabled") === "false") ?? btns[0]).focus();
+}
+/** "Combine into one box with lines" / "Split into separate questions" for a question: what it would do (undefined: it cannot). A later line of a combined box splits its box. */
+function linesAct(id: string): { label: string; short: string; combined: boolean; run: () => void } | undefined {
+  const at = locate(t(), id);
+  if (!at) return undefined;
+  const fields = t().sections[at.si].fields, lead = fields.find(q => q.lines?.includes(id) || (q.id === id && q.lines?.length));
+  if (lead) return { label: "Split into separate questions", short: "Split", combined: true, run: () => edit(() => { delete lead.lines; }) };
+  const run = lineRun(fields, at.qi);
+  return run.length ? { label: "Combine into one box with lines", short: "Combine", combined: false, run: () => edit(() => { at.field.lines = run; }) } : undefined;
+}
+/** Copy, Paste, Duplicate, Lock and Delete for a question or a section. */
+function itemsFor(s: NonNullable<Sel>): MenuItem[] {
+  if (s.text !== undefined) return [{ label: "Delete", danger: true, kbd: "Del", run: deleteSelection }];
+  if (s.logo) return [{ label: "Replace logo", run: () => chooseImages(false, files => void setLogo(files[0])) }, { label: "Remove logo", danger: true, kbd: "Del", run: deleteSelection }];
+  if (s.block) return [
+    { label: "Copy", kbd: `${MOD}C`, run: copySel },
+    { label: "Paste", kbd: `${MOD}V`, run: () => paste(), off: pasteWhy() },
+    { label: "Duplicate", kbd: `${MOD}D`, run: duplicate },
+    { label: "Delete", kbd: "Del", danger: true, run: deleteSelection },
+  ];
+  return [
+    { label: "Copy", kbd: `${MOD}C`, run: copySel },
+    { label: "Paste", kbd: `${MOD}V`, run: () => paste(), off: pasteWhy() },
+    { label: "Duplicate", kbd: `${MOD}D`, run: duplicate, off: dupWhy(s) },
+    ...(s.id && linesAct(s.id) ? [{ label: linesAct(s.id)!.label, run: linesAct(s.id)!.run, off: off("question-lines") ? whyNot() : undefined }] : []),
+    { label: isLocked(s) ? "Unlock" : "Lock", run: () => toggleLock(s) },
+    { label: "Delete", kbd: "Del", danger: true, run: deleteSelection, off: !s.id && off("section-delete") ? whyNot() : undefined },
+  ];
+}
+/** The section a point of a page is in, or the nearest one on it. */
+function sectionAt(p: number, y: number) {
+  const on = laid!.sections.filter(s => s.page === p), gap = (s: (typeof on)[number]) => (y > s.y + s.h ? y - s.y - s.h : y < s.y ? s.y - y : 0);
+  return on.reduce<(typeof on)[number] | undefined>((b, s) => (!b || gap(s) < gap(b) ? s : b), undefined)?.si;
+}
+function contextMenu(e: MouseEvent) {
+  e.preventDefault();
+  if (e.button === 2) menuAt(e.target as HTMLElement, e.clientX, e.clientY); // (the menu key is handled in keys())
+}
+function menuAt(el: HTMLElement, x: number, y: number) {
+  if (preview || picking) return;
+  if (sel && el.closest(".cv-handle")) return openMenu(x, y, itemsFor(sel)); // a handle belongs to the selection
+  const head = el.closest<HTMLElement>(".cv-head")?.dataset.part as HeadPart | undefined;
+  if (head && isMovable(head)) { selectHead(head); return openMenu(x, y, [{ label: "Delete", kbd: "Del", danger: true, run: () => deleteHead(head), off: off("form-header") ? whyNot() : undefined }]); }
+  const design = el.closest<HTMLElement>(".cv-blk, .cv-logo");
+  if (design) { select(design.classList.contains("cv-logo") ? { si: 0, logo: true } : { si: +design.dataset.si!, block: design.dataset.id }); return openMenu(x, y, itemsFor(sel!)); }
+  const q = el.closest<HTMLElement>(".cv-q"), sec = el.closest<HTMLElement>(".cv-sec, .cv-band");
+  if (q) { const id = q.dataset.id!, at = locate(t(), id); if (at) select({ si: at.si, id }); }
+  else if (sec) select({ si: +sec.dataset.si! });
+  if (q || sec) return sel && openMenu(x, y, itemsFor(sel));
+  const pg = el.closest<HTMLElement>(".cv-page");
+  if (!pg) return;
+  const p = +pg.dataset.page!, r = pg.getBoundingClientRect(), pt = H - ((y - r.top) / r.height) * H, si = sectionAt(p, pt);
+  openMenu(x, y, [{ label: "Paste here", kbd: `${MOD}V`, run: () => paste(si === undefined ? { page: p } : { si }), off: pasteWhy() }]);
+}
+
+/** A Design tile: click adds it; a draggable one (`make`) can also be dragged onto the page. */
+function designTile(name: string, title: string, click: () => void, make?: () => Block) {
+  const b = h("button", { type: "button", className: "cv-kind", id: `cvDesign${name}`, title }, glyph(name), h("span", { className: "cv-cl" }, name));
+  if (make) b.onpointerdown = e => startDrag(e, b, { kind: "block", make }, name, click);
+  else b.onclick = click;
+  return h("div", { className: "cv-ct" }, b);
+}
+
+/** The Button item: drop it on a section (or click it) to add a button row to that section. */
+function buttonItem() {
+  const b = h("button", { type: "button", className: "cv-kind", title: "Add a button (Check form, Reset form, Generate QR Code or Print Form) to a section. Drag it onto a section, or click it to add it to the selected one." }, glyph("Button"), h("span", { className: "cv-cl" }, "Button"));
+  b.setAttribute("data-needs-file", "section-buttons");
+  b.onpointerdown = e => { if (!(b as HTMLButtonElement).disabled) startDrag(e, b, { kind: "button" }, "Button", () => addButton()); };
+  return h("div", { className: "cv-ct" }, b);
+}
+
+function paletteItem(name: string, icon: SVGElement, make: () => Field | Section, add: (x: Field | Section) => void, needsFile = false, key?: string) {
+  const b = h("button", { type: "button", className: "cv-kind", title: `Add: ${name}. Or drag it onto the page.`, ...(needsFile ? { "data-needs-file": "section-new" } : {}) }, icon, h("span", { className: "cv-cl" }, name), key ? h("kbd", {}, key.toUpperCase()) : null);
+  b.onpointerdown = e => { if (!b.disabled) startDrag(e, b, { kind: "new", make }, name, () => add(make())); };
+  if (key) shortcuts.set(key, () => { if (!b.disabled) add(make()); });
+  return h("div", { className: "cv-ct" }, b); // the wrapper is the container the badge's width query asks
+}
+
+/** Small pictures of each kind, drawn like the form itself. */
+function glyph(kind: string): SVGElement {
+  const paths: Record<string, string> = {
+    text: '<rect x="1.5" y="6" width="17" height="8"/>',
+    long: '<rect x="1.5" y="2.5" width="17" height="15"/><path d="M4 7h10M4 10h12M4 13h7"/>',
+    date: '<rect x="1.5" y="4" width="17" height="13"/><path d="M1.5 8h17M6 2v4M14 2v4"/>',
+    radio: '<circle cx="5" cy="10" r="3.5"/><circle cx="5" cy="10" r="1.2" fill="currentColor"/><circle cx="14" cy="10" r="3.5"/>',
+    checks: '<rect x="1.5" y="6.5" width="7" height="7"/><path d="M3 10l1.6 1.6L7.5 8"/><rect x="11.5" y="6.5" width="7" height="7"/>',
+    check: '<rect x="5.5" y="5.5" width="9" height="9"/><path d="M7.5 10l2 2 3.5-4"/>',
+    select: '<rect x="1.5" y="6" width="17" height="8"/><path d="M12.5 9l2 2 2-2"/>',
+    Section: '<rect x="1.5" y="3" width="17" height="14"/><path d="M1.5 6.5h17" stroke-width="2.5"/>',
+    "Bank use section": '<rect x="1.5" y="3" width="17" height="14" fill="#e6e6e6"/><path d="M1.5 6.5h17" stroke-width="2.5"/>',
+    Button: '<rect x="1.5" y="6" width="17" height="8" rx="1" fill="currentColor"/><path d="M6 10h8" stroke="#fff"/>',
+    Image: '<rect x="1.5" y="3.5" width="17" height="13"/><circle cx="6.5" cy="8" r="1.6"/><path d="M2 15l5-4.5 3.5 3 3-2.5 4.5 4"/>',
+    Heading: '<path d="M4 4v12M16 4v12M4 10h12"/>',
+    Divider: '<path d="M2 10h16"/>',
+    Spacer: '<path d="M2 4h16M2 16h16M10 6v8M7.5 8.5L10 6l2.5 2.5M7.5 11.5L10 14l2.5-2.5"/>',
+    Logo: '<rect x="1.5" y="3" width="17" height="14"/><rect x="3.5" y="5" width="5" height="3" fill="currentColor"/><path d="M11 6h5M11 8h3"/>',
+    "Signature section": '<path d="M2 14c2-5 3-5 4 0s2 0 3-2 2 2 3 2M2 16.5h9"/><rect x="13" y="9" width="5.5" height="8" stroke-dasharray="1.5 1.2"/>',
+  };
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 20 20");
+  svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = `<g fill="none" stroke="currentColor" stroke-width="1.3">${paths[kind] ?? ""}</g>`;
+  return svg;
+}
+
+// ---- the pages
+function drawPages() {
+  endDrag?.(); // a drag holds boxes this replaces: it ends here, cleaned up, not left half-drawn
+  const scroll = document.getElementById("cvScroll")!;
+  const svgs = pagesSvg(laid!);
+  scroll.replaceChildren(...svgs.map((svg, p) => {
+    const page = h("div", { className: "cv-page", "data-page": String(p) });
+    page.innerHTML = svg;
+    const ov = h("div", { className: "cv-ov" });
+    for (const s of laid!.sections.filter(s => s.page === p)) {
+      const box = hit("cv-sec", s.x, s.y, s.w, s.h, { "data-si": String(s.si), "aria-label": t().sections[s.si]?.title ?? "" });
+      const band = hit("cv-band", s.x, s.y + s.h - BAND, s.w, BAND, { "data-si": String(s.si), "aria-label": `Section ${s.si + 1}: drag to move, double-click to rename` });
+      if (locked.has(sLock(s.si))) { box.classList.add("locked"); band.classList.add("locked"); }
+      box.onpointerdown = e => { if (e.target === box) { e.stopPropagation(); if (isFixed(t())) startDrag(e, box, { kind: "section", si: s.si }, t().sections[s.si].title, () => select({ si: s.si })); else select({ si: s.si }); } };
+      band.ondblclick = () => !off("section-title") && inlineEdit(ov, { x: s.x, top: s.y + s.h, right: s.x + s.w, section: s.si }, t().sections[s.si]?.title ?? "", v => { const sec = t().sections[s.si]; if (sec && v !== sec.title) renameSection(sec, v); });
+      band.onpointerdown = e => startDrag(e, band, { kind: "section", si: s.si }, t().sections[s.si].title, () => select({ si: s.si }));
+      if (isFixed(t())) ov.append(box); else ov.append(box, band); // (placed by hand: the section is dragged by its own box, and a band would cover the questions at its top)
+    }
+    for (const x of laid!.texts.filter(x => x.page === p)) { // a fixed copy's printed words: click selects (and edits in the panel), drag moves
+      const box = hit("cv-sec cv-text", x.x, x.y, x.w, x.h, { "data-ti": String(x.ti), "aria-label": `Printed text ${x.ti + 1}` });
+      if (locked.has(`t:${x.ti}`)) box.classList.add("locked");
+      box.onpointerdown = e => { if (e.target === box) { e.stopPropagation(); startDrag(e, box, { kind: "text", ti: x.ti }, "Printed text", () => select({ si: 0, text: x.ti })); } };
+      ov.append(box);
+    }
+    for (const q of laid!.questions.filter(q => q.page === p)) {
+      const f = locate(t(), q.id)?.field;
+      const box = hit("cv-q", q.x - 2, q.y - 1, q.w + 4, q.h + 2, { "data-id": q.id, "aria-label": `${num(q.id)} ${f?.label ?? ""}` });
+      if (f && rulesOf(f).length) box.classList.add("cond");
+      if (locked.has(qLock(q.id))) box.classList.add("locked");
+      if (f) { // its two parts: the wording and the answer box (inert until the question is selected, or Alt is held)
+        const { lb, box: bx } = partRects(q, f);
+        for (const [kind, r] of [["label", lb], ["box", bx]] as const) {
+          if (!r) continue;
+          const el = h("i", { className: "cv-part", "data-part": kind, "aria-label": kind === "label" ? "The wording: click to edit it" : "The answer box: click to select it, then drag its edges" });
+          Object.assign(el.style, { left: pct(r.x - (q.x - 2), q.w + 4), top: pct(q.y + q.h + 1 - (r.y + r.h), q.h + 2), width: pct(r.w, q.w + 4), height: pct(r.h, q.h + 2) });
+          el.onpointerdown = e => {
+            if (picking) return; // the click falls to the question
+            const was = part, alt = e.altKey, selected = sel?.id === q.id;
+            startDrag(e, el, { kind: "field", id: q.id }, f.label, () => {
+              select({ si: q.si, id: q.id }, kind);
+              if (kind === "label" && selected && (was === "label" || !alt)) editLabel(q.id);
+            });
+          };
+          box.append(el);
+        }
+      }
+      box.onpointerdown = e => {
+        if (picking) { e.stopPropagation(); return thenPick ? pickThen(q.id) : pickTrigger(q.id); }
+        startDrag(e, box, { kind: "field", id: q.id }, f?.label ?? q.id, () => select({ si: q.si, id: q.id }));
+      };
+      box.ondblclick = () => editLabel(q.id);
+      ov.append(box);
+    }
+    for (const b of laid!.blocks.filter(b => b.page === p)) { // design blocks: click to select (a spacer or divider gets a hit area you can find)
+      const blk = blockAt(b.id)?.block;
+      if (!blk) continue;
+      const hh = Math.max(b.h, 8), box = hit(`cv-blk ${blk.type}`, b.x, b.y + b.h - hh, b.w, hh, { "data-id": b.id, "data-si": String(b.si), "aria-label": `${blockName(blk)} (${KIND_NAME[blk.type].toLowerCase()} block). Click to select.` });
+      box.onpointerdown = e => { if (picking || e.button !== 0) return; e.stopPropagation(); select({ si: b.si, block: b.id }); };
+      ov.append(box);
+    }
+    if (laid!.logo?.page === p && t().logo) {
+      const l = laid!.logo, box = hit("cv-logo", l.x, l.y, l.w, l.h, { "aria-label": "The header logo. Click to select." });
+      box.onpointerdown = e => { if (picking || e.button !== 0) return; e.stopPropagation(); select({ si: 0, logo: true }); };
+      ov.append(box);
+    }
+    for (const r of headRects(p)) { // the page header (page 1) and the running header and footer (later pages): click selects, a second click (or a double-click) edits in place; every copy is the same template field
+      const box = hit(`cv-head h-${r.part}${r.gone ? " gone" : ""}`, r.x, r.y, r.w, r.h, { "data-part": r.part, "aria-label": r.tip }); // h-: the bare class names (.code, .title, .note) are global styles
+      const part = r.part;
+      let was = false; // it was already selected when the pointer went down: the click that follows edits it (not on press: the editor would lose focus at once)
+      box.onpointerdown = e => {
+        if (picking || e.button !== 0) return;
+        e.stopPropagation();
+        was = headSel === part;
+        if (!was) selectHead(part);
+      };
+      if (!isMovable(part)) {
+        box.onclick = () => { if (was && !off("form-header")) editHead(part, p); was = false; };
+        box.ondblclick = () => !off("form-header") && editHead(part, p);
+      } else {
+        const prev = box.onpointerdown!;
+        box.onpointerdown = e => { prev.call(box, e); if (e.button === 0 && !picking && !off("form-header")) dragHead(e, box, part); };
+      }
+      ov.append(box);
+    }
+    for (const f of laid!.fields.filter(f => f.type === "button" && f.name.startsWith("__s"))) // a section's buttons
+      for (const w of f.widgets.filter(w => w.page === p)) {
+        const si = parseInt(f.name.slice(3), 10) - 1, [x1, y1, x2, y2] = w.rect;
+        const b = hit("cv-btn", x1, y1, x2 - x1, y2 - y1, { title: `${w.caption}: a button of section ${si + 1}. Click to change the section's buttons.` });
+        b.onpointerdown = e => { e.stopPropagation(); select({ si }); requestAnimationFrame(() => { const g = document.getElementById("cvButtons") as HTMLDetailsElement | null; if (g) g.open = true; g?.scrollIntoView({ block: "center" }); }); };
+        ov.append(b);
+      }
+    if (p >= laid!.lastQuestionPage + 1) page.classList.add("cv-qr");
+    page.append(ov);
+    return page;
+  }));
+  document.getElementById("cvPages")!.textContent = `${laid!.pages.length} pages, the last for the QR code`;
+  drawThumbs(svgs);
+  root.classList.toggle("picking", !!picking);
+  markPick();
+  sizePages();
+  paintSelection();
+}
+
+/** The page header's parts on page 1 (PDF points, y up), read from what layout() drew (layout.ts is not changed): the issuer, title, form code and note, and the two buttons.
+ *  A part the form does not have yet (no issuer, no code) gets a small box where it would go, so it can be added. */
+function headRects(p = 0) {
+  const f = t(), texts = laid!.pages[p].flatMap(x => (x.t === "text" ? [x] : []));
+  const logo = laid!.logo, gap = logo && logo.x <= M + 1 ? logo.w + 8 : 0;
+  const out: { part: HeadPart; x: number; y: number; w: number; h: number; size: number; bold: boolean; base: number; tip: string; lines?: number; lead?: number; gone?: boolean }[] = [];
+  const one = (part: Exclude<HeadPart, "note" | "check" | "reset" | "rule">, s: { s: string; x: number; y: number; size: number; bold: boolean } | undefined, dflt: { x: number; y: number; size: number; bold: boolean; w: number }, tip: string) => {
+    const size = s?.size ?? dflt.size, bold = s?.bold ?? dflt.bold, x = s?.x ?? dflt.x, base = s?.y ?? dflt.y, w = s ? width(s.s, size, bold) : dflt.w;
+    out.push({ part, x, y: base - 0.25 * size, w: Math.min(Math.max(w, 24), W - M - x), h: 1.25 * size, size, bold, base, tip });
+  };
+  if (p > 0) { // later pages: the running header (issuer, title) and the footer's code (or the title, when there is no code); no placeholders
+    const top = texts.filter(x => x.y === H - 22), iss = f.issuer ? top.find(x => x.bold) : undefined, ttl = top.find(x => !x.bold), foot = texts.find(x => x.y === 24 && x.x === M && x.size === 7);
+    out.push(...moveRects(p));
+    if (iss) one("issuer", iss, { x: 0, y: 0, size: 7, bold: true, w: 0 }, "The issuer, repeated on every page. Click to select it, click again to edit.");
+    if (ttl) one("title", ttl, { x: 0, y: 0, size: 7, bold: false, w: 0 }, "The form's title, repeated on every page. Click to select it, click again to edit.");
+    if (foot) one(f.formCode ? "code" : "title", foot, { x: 0, y: 0, size: 7, bold: false, w: 0 }, f.formCode ? "The form code, repeated on every page. Click to select it, click again to edit." : "The form's title, repeated on every page. Click to select it, click again to edit.");
+    return out;
+  }
+  const z = headerSizes(f.sizes); // the page-1 sizes (edited or lc-form's); the parts are found by size and place
+  one("issuer", texts.find(x => x.size === z.issuer && x.bold && x.y === H - 22), { x: M + gap, y: H - 22, size: z.issuer, bold: true, w: 120 }, f.issuer ? "The issuer. Click to select it, click again to edit." : "No issuer yet. Click to add one.");
+  const tl = texts.filter(x => x.size === z.title && x.bold && x.y < H - 40), lead = titleLead(z.title); // a long title wraps onto more lines (layout.ts drawTitle)
+  one("title", tl[0], { x: M, y: H - 48 - titleDrop(z.title), size: z.title, bold: true, w: 200 }, "The form's title. Click to select it, click again to edit.");
+  const extra = titleDrop(z.title) + lead * Math.max(tl.length - 1, 0);
+  if (tl.length > 1) { const r = out[out.length - 1]; r.w = Math.max(...tl.map(x => width(x.s, z.title, true))); r.y -= lead * (tl.length - 1); r.h += lead * (tl.length - 1); r.lines = tl.length; r.lead = lead; }
+  const code = texts.find(x => x.size === z.code && x.y === H - 47 && !x.bold);
+  one("code", code && { ...code, x: code.x }, { x: W - M - 90, y: H - 47, size: z.code, bold: false, w: 90 }, f.formCode ? "The form code. Click to select it, click again to edit." : "No form code yet. Click to add one.");
+  const lines = wrap(`${safe(f.note ?? "")}  * Mandatory. Boxes outlined in red must be completed; a red note under a question says when it becomes mandatory.`, z.note, W - 2 * M).length;
+  const nl = noteLead(z.note), first = H - 54 - extra - (z.note + 0.5), bottom = first - nl * (lines - 1) - 2;
+  out.push({ part: "note", x: M, y: bottom, w: W - 2 * M, h: H - 54 - extra + 1 - bottom, size: z.note, bold: false, base: first, lines, lead: nl, tip: "The instructions under the title. Click to select them, click again to edit." });
+  out.unshift(...moveRects(0)); // first in the list: the box under the others where they overlap
+  return out;
+}
+/** The two buttons and the rule on page `p` as header hit boxes (a deleted one has none). */
+function moveRects(p: number) {
+  const f = t(), out: { part: HeadPart; x: number; y: number; w: number; h: number; size: number; bold: boolean; base: number; tip: string; gone?: boolean }[] = [];
+  const y = ruleY(f.rule);
+  if (!f.rule?.hide) out.push({ part: "rule", x: M, y: y - 3, w: W - 2 * M, h: 6, size: 7, bold: false, base: y, tip: "The line under the header. Click to select it; drag it up or down. Delete removes it." });
+  for (const b of headerButtons(laid!.pages.length, laid!.buttons, laid!.headerShift).filter(b => b.page === p && !b.hidden)) // a deleted part has no box; Reset header or the Layout tab brings it back
+    out.push({ part: b.which, x: b.x, y: b.y, w: b.w, h: b.h, size: 7, bold: false, base: b.y, tip: `${b.caption}. Click to select it; drag it to move it. Delete removes it.` });
+  return out;
+}
+/** Where a header part sits with no edit (PDF points), so a drag turns into the move from there. */
+const homeOf = (part: "check" | "reset" | "rule") => (part === "rule" ? { x: 0, y: H - 29 } : headerButtons(1, undefined, laid?.headerShift).find(b => b.which === part)!);
+/** Sets a button's edit (a patch: caption "", dx 0, dy 0 or hide false put it back), through the cleaner so a clean form stays clean. One undo step. */
+function setButton(which: "check" | "reset", patch: Record<string, unknown>) {
+  edit(f => { const b = cleanButtons({ ...f.buttons, [which]: { ...f.buttons?.[which], ...patch } }); if (b) f.buttons = b; else delete f.buttons; });
+}
+function setRule(patch: Record<string, unknown>) {
+  edit(f => { const r = cleanRule({ ...f.rule, ...patch }); if (r) f.rule = r; else delete f.rule; });
+}
+const DELETED_NAMES = { check: "Check form", reset: "Reset form", rule: "Header rule" } as const;
+/** Header parts that are deleted (the hide flag), in header order. */
+const deletedHead = () => (["check", "reset", "rule"] as const).filter(p => (p === "rule" ? t().rule?.hide : t().buttons?.[p]?.hide));
+/** Delete on a button or the rule: the hide flag, so nothing new in the changes file. Undo, Reset header and the Layout tab bring it back. */
+function deleteHead(part: "check" | "reset" | "rule") {
+  if (off("form-header")) return toast(whyNot());
+  headSel = undefined;
+  if (part === "rule") setRule({ hide: true }); else setButton(part, { hide: true });
+}
+function restoreHead(part: "check" | "reset" | "rule") { if (part === "rule") setRule({ hide: false }); else setButton(part, { hide: false }); }
+/** Brings back deleted buttons and the rule and clears their edits (caption, move, thickness) in this version. One undo step. */
+const resetHeader = () => edit(f => { delete f.buttons; delete f.rule; });
+/** Moves a header part to a place (PDF points of its lower-left corner; the rule only up or down), kept on the page. */
+function moveHead(part: "check" | "reset" | "rule", x: number, y: number) {
+  const home = homeOf(part);
+  if (part === "rule") return setRule({ dy: Math.round(Math.min(H - 4, Math.max(4, y)) - home.y) });
+  setButton(part, { dx: Math.round(Math.min(W - 64, Math.max(0, x)) - home.x), dy: Math.round(Math.min(H - 13, Math.max(0, y)) - home.y) });
+}
+/** Dragging a button or the rule: the box follows the pointer, and the move is made when it is let go (Esc drops it). A click that did not move changes nothing. */
+function dragHead(e: PointerEvent, box: HTMLElement, part: "check" | "reset" | "rule") {
+  const page = box.closest<HTMLElement>(".cv-page")!, k = () => page.getBoundingClientRect().width / W;
+  const r = moveRects(+page.dataset.page!).find(x => x.part === part)!, x0 = e.clientX, y0 = e.clientY;
+  let dx = 0, dy = 0, moved = false;
+  track(e, box, ev => {
+    dx = (ev.clientX - x0) / k(); dy = -(ev.clientY - y0) / k();
+    if (part === "rule") dx = 0;
+    if (Math.hypot(ev.clientX - x0, ev.clientY - y0) > 3) moved = true;
+    if (moved) box.style.transform = `translate(${dx * k()}px, ${-dy * k()}px)`;
+  }, ok => {
+    box.style.transform = "";
+    if (ok && moved) moveHead(part, r.x + dx, r.y + dy + (part === "rule" ? 3 : 0));
+  });
+}
+/** Arrow keys on a selected button or the rule: one point (Shift: ten), up / down for the rule. */
+function arrowHead(e: KeyboardEvent, part: "check" | "reset" | "rule") {
+  const by = e.shiftKey ? 10 : 1, r = moveRects(0).find(x => x.part === part)!, up = e.key === "ArrowUp" ? by : e.key === "ArrowDown" ? -by : 0, right = e.key === "ArrowRight" ? by : e.key === "ArrowLeft" ? -by : 0;
+  if (off("form-header") || (part === "rule" && !up)) return;
+  moveHead(part, r.x + right, r.y + up + (part === "rule" ? 3 : 0));
+}
+function selectHead(part: HeadPart) {
+  select(undefined);
+  headSel = part;
+  tab = "props";
+  paintSelection();
+  drawPanel(review(t(), laid));
+}
+/** Types a header part in place over its text (the note in a box of the same font size and line height). Undo works like any edit. */
+function editHead(part: Exclude<HeadPart, "check" | "reset" | "rule">, p = 0) {
+  const r = headRects(p).find(x => x.part === part), ov = document.querySelector<HTMLElement>(`.cv-page[data-page="${p}"] .cv-ov`);
+  if (!r || !ov || ov.querySelector(".cv-inline-edit")) return;
+  const f = t(), value = part === "title" ? f.title : part === "note" ? f.note ?? "" : part === "issuer" ? f.issuer ?? "" : f.formCode ?? "";
+  const code = headRects(p).find(x => x.part === "code" && p === 0);
+  const x = part === "code" && p === 0 ? Math.min(r.x, W - M - 160) : r.x;
+  // the box is as wide as the text plus room to type, and stops short of the form code (the title) or the page label (the footer): it never covers them
+  const right = p > 0 ? (r.y < 40 ? W / 2 - 100 : W - M) : part === "issuer" ? Math.min(W - M - 140, x + 240) : part === "title" && code ? code.x - 6 : W - M;
+  inlineEdit(ov, { x, top: r.y + r.h, right: part === "title" || part === "issuer" ? Math.min(right, Math.max(x + r.w + 60, x + 120)) : right, fixed: { size: r.size, bold: r.bold, base: H - r.base, lines: r.lines, lead: r.lead, max: HEADER_MAX[part] } }, value, v => {
+    if (part === "title" && !v.trim()) return; // a form always has a title
+    edit(g => { if (part === "title") g.title = v; else if (part === "note") g.note = v; else if (part === "issuer") g.issuer = v || undefined; else g.formCode = v || undefined; });
+  });
+}
+
+const hit = (cls: string, x: number, y: number, w: number, hh: number, props: Record<string, string>) => {
+  const el = h("div", { className: `cv-hit ${cls}`, ...props });
+  Object.assign(el.style, { left: pct(x, W), top: pct(H - y - hh, H), width: pct(w, W), height: pct(hh, H) });
+  return el;
+};
+
+/** A question's two parts (PDF points): its wording (a strip at the left of the answer box, or over it) and its answer box, if it has one. */
+function partRects(q: { id: string; page: number; x: number; y: number; w: number; h: number }, f: Field) {
+  const a = hasBox(f) ? answerRect(f.id, q.page) : undefined, top = q.y + q.h;
+  const label = safe(f.label), numberW = width(num(f.id), LABEL, true) + 4;
+  if (a && top - (a.y + a.h) < 5) return { lb: { x: q.x, y: a.y, w: Math.max(8, a.x - 2 - q.x), h: a.h }, box: a }; // the wording is beside the box
+  const text = f.kind === "check" ? 14 + numberW + width(label, TEXT) : numberW + width(`${label}:`, LABEL) + (f.required ? 8 : 0);
+  return { lb: { x: q.x, y: top - 11, w: Math.max(8, Math.min(q.w, text + 4)), h: 11 }, box: a };
+}
+
+function sizePages() {
+  const scroll = document.getElementById("cvScroll");
+  if (!scroll) return;
+  const fit = Math.min(900, scroll.clientWidth - 48);
+  scroll.style.setProperty("--page-w", `${Math.max(240, fit * zoom)}px`);
+  document.getElementById("cvZoom")!.textContent = `${Math.round(zoom * 100)}%`;
+  drawLogic();
+  inline?.();
+}
+const setZoom = (z: number) => { zoom = Math.min(2, Math.max(0.5, Math.round(z * 100) / 100)); sizePages(); }; // 50% to 200% of the fit-to-width size
+
+/** Selecting changes no layout: only the highlights, the outline and the panel. */
+function select(s: Sel, p?: typeof part) {
+  sel = s;
+  headSel = undefined;
+  part = s?.id ? p : undefined;
+  ruleMsg = ruleList = ruleHint = ruleNote = ifMsg = undefined;
+  if (s) tab = "props";
+  paintSelection();
+  drawOutline();
+  drawPanel(review(t(), laid));
+  markSelection();
+}
+
+function paintSelection() {
+  document.querySelectorAll(".cv-hit.sel, .cv-hit.parted, .cv-part.on").forEach(el => el.classList.remove("sel", "parted", "on"));
+  if (!sel?.id) part = undefined;
+  if (headSel) document.querySelectorAll(`.cv-head[data-part="${headSel}"]`).forEach(el => el.classList.add("sel"));
+  if (sel?.block) document.querySelectorAll(`.cv-blk[data-id="${CSS.escape(sel.block)}"]`).forEach(el => el.classList.add("sel"));
+  else if (sel?.logo) document.querySelectorAll(".cv-logo").forEach(el => el.classList.add("sel"));
+  else if (sel?.text !== undefined) document.querySelectorAll(`.cv-text[data-ti="${sel.text}"]`).forEach(el => el.classList.add("sel"));
+  else if (sel?.id) {
+    document.querySelectorAll(`.cv-q[data-id="${CSS.escape(sel.id)}"]`).forEach(el => {
+      el.classList.add("sel");
+      const p = part && el.querySelector(`.cv-part[data-part="${part}"]`);
+      if (p) { el.classList.add("parted"); p.classList.add("on"); } else part = undefined;
+    });
+  } else if (sel) document.querySelectorAll(`.cv-sec[data-si="${sel.si}"]`).forEach(el => el.classList.add("sel"));
+  drawLogic();
+  drawHandles();
+}
+
+/** Condition highlights, no lines: for the selected question and the one the pointer is over, a red outline + "IF" tag on the questions that decide it and a red outline + "THEN" tag on those it decides; "Show all conditions" adds calm dashed outlines for every rule. The tag sits just outside the box, wherever it covers no wording and no other box. */
+function drawLogic() {
+  document.querySelectorAll(".cv-chip, .cv-arrows").forEach(el => el.remove());
+  document.querySelectorAll(".cv-tr, .cv-de, .cv-atr, .cv-ade").forEach(el => el.classList.remove("cv-tr", "cv-de", "cv-atr", "cv-ade"));
+  if (!laid || preview) return;
+  const mark = new Map<string, { cls: string; chips: string[] }>(), put = (id: string, cls: string, chip?: string) => {
+    const m = mark.get(id) ?? mark.set(id, { cls, chips: [] }).get(id)!;
+    if (chip && !m.chips.includes(chip)) m.chips.push(chip);
+  };
+  const yesNo: Record<string, string> = { true: "Yes", false: "No" };
+  const links = new Set<string>(); // "if-question>then-question": one arrow each
+  for (const fid of [sel?.id, hoverId]) {
+    const f = fid ? locate(t(), fid)?.field : undefined;
+    if (!f) continue;
+    for (const d of dependents(t(), f.id)) links.add(`${f.id}>${d.id}`);
+    for (const src of new Set(rulesOf(f).map(r => r.field))) {
+      links.add(`${src}>${f.id}`);
+      const rs = rulesOf(f).filter(r => r.field === src), r0 = rs[0], v0 = String(r0.values[0] ?? "");
+      const say = rs.length !== 1 || r0.values.length !== 1 ? "" : v0 === "" ? (r0.not ? " filled" : " empty") : ` ${r0.not ? "≠" : "="} ${yesNo[v0] ?? v0}`;
+      put(src, "cv-tr", say && say.length <= 15 ? `IF${say}` : "IF");
+    }
+    for (const d of dependents(t(), f.id)) put(d.id, "cv-de", (d.requiredIf ?? []).some(r => r.field === f.id) ? "THEN required" : "THEN shown");
+  }
+  const me = sel?.id ? locate(t(), sel.id)?.field : undefined; // the selected question says what it is too (it keeps its own selection outline)
+  if (me) {
+    const deps = dependents(t(), me.id);
+    if (deps.length) put(me.id, "", deps.length === 1 ? `IF → ${num(deps[0].id)}` : `IF → ${deps.length} questions`);
+    if (rulesOf(me).length) put(me.id, "", (me.requiredIf ?? []).length ? "THEN required" : "THEN shown");
+  }
+  if (showAllLogic) for (const f of allFields(t())) {
+    if (!rulesOf(f).length) continue;
+    put(f.id, "cv-ade");
+    for (const r of rulesOf(f)) { put(r.field, "cv-atr"); links.add(`${r.field}>${f.id}`); }
+  }
+  const tags: [HTMLElement, HTMLElement, HTMLElement, string][] = [];
+  for (const [id, m] of mark) document.querySelectorAll<HTMLElement>(`.cv-q[data-id="${CSS.escape(id)}"]`).forEach(q => {
+    const el = q.querySelector<HTMLElement>('.cv-part[data-part="box"]') ?? q; // the answer box; a question without one is outlined whole
+    if (m.cls) el.classList.add(m.cls);
+    for (const text of m.chips) {
+      const c = h("span", { className: "cv-chip", "aria-hidden": "true" }, text);
+      el.append(c);
+      tags.push([el, c, q, id]);
+    }
+  });
+  const placed: DOMRect[] = [], ifChip = new Map<string, DOMRect>(); // where each IF chip landed: the arrows start there
+  for (const [el, c, q, id] of tags) {
+    const r = el.getBoundingClientRect(), w = c.offsetWidth, ht = c.offsetHeight, page = el.closest(".cv-page");
+    if (!page) continue;
+    const words = [...page.querySelectorAll("svg text")].map(x => x.getBoundingClientRect()).filter(b => b.width);
+    const avoid = words
+      .concat([...page.querySelectorAll<HTMLElement>('.cv-part[data-part="box"]')].filter(x => x !== el && !x.contains(el)).map(x => x.getBoundingClientRect()), placed);
+    const pg = page.getBoundingClientRect(), pane = document.getElementById("cvScroll")?.getBoundingClientRect(); // a tag stays inside the page, and in the visible pane
+    const inside = (x: number, y: number) => x >= pg.left && x + w <= pg.right && y >= pg.top && y + ht <= pg.bottom && (!pane || (x >= pane.left && x + w <= pane.right));
+    const hit = (x: number, y: number) => !inside(x, y) || avoid.some(b => x < b.right && x + w > b.left && y < b.bottom && y + ht > b.top);
+    const slide = (y: number): [number, number][] => { const o: [number, number][] = []; for (let x = Math.min(r.right - w + 60, pg.right - w); x >= Math.max(r.left - 60, pg.left); x -= 6) o.push([x, y]); return o; }; // along the edge, right end first
+    const qr = q.getBoundingClientRect(), isIf = c.textContent!.startsWith("IF"); // an IF chip sits at the left edge of its question, above the label's start
+    const edge: [number, number][] = []; // an IF chip: at the question's left edge, else as near it as the wording allows
+    if (isIf) for (let dx = 0; dx <= 140; dx += 6) edge.push([qr.left + dx, qr.top - ht + 1], [qr.left + dx, qr.top - ht - 3]);
+    const spots: [number, number][] = [...edge, ...slide(r.top - ht + 1), [r.right + 3, r.top], [r.left - w - 3, r.top], ...slide(r.bottom - 1), ...slide(r.top - ht - 2), ...slide(r.bottom + 2)];
+    const cost = ([x, y]: [number, number]) => avoid.reduce((n, b) => n + (words.includes(b) ? 50 : 1) * Math.max(0, Math.min(x + w, b.right) - Math.max(x, b.left)) * Math.max(0, Math.min(y + ht, b.bottom) - Math.max(y, b.top)), 0);
+    const inPage = spots.filter(([x, y]) => inside(x, y)); // none free (a tight stack of boxes): the place that covers the least, still inside the page
+    const [x, y] = spots.find(([x, y]) => !hit(x, y)) ?? (inPage.length ? inPage.reduce((a, b) => (cost(b) < cost(a) ? b : a)) : spots[0]);
+    c.style.left = `${x - r.left}px`;
+    c.style.top = `${y - r.top}px`;
+    placed.push(new DOMRect(x, y, w, ht));
+    if (isIf && !ifChip.has(id)) ifChip.set(id, placed[placed.length - 1]);
+  }
+  drawArrows(links, ifChip);
+}
+
+/** Thin arrows (an SVG over the scrolling pages, so they follow zoom and scroll) from each IF question's chip to the top of every question it decides. */
+function drawArrows(links: Set<string>, ifChip: Map<string, DOMRect>) {
+  const scroll = document.getElementById("cvScroll");
+  if (!scroll || !links.size) return;
+  const sr = scroll.getBoundingClientRect(), NS = "http://www.w3.org/2000/svg";
+  const X = (x: number) => x - sr.left + scroll.scrollLeft, Y = (y: number) => y - sr.top + scroll.scrollTop;
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("class", "cv-arrows");
+  svg.setAttribute("aria-hidden", "true");
+  svg.style.width = `${scroll.scrollWidth}px`;
+  svg.style.height = `${scroll.scrollHeight}px`;
+  svg.innerHTML = '<defs><marker id="cvArr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="rgb(204,0,0)"/></marker></defs>';
+  for (const link of links) {
+    const [from, to] = link.split(">"), q = (id: string) => document.querySelector<HTMLElement>(`.cv-q[data-id="${CSS.escape(id)}"]`);
+    const fq = q(from), tq = q(to);
+    if (!fq || !tq) continue;
+    const a = fq.getBoundingClientRect(), b = (tq.querySelector<HTMLElement>('.cv-part[data-part="box"]') ?? tq).getBoundingClientRect(), chip = ifChip.get(from);
+    const sx = X(chip ? chip.right : a.left), sy = Y(chip ? chip.top + chip.height / 2 : a.top - 7), tx = X(b.left + Math.min(b.width / 2, 40)), ty = Y(b.top);
+    const lift = Math.abs(ty - sy) < 40 ? 22 : 0; // same row: arch over it; other rows: swing out and drop in from above
+    const path = document.createElementNS(NS, "path");
+    path.setAttribute("d", `M${sx} ${sy}C${sx + (tx - sx) * 0.4 + 20} ${sy - lift},${tx} ${ty - 14 - lift},${tx} ${ty - 1}`);
+    path.setAttribute("class", "cv-arrow");
+    path.setAttribute("marker-end", "url(#cvArr)");
+    svg.append(path);
+  }
+  scroll.append(svg);
+}
+
+// ---- the selection's handles and toolbar
+/** The page overlay and box (PDF points) of the selection, on the first page it is on. */
+function selectionBox() {
+  if (!laid || !sel) return undefined;
+  const box: Box | undefined = sel.block ? laid.blocks.find(b => b.id === sel!.block) : sel.logo ? laid.logo : sel.text !== undefined ? laid.texts.find(x => x.ti === sel!.text) : sel.id ? laid.questions.find(q => q.id === sel!.id) : laid.sections.find(s => s.si === sel!.si);
+  const ov = box && document.querySelector<HTMLElement>(`.cv-page[data-page="${box.page}"] .cv-ov`);
+  return box && ov ? { box, ov } : undefined;
+}
+
+type Edge = "e" | "w" | "s" | "b" | "bs" | "l"; // right, left, bottom edge of the question; "b", "bs": the right end and the bottom of the answer box (its own length, its height); "l": the right edge of the label (the box beside it)
+const BESIDE_GAP = 14.7; // layout.ts's gap between a label and a box set beside it
+const GRID = (cw: number, k: number) => k * cw + (k - 1) * COLUMN_GAP; // width of k grid columns of width cw
+
+// Studio-only lock (never exported): a locked question or section cannot be moved or resized here. Keyed by id / title.
+// A question is locked by its key; a section by its title and, for the second section of a title, "Title #2" (the country files' section key), so
+// sections with the same title do not share a lock and moving other sections does not lose it. Renaming a section here carries its lock.
+const locked = new Set<string>();
+const qLock = (id: string) => `q:${id}`;
+const sLock = (si: number) => `s:${sectionKey(t(), si) ?? ""}`;
+const lockKey = (s: NonNullable<Sel>) => (s.id ? qLock(s.id) : s.text !== undefined ? `t:${s.text}` : sLock(s.si));
+const isLocked = (s: Sel) => !!s && locked.has(lockKey(s));
+function toggleLock(s: NonNullable<Sel>) {
+  const k = lockKey(s);
+  if (!locked.delete(k)) locked.add(k);
+  drawOutline();
+  drawPages();
+  refreshPanel(); // its "Locked" note
+}
+
+/** The answer box of the selected question (PDF points), if it has a box of its own. */
+function answerRect(id: string, page: number) {
+  const w = laid?.fields.find(x => x.name === id)?.widgets.find(x => x.page === page);
+  return w ? { x: w.rect[0], y: w.rect[1], w: w.rect[2] - w.rect[0], h: w.rect[3] - w.rect[1] } : undefined;
+}
+const hasBox = (f: Field) => f.kind === "text" || f.kind === "long" || f.kind === "date" || f.kind === "select";
+
+// Plain words for the numbers the canvas shows (the toolbar at rest, and the label while dragging).
+const widthSay = (n: number | string, of: number) => {
+  const k = Number(n), name = k === of ? "whole row " : k * 2 === of ? "half the row " : k * 3 === of ? "a third of the row " : k * 4 === of ? "a quarter of the row " : "";
+  return name ? `Width: ${name}(${n} of ${of} columns)` : `Width: ${n} of ${of} columns`;
+};
+const boxSay = (m: number, n: number | string, fills: boolean) => (fills ? "Answer box: full width" : `Answer box: ${m} of ${n} columns`);
+const charsSay = (f: Field) => (f.max ? `Up to ${f.max} characters` : "No limit on characters");
+const sectionWidthSay = (w: Section["width"]) => (w === "half" ? "Width: half the page" : w === "full" ? "Width: the whole page" : "Width: automatic");
+const heightSay = (min: number | undefined) => (min ? `Minimum height ${min} points` : "Height: fits its questions");
+
+/** What the selection is now, as numbers in plain words. */
+function statText(): string {
+  if (!sel || sel.text !== undefined) return "";
+  const s = t().sections[sel.si];
+  if (!sel.id) return `${sectionWidthSay(s.width)} · ${heightSay(s.min_height)}`;
+  const f = locate(t(), sel.id)?.field, row = laid?.rows.find(r => r.ids.includes(sel!.id!));
+  if (!f) return "";
+  const n = row?.cols[row.ids.indexOf(f.id)], of = row?.of ?? 12;
+  return [widthSay(n ?? "?", of), ...(hasBox(f) ? [boxSay(f.box ?? 0, n ?? "?", !(f.box && n && f.box < n))] : []), ...(f.kind === "long" ? [`Height: ${f.height ?? 50} points`] : []), ...(f.beside ? [`Label beside a box ${Math.round(f.beside)} points wide`] : []), ...(f.kind === "text" || f.kind === "long" ? [charsSay(f)] : [])].join(" · ");
+}
+
+function drawHandles() {
+  document.querySelectorAll(".cv-handle, .cv-float").forEach(el => el.remove());
+  const dock = document.getElementById("cvSelBar")!;
+  const over = dock.parentElement!;
+  dock.replaceChildren();
+  document.getElementById("cvStat")!.textContent = "";
+  over.hidden = true;
+  const at = selectionBox();
+  if (!at || picking || preview) return;
+  const { box, ov } = at;
+  if (sel!.block || sel!.logo) { dock.replaceChildren(designBar()); over.hidden = false; return; } // a block or the logo has a toolbar, no handles
+  const f = sel!.id ? locate(t(), sel!.id)?.field : undefined;
+  const free = !isLocked(sel); // a locked item shows its box but no handles
+  const handle = (edge: Edge, label: string) => {
+    const a = edge === "b" || edge === "bs" ? answerRect(sel!.id!, box.page) : undefined, lb = edge === "l" ? partRects(box as never, f!).lb : undefined;
+    const x = edge === "e" ? box.x + box.w : edge === "w" ? box.x : edge === "b" ? (a?.x ?? 0) + (a?.w ?? 0) : edge === "bs" ? (a?.x ?? 0) + (a?.w ?? 0) / 2 : edge === "l" ? (lb?.x ?? 0) + (lb?.w ?? 0) : box.x + box.w / 2;
+    const y = edge === "e" || edge === "w" ? box.y + box.h / 2 : edge === "b" ? (a ? a.y + a.h / 2 : box.y) : edge === "bs" ? a?.y ?? box.y : edge === "l" ? (lb?.y ?? 0) + (lb?.h ?? 0) / 2 : box.y;
+    const el = hit(`cv-handle ${edge}`, x, y, 0, 0, { title: label, "aria-label": label }); // sized in CSS: the same at any zoom
+    el.onpointerdown = e => resize(e, el, edge);
+    ov.append(el);
+  };
+  if (isFixed(t())) { // placed by hand: a right edge sets the width, a bottom edge the height (a paragraph box or a whole section)
+    if (free) { handle("e", "Drag the right edge to set the width"); if (!f || f.kind === "long") handle("s", "Drag the bottom edge to set the height"); }
+  } else if (f) {
+    if (free && part === "box") {
+      if (answerRect(f.id, box.page)) handle("b", "Drag the right edge to set how long the answer box is (the question keeps its width)");
+      if (f.kind === "long" && answerRect(f.id, box.page)) handle("bs", "Drag the bottom edge to set the box's height");
+    } else if (free && part === "label") {
+      if ((f.kind === "text" || f.kind === "date" || f.kind === "select") && answerRect(f.id, box.page) && !off("beside")) handle("l", "Drag to put the label beside an answer box of 1 to 12 columns (snaps to the 12-column grid)");
+    } else if (free) {
+      handle("w", "Drag the left edge to set the question's width (snaps to the 12-column grid)");
+      handle("e", "Drag the right edge to set the question's width (snaps to the 12-column grid)");
+      if (f.kind === "long") handle("s", "Drag to set the box's height");
+    }
+  } else if (free) {
+    if (!t().sections[sel!.si]?.signoff) { // signature blocks stay full width
+      handle("w", "Drag the left edge to make the section half or full width");
+      handle("e", "Drag the right edge to make the section half or full width");
+    }
+    if (laid!.sections.filter(x => x.si === sel!.si).length === 1) handle("s", "Drag to make the section taller (blank space at the bottom)"); // a section split over pages has no one bottom edge
+  }
+  dock.replaceChildren(toolbar());
+  over.hidden = false;
+}
+
+/** The toolbar of a selected block or of the logo. */
+function designBar() {
+  const b = sel!.block ? blockAt(sel!.block)?.block : undefined;
+  document.getElementById("cvStat")!.textContent = sel!.logo ? "Header logo" : b ? blockName(b) : "";
+  const btn = (label: string, title: string, onclick: () => void, extra: Record<string, unknown> = {}) => h("button", { type: "button", title, onclick, ...extra }, label);
+  const bar = h("div", { className: "cv-float" }, ...(sel!.logo
+    ? [btn("Replace", "Choose another picture", () => chooseImages(false, files => void setLogo(files[0]))), btn("Remove", "Remove the logo", deleteSelection, { className: "danger" })]
+    : [btn("Duplicate", "Duplicate (Ctrl/Cmd+D)", duplicate), btn("Up", "Move earlier (Alt+Up)", () => nudge(-1)), btn("Down", "Move later (Alt+Down)", () => nudge(1)), btn("Delete", "Delete (Delete key)", deleteSelection, { className: "danger" })]));
+  bar.onpointerdown = e => e.stopPropagation();
+  return bar;
+}
+
+/** The selection's toolbar (docked above the pages). */
+function toolbar() {
+  const f = sel!.id ? locate(t(), sel!.id)?.field : undefined, s = t().sections[sel!.si], free = !isLocked(sel);
+  document.getElementById("cvStat")!.textContent = statText(); // beside the zoom, so the dock keeps to one line
+  const btn = (label: string, title: string, onclick: () => void, extra: Record<string, unknown> = {}) => h("button", { type: "button", title, onclick, ...extra }, label);
+  const lockBtn = btn(free ? "Lock" : "Unlock", free ? "Lock: stop it being moved or resized in the Studio (not saved in the form)" : "Unlock it", () => toggleLock(sel!), { "aria-pressed": String(!free) });
+  const num = (label: string, value: string, placeholder: string, set: (n: number) => void, extra: Record<string, string> = {}, shown = label) =>
+    h("label", { className: "cv-tf" }, shown, h("input", { type: "number", value, placeholder, "aria-label": label, ...extra, onchange: (e: Event) => set(parseInt((e.target as HTMLInputElement).value, 10)) }));
+  const parts: Node[] = [];
+  if (f) {
+    const row = laid?.rows.find(r => r.ids.includes(f.id)), of = row?.of ?? 12, n = row?.cols[row.ids.indexOf(f.id)] ?? of;
+    parts.push(
+      h("label", { className: "cv-tf" }, "Width", h("select", { "aria-label": "Width", disabled: !free, onchange: (e: Event) => { const v = parseInt((e.target as HTMLSelectElement).value, 10); edit(() => { if (v) f.cols = v; else delete f.cols; }); } },
+        h("option", { value: "0", selected: !f.cols }, "Auto"), ...Array.from({ length: of }, (_, i) => h("option", { value: String(i + 1), selected: f.cols === i + 1 }, `${i + 1} of ${of}`)))),
+      ...(hasBox(f) ? [h("label", { className: "cv-tf" }, "Box", h("select", { "aria-label": "Answer box length", disabled: !free, onchange: (e: Event) => { const v = parseInt((e.target as HTMLSelectElement).value, 10); edit(() => { if (v) f.box = v; else delete f.box; }); } },
+        h("option", { value: "0", selected: !f.box }, "Full width"), ...Array.from({ length: Math.max(0, n - 1) }, (_, i) => h("option", { value: String(i + 1), selected: f.box === i + 1 }, `${i + 1} of ${n} columns`))))] : []),
+      ...(f.kind === "text" || f.kind === "long" ? [num("Most characters", f.max ? String(f.max) : "", "no limit", v => edit(() => { if (v > 0) f.max = v; else delete f.max; }), { min: "1" }, "Max chars")] : []),
+      btn("Condition", "Click, on the page, the question that decides this", () => startPick(f.id)),
+      btn("Required", "Required: always", () => edit(() => { if (f.required) delete f.required; else { f.required = true; delete f.requiredIf; } }), { "aria-pressed": String(!!f.required), className: "req" }),
+      btn("Duplicate", "Duplicate (Ctrl/Cmd+D)", duplicate), lockBtn,
+      ...(linesAct(f.id) ? [btn(linesAct(f.id)!.short, linesAct(f.id)!.label, linesAct(f.id)!.run, no("question-lines"))] : []),
+      btn("Up", "Move earlier (Alt+Up)", () => free && nudge(-1)), btn("Down", "Move later (Alt+Down)", () => free && nudge(1)),
+      btn("Delete", "Delete (Delete key)", deleteSelection, { className: "danger" }));
+  } else {
+    parts.push(
+      h("label", { className: "cv-tf" }, "Width", h("select", { "aria-label": "Section width", disabled: !free || !!s.signoff, onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; edit(() => { if (v) s.width = v as Section["width"]; else delete s.width; }); } },
+        h("option", { value: "", selected: !s.width }, "Auto"), h("option", { value: "half", selected: s.width === "half" }, "Half"), h("option", { value: "full", selected: s.width === "full" }, "Full"))),
+      num("Minimum height", s.min_height ? String(s.min_height) : "", "fits", v => edit(() => { const m = minHeightFor(v, contentHeight(sel!.si) ?? 0); if (m) s.min_height = m; else delete s.min_height; }), { step: "5", min: "0" }, "Min height"),
+      h("label", { className: "cv-tf" }, "Title", h("input", { type: "text", value: s.title, "aria-label": "Section title", maxLength: SECTION_MAX.title, ...no("section-title"), onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value; if (v !== s.title) renameSection(s, v); } })),
+      btn("Duplicate", "Duplicate (Ctrl/Cmd+D)", duplicate, no("section-new")), lockBtn,
+      btn("Up", "Move earlier (Alt+Up)", () => free && nudge(-1), no("section-order")), btn("Down", "Move later (Alt+Down)", () => free && nudge(1), no("section-order")),
+      btn("Delete", "Delete section", deleteSelection, { className: "danger", ...no("section-delete") }));
+  }
+  const bar = h("div", { className: "cv-float" }, ...parts);
+  bar.onpointerdown = e => e.stopPropagation();
+  return bar;
+}
+
+/** A new title for a section (carries its lock). */
+function renameSection(s: Section, title: string) {
+  const si = t().sections.indexOf(s), lockedBefore = locked.delete(sLock(si));
+  edit(() => { s.title = title; });
+  if (lockedBefore) { locked.add(sLock(si)); drawOutline(); drawPages(); }
+}
+
+/** A section's height with its min_height taken away (what its questions need), or undefined if it is not on the page. */
+function contentHeight(si: number) {
+  const { min_height: _, ...bare } = t().sections[si];
+  const copy = { ...t(), sections: t().sections.map((x, i) => (i === si ? bare : x)) };
+  return layout(copy).sections.find(x => x.si === si)?.h;
+}
+
+/** Dragging a handle: a question's width in grid columns, its answer box's length, a paragraph box's height, a section's half / full width and height. */
+function resize(e: PointerEvent, el: HTMLElement, edge: Edge) {
+  e.preventDefault();
+  e.stopPropagation();
+  if (isFixed(t())) return fixedResize(e, el, edge);
+  const at = selectionBox()!, { box, ov } = at, page = ov.parentElement!;
+  const f = sel!.id ? locate(t(), sel!.id)!.field : undefined, s = t().sections[sel!.si];
+  const scale = () => page.getBoundingClientRect().width / W;
+  const first = (edge === "b" || edge === "bs" || edge === "l") && f ? answerRect(f.id, box.page) ?? box : box; // the part being dragged
+  const ghost = hit("cv-ghostbox", first.x, first.y, first.w, first.h, {}), tag = h("span", { className: "cv-tag" });
+  ghost.append(tag);
+  ov.append(ghost);
+  const place = (x: number, y: number, w: number, hh: number, say: string) => {
+    Object.assign(ghost.style, { left: pct(x, W), top: pct(H - y - hh, H), width: pct(w, W), height: pct(hh, H) });
+    tag.textContent = say;
+  };
+  // what other boxes on this page line up with (the dragged question itself is left out)
+  const others = laid!.questions.filter(q => q.page === box.page && q.id !== sel!.id), secs = laid!.sections.filter(x => x.page === box.page);
+  const guide = targets(others, secs);
+  const lines = (xs: number[], ys: number[]) => showGuides(box.page, xs, ys);
+
+  // the grid of the question's row: columns from the row's left edge to the section's inner right edge
+  const row = f && laid!.rows.find(r => r.ids.includes(f.id));
+  const sec = laid!.sections.find(x => x.si === sel!.si && x.page === box.page)!;
+  const rowLeft = row ? laid!.questions.find(q => q.id === row.ids[0] && q.page === box.page)?.x ?? box.x : box.x;
+  const of = row?.of ?? 12, colW = (sec.x + sec.w - PAD - rowLeft - (of - 1) * COLUMN_GAP) / of;
+  if (f && (edge === "e" || edge === "w")) ov.append(...Array.from({ length: of }, (_, i) => hit("cv-col", rowLeft + i * (colW + COLUMN_GAP), sec.y, colW, sec.h, {})));
+  const halfW = (W - 2 * M - SECTION_GAP) / 2;
+  const contentH = () => contentHeight(sel!.si) ?? box.h;
+  const cellN = row ? row.cols[row.ids.indexOf(f!.id)] : of;
+  const maxSay = f && (f.kind === "text" || f.kind === "long") ? ` · ${charsSay(f)}` : "";
+
+  let result: () => void = () => {};
+  const x0 = e.clientX, y0 = e.clientY;
+  track(e, el, ev => {
+    const dx = (ev.clientX - x0) / scale(), dy = (ev.clientY - y0) / scale();
+    if (f && (edge === "e" || edge === "w")) {
+      const sign = edge === "e" ? 1 : -1;
+      const edges = Array.from({ length: of }, (_, i) => box.x + GRID(colW, i + 1)); // where the right edge would be for 1..of columns
+      const n = pickEdge(edges, box.x + box.w + sign * dx, guide.xs) + 1;
+      place(box.x, box.y, GRID(colW, n), box.h, `${widthSay(n, of)}${maxSay}`);
+      lines([box.x + GRID(colW, n)].filter(x => alignedWith(x, guide.xs) !== undefined), []);
+      result = () => edit(() => { f.cols = n; });
+    } else if (f && edge === "l") { // the label with the box beside it: `beside` is the box's width in points, one of 1..N columns of the question's cell
+      const a = answerRect(f.id, box.page)!, cw = (box.w - (cellN - 1) * COLUMN_GAP) / cellN, left = a.x + (f.beside ? 0 : BESIDE_GAP), room = box.x + box.w - left;
+      const lens = Array.from({ length: cellN }, (_, i) => Math.min(GRID(cw, i + 1), room));
+      const m = pickEdge(lens.map(l => left + l), a.x + a.w + dx, guide.xs) + 1, wide = Math.round(lens[m - 1] * 10) / 10;
+      place(left, a.y, lens[m - 1], a.h, `Label beside a box: ${m} of ${cellN} columns`);
+      lines([left + lens[m - 1]].filter(x => alignedWith(x, guide.xs) !== undefined), []);
+      result = () => edit(() => { f.beside = wide; });
+    } else if (f && edge === "b") {
+      const a = answerRect(f.id, box.page)!, cw = (box.w - (cellN - 1) * COLUMN_GAP) / cellN, room = box.x + box.w - a.x; // how long the box may be
+      const lens = Array.from({ length: cellN }, (_, i) => Math.min(GRID(cw, i + 1), room));
+      const m = pickEdge(lens.map(l => a.x + l), a.x + a.w + dx, guide.xs) + 1, fills = GRID(cw, m) >= room - 0.01;
+      place(a.x, a.y, lens[m - 1], a.h, `${boxSay(m, cellN, fills)}${maxSay}`);
+      lines([a.x + lens[m - 1]].filter(x => alignedWith(x, guide.xs) !== undefined), []);
+      result = () => edit(() => { if (fills) delete f.box; else f.box = m; });
+    } else if (!f && edge === "s") {
+      const wanted = snap(Math.max(box.h + dy, BAND + 5) + box.y, guide.ys.filter(y => y < box.y), SNAP) - box.y, min = minHeightFor(wanted, contentH());
+      place(box.x, box.y + box.h - (min ?? contentH()), box.w, min ?? contentH(), heightSay(min));
+      lines([], [box.y + box.h - (min ?? contentH())].filter(y => alignedWith(y, guide.ys) !== undefined));
+      result = () => edit(() => { if (min) s.min_height = min; else delete s.min_height; });
+    } else if (f && (edge === "s" || edge === "bs")) {
+      const base = f.height || 50, hh = Math.round(Math.max(20, Math.min(600, base + dy))), a = edge === "bs" ? answerRect(f.id, box.page)! : box;
+      const tall = a.h - base + hh; // the top stays; the box (and any extra room the layout gave it) grows from it
+      place(a.x, a.y + a.h - tall, a.w, tall, `Height: ${hh} points`);
+      result = () => edit(() => { if (hh === 50) delete f.height; else f.height = hh; });
+    } else {
+      const sign = edge === "e" ? 1 : -1, half = box.w + sign * dx < (W - 2 * M) * 0.75;
+      place(half ? box.x : M, box.y, half ? halfW : W - 2 * M, box.h, sectionWidthSay(half ? "half" : "full"));
+      lines(half ? [] : [M, W / 2, W - M], []);
+      result = () => edit(() => { s.width = half ? "half" : "full"; if (half && s.signoff) delete s.width; });
+    }
+  }, ok => {
+    ov.querySelectorAll(".cv-ghostbox, .cv-col").forEach(x => x.remove());
+    showGuides(box.page, [], []);
+    if (ok) result();
+  });
+}
+
+// ---- a form placed by hand (every section has a frame): moving and resizing write the frame / the spot and the page is laid out again.
+const half = (v: number) => Math.round(v * 2) / 2;
+/** Moves a question inside its section, or a section on the page (also onto another page). A click without a drag only selects. */
+function fixedDrag(e: PointerEvent, el: HTMLElement, what: { kind: "field"; id: string } | { kind: "section"; si: number } | { kind: "text"; ti: number }, click: () => void) {
+  e.preventDefault();
+  e.stopPropagation();
+  const q = what.kind === "field" ? locate(t(), what.id) : undefined, si = q ? q.si : what.kind === "text" ? 0 : (what as { si: number }).si;
+  const box: Box | undefined = what.kind === "field" ? laid!.questions.find(x => x.id === what.id) : what.kind === "text" ? laid!.texts.find(x => x.ti === what.ti) : laid!.sections.find(x => x.si === si);
+  const ov = box && document.querySelector<HTMLElement>(`.cv-page[data-page="${box.page}"] .cv-ov`);
+  if (!box || !ov) return click();
+  const stuck = what.kind === "field" ? locked.has(qLock(what.id)) : what.kind === "text" ? locked.has(`t:${what.ti}`) : locked.has(sLock(si));
+  const start = pointAt(e) ?? { page: box.page, x: box.x, y: box.y + box.h }, gx = start.x - box.x, gy = box.y + box.h - start.y; // where inside the box it was grabbed
+  let ghost: HTMLElement | undefined, end = start, moved = false;
+  track(e, el, ev => {
+    if (stuck) return;
+    if (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 5) return;
+    moved = true;
+    end = pointAt(ev) ?? end;
+    const there = document.querySelector<HTMLElement>(`.cv-page[data-page="${end.page}"] .cv-ov`) ?? ov;
+    if (ghost?.parentElement !== there) { ghost?.remove(); ghost = there.appendChild(hit("cv-ghostbox", 0, 0, box.w, box.h, {})); }
+    Object.assign(ghost.style, { left: pct(end.x - gx, W), top: pct(H - (end.y + gy), H) });
+    autoScroll(ev);
+  }, ok => {
+    ghost?.remove();
+    if (!ok) return;
+    if (!moved) return click();
+    if (stuck) return;
+    edit(f => {
+      if (what.kind === "text") { Object.assign(f.texts![what.ti].frame, { page: end.page, x: half(end.x - gx), y: half(end.y + gy) }); return; }
+      if (what.kind === "section") { const fr = f.sections[si].frame!; Object.assign(fr, { page: end.page, x: half(end.x - gx), y: half(end.y + gy) }); return; }
+      const fr = f.sections[si].frame!, at = locate(f, what.id)!.field.at!;
+      if (end.page === box.page) { at.x = half(at.x + end.x - start.x); at.y = half(at.y - (end.y - start.y)); }
+      else { at.x = half(end.x - gx - fr.x); at.y = half(fr.y - (end.y + gy)); } // dropped on another page: the question stays in its section, so only a section on that page can hold it there
+    });
+  });
+}
+/** The right edge (width) or bottom edge (height) of the selected question or section, dragged. */
+function fixedResize(e: PointerEvent, el: HTMLElement, edge: Edge) {
+  const { box, ov } = selectionBox()!, page = ov.parentElement!, scale = () => page.getBoundingClientRect().width / W;
+  const q = sel!.id ? locate(t(), sel!.id)?.field : undefined, si = sel!.si;
+  const ghost = hit("cv-ghostbox", box.x, box.y, box.w, box.h, {}), tag = h("span", { className: "cv-tag" });
+  ghost.append(tag);
+  ov.append(ghost);
+  let w = box.w, hh = box.h;
+  const x0 = e.clientX, y0 = e.clientY;
+  track(e, el, ev => {
+    if (edge === "e") w = Math.max(12, box.w + (ev.clientX - x0) / scale()); else hh = Math.max(8, box.h + (ev.clientY - y0) / scale());
+    Object.assign(ghost.style, { left: pct(box.x, W), top: pct(H - box.y - hh, H), width: pct(w, W), height: pct(hh, H) });
+    tag.textContent = edge === "e" ? `Width: ${Math.round(w)} points` : `Height: ${Math.round(hh)} points`;
+  }, ok => {
+    ghost.remove();
+    if (!ok) return;
+    edit(f => {
+      const tgt = q ? locate(f, q.id)!.field.at! : sel!.text !== undefined ? f.texts![sel!.text].frame : f.sections[si].frame!;
+      if (edge === "e") tgt.w = half(w); else tgt.h = half(hh);
+    });
+  });
+}
+
+/** One drag, from its pointerdown to exactly one end. It ends on a release anywhere (the window listens, not the element: a re-render can replace the element),
+ *  on a cancel, on the capture being lost, on Esc (which also drops the change), when the window loses focus or is hidden, and when the pages are redrawn. `finish(true)`
+ *  applies the drag; `finish(false)` only cleans up. */
+function track(e: PointerEvent, el: HTMLElement, move: (ev: PointerEvent) => void, finish: (ok: boolean) => void) {
+  endDrag?.();
+  let done = false;
+  try { el.setPointerCapture(e.pointerId); } catch { /* the window listeners still end it */ }
+  const mine = (ev: PointerEvent) => ev.pointerId === e.pointerId;
+  const onMove = (ev: PointerEvent) => { if (mine(ev)) move(ev); };
+  const onUp = (ev: PointerEvent) => { if (mine(ev)) stop(true); };
+  const onCancel = (ev: PointerEvent) => { if (mine(ev)) stop(false); };
+  const onKey = (ev: KeyboardEvent) => { if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); stop(false); } };
+  const onHide = () => { if (document.hidden) stop(false); };
+  const onBlur = () => stop(false);
+  const onLost = () => stop(false);
+  function stop(ok: boolean) {
+    if (done) return;
+    done = true;
+    endDrag = undefined;
+    removeEventListener("pointermove", onMove); removeEventListener("pointerup", onUp); removeEventListener("pointercancel", onCancel);
+    removeEventListener("keydown", onKey, true); removeEventListener("blur", onBlur); document.removeEventListener("visibilitychange", onHide);
+    el.removeEventListener("lostpointercapture", onLost);
+    finish(ok);
+  }
+  addEventListener("pointermove", onMove); addEventListener("pointerup", onUp); addEventListener("pointercancel", onCancel);
+  addEventListener("keydown", onKey, true); addEventListener("blur", onBlur); document.addEventListener("visibilitychange", onHide);
+  el.addEventListener("lostpointercapture", onLost);
+  endDrag = () => stop(false);
+}
+let endDrag: (() => void) | undefined; // ends the drag in progress without applying it
+
+/** Alignment lines across a page (replaces the ones showing). */
+function showGuides(pageNo: number, xs: number[], ys: number[]) {
+  document.querySelectorAll(".cv-guide").forEach(el => el.remove());
+  const ov = document.querySelector(`.cv-page[data-page="${pageNo}"] .cv-ov`);
+  for (const x of xs) ov?.append(Object.assign(h("div", { className: "cv-guide v" }), { style: `left:${pct(x, W)}` }));
+  for (const y of ys) ov?.append(Object.assign(h("div", { className: "cv-guide h" }), { style: `top:${pct(H - y, H)}` }));
+}
+
+/** The rendered text a box edits, read from the page drawing itself: its size in points, weight, left edge and baseline (y down, as the SVG has it). */
+function drawnText(ov: HTMLElement, from: number, to: number, ok: (s: string, bold: boolean) => boolean) {
+  for (const el of ov.parentElement!.querySelectorAll<SVGTextElement>(".cv-svg text")) {
+    const y = +el.getAttribute("y")!, s = el.textContent ?? "", bold = el.getAttribute("font-weight") === "bold";
+    if (y >= from && y <= to && ok(s, bold)) return { size: +el.getAttribute("font-size")!, bold, x: +el.getAttribute("x")!, base: y };
+  }
+  return undefined;
+}
+
+/** A box typed in on the page, over a label or a title: Enter (or clicking away) saves, Esc cancels. Changes go through edit(), so Undo works.
+ *  `at` is the question's or the section's box (PDF points, `top` the edge nearest the page top); the editor takes the size, weight and place of the text it covers,
+ *  at the page's scale now (it follows the zoom), so the words do not change size while they are edited. */
+function inlineEdit(ov: HTMLElement, at: { x: number; top: number; right: number; section?: number; fixed?: { size: number; bold: boolean; base: number; lines?: number; lead?: number; max?: number } }, value: string, save: (v: string) => void) {
+  inline = undefined;
+  ov.querySelectorAll(".cv-inline-edit").forEach(el => el.remove());
+  const page = ov.parentElement!, top = H - at.top; // the box's top edge, y down
+  const section = at.section;
+  const fx = at.fixed; // the page header: its size and place are known (a note has lines: a text box with the note's line height)
+  const look = fx ? { size: fx.size, bold: fx.bold, x: at.x, base: fx.base } : section !== undefined
+    ? drawnText(ov, top, top + BAND, (s, bold) => bold && /\D/.test(s)) // the heading's words (the chip beside them holds only the number)
+    : drawnText(ov, top - 1, top + 14, (s, bold) => !bold && !!s.replace(/:$/, "").trim() && safe(value).startsWith(s.replace(/:$/, "")));
+  const size = look?.size ?? 7.5, base = look?.base ?? top + 8;
+  const x = look?.x ?? at.x;
+  const lead = fx?.lead ?? 1.25 * size, rows = fx?.lines ?? 0;
+  const input = h(rows ? "textarea" : "input", { className: "cv-inline-edit", value, "aria-label": "Edit in place", ...(fx?.max ? { maxLength: fx.max } : {}) }) as HTMLInputElement;
+  Object.assign(input.style, {
+    left: pct(x, W), top: pct(base - 0.9715 * size - (lead - 1.25 * size) / 2, H), width: pct(Math.max(at.right - x, 20), W), height: pct(rows ? lead * rows + 2 : 1.25 * size, H),
+    fontWeight: look?.bold ? "700" : "400", textTransform: section !== undefined ? "uppercase" : "none",
+  });
+  const place = () => { const k = page.getBoundingClientRect().width / W; input.style.fontSize = `${size * k}px`; if (rows) input.style.lineHeight = `${lead * k}px`; };
+  inline = place;
+  place();
+  let done = false;
+  const finish = (ok: boolean) => { if (done) return; done = true; inline = undefined; input.remove(); if (ok && input.value !== value) save(input.value); };
+  input.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); finish(true); } else if (e.key === "Escape") finish(false); };
+  input.onblur = () => finish(true);
+  input.onpointerdown = e => e.stopPropagation();
+  ov.append(input);
+  input.focus();
+  input.select();
+}
+/** Types the wording of a question in place over its label (a second call while the editor is open does nothing). */
+function editLabel(id: string) {
+  const q = laid?.questions.find(x => x.id === id), ov = document.querySelector<HTMLElement>(`.cv-q[data-id="${CSS.escape(id)}"]`)?.closest<HTMLElement>(".cv-ov");
+  if (!q || !ov || ov.querySelector(".cv-inline-edit")) return;
+  const label = locate(t(), id)?.field.label ?? "";
+  // a label that wraps (layout.ts draws its lines 9 pt apart) opens as a box of that many lines, so no line shows through
+  const shapes = laid!.pages[q.page].flatMap(x => (x.t === "text" && x.size === LABEL && !x.bold && x.y >= q.y && x.y <= q.y + q.h ? [x] : []));
+  const first = shapes.find(x => safe(label).startsWith(x.s.replace(/:$/, "")));
+  const lines = first ? shapes.filter(x => x.x === first.x && x.y <= first.y && (first.y - x.y) % 9 === 0 && x.y > q.y).length : 0;
+  inlineEdit(ov, { x: first && lines > 1 ? first.x : q.x, top: q.y + q.h, right: q.x + q.w, ...(first && lines > 1 && { fixed: { size: LABEL, bold: false, base: H - first.y, lines, lead: 9 } }) }, label, v => setLabel(id, v));
+}
+/** A question's new wording (its key follows while it is still the automatic one; its lock goes with it). */
+function setLabel(id: string, label: string) {
+  const f = locate(t(), id)?.field;
+  if (!f) return;
+  const was = f.id;
+  edit(() => {
+    f.label = label;
+    if (autoKey.has(f)) { renameField(t(), f, uniqueId(t(), label || "question", f)); }
+    sel = { si: locate(t(), f.id)!.si, id: f.id };
+  });
+  if (f.id !== was && locked.delete(qLock(was))) { locked.add(qLock(f.id)); drawOutline(); }
+}
+
+// ---- choosing the question that decides another, by clicking it on the page
+function startPick(id: string, slot?: { key: Key; i: number }) {
+  picking = id;
+  pickSlot = slot;
+  if (ruleList) { ruleList = undefined; refreshPanel(); }
+  const bar = document.getElementById("cvPickBar")!;
+  bar.replaceChildren(h("span", {}, "Click the question that decides this. Esc cancels."), h("button", { type: "button", onclick: stopPick }, "Cancel"));
+  bar.hidden = false;
+  root.classList.add("picking");
+  markPick();
+  drawHandles();
+}
+/** While picking, the questions that cannot decide the one being edited (itself, or one that already depends on it) get the not-allowed cursor. */
+function markPick() {
+  document.querySelectorAll(".cv-q.nopick").forEach(el => el.classList.remove("nopick"));
+  if (!picking) return;
+  const me = picking;
+  // IF -> THEN: the clicked question is the one decided (it must not decide `me`, or be it); otherwise `me` is decided by the clicked one
+  document.querySelectorAll<HTMLElement>(".cv-q").forEach(el => el.classList.toggle("nopick", el.dataset.id === me || (thenPick ? wouldCycle(t(), el.dataset.id!, me) : wouldCycle(t(), me, el.dataset.id!))));
+}
+function stopPick() {
+  const was = thenPick;
+  thenPick = undefined;
+  picking = undefined;
+  pickSlot = undefined;
+  document.getElementById("cvPickBar")!.hidden = true;
+  document.querySelectorAll(".cv-pop").forEach(el => el.remove());
+  root.classList.remove("picking");
+  markPick();
+  drawHandles();
+  if (was) refreshPanel();
+}
+// ---- IF -> THEN: clicking the questions a condition affects, on the page
+function startThenPick(trigger: string, card: IfThen | "new") {
+  if (card === "new") {
+    const rule = defaultRule(locate(t(), trigger)?.field);
+    if (!rule) return;
+    card = freshCard = { trigger, rule, then: "required", targets: [] };
+  } else if (!card.targets.length) freshCard = card;
+  thenPick = card;
+  startPick(trigger);
+  const bar = document.getElementById("cvPickBar")!;
+  bar.replaceChildren(h("span", {}, "Click the questions this affects. Done or Esc to finish."), h("button", { type: "button", onclick: stopPick }, "Done"));
+  refreshPanel();
+}
+/** The question is added to the card, or taken off again if it is already there. A refusal shows under the card. */
+function pickThen(id: string) {
+  const c = thenPick;
+  if (!c) return;
+  const cur = conditionsOf(t(), c.trigger).find(x => cardKey(x) === cardKey(c));
+  if (cur?.targets.includes(id)) { if (cur.targets.length === 1) freshCard = { ...c, targets: [] }; return edit(f => unlinkTarget(f, cur, id)); } // the last one: the card stays, empty, while picking
+  linkThen(c, id);
+}
+function linkThen(c: IfThen, id: string) {
+  const text = linkTarget(structuredClone(t()), c, id, num); // tried on a copy: a refusal changes nothing and takes no undo step
+  if (text) { ifMsg = { id: c.trigger, key: cardKey(c), text }; return refreshPanel(); }
+  freshCard = undefined; // the card is real now
+  edit(f => { linkTarget(f, c, id, num); });
+}
+/** Whether this card is the one being picked or the new empty one: they follow the panel's edits to its answers and action. */
+const isFresh = (c: IfThen) => !!freshCard && !c.targets.length && cardKey(freshCard) === cardKey(c) && freshCard.trigger === c.trigger;
+
+/** Card i of on `trigger`: its first answer is chosen. A loop is refused, with the reason under the card. */
+function chooseTrigger(id: string, key: Key, i: number, trigger: string) {
+  const f = locate(t(), id)?.field, r = defaultRule(locate(t(), trigger)?.field);
+  if (!f || !r || !f[key]?.[i]) return;
+  const text = whyNotDecide(t(), id, trigger, num);
+  if (text) { ruleList = undefined; ruleMsg = { id, key, i, text }; return refreshPanel(); }
+  edit(() => { f[key]![i] = r; });
+}
+function pickTrigger(triggerId: string) {
+  const target = picking && locate(t(), picking)?.field, trigger = locate(t(), triggerId)?.field;
+  const box = laid?.questions.find(q => q.id === triggerId);
+  if (!target || !trigger || !box) return;
+  document.querySelectorAll(".cv-pop").forEach(el => el.remove());
+  if (pickSlot) { const slot = pickSlot; stopPick(); return chooseTrigger(target.id, slot.key, slot.i, triggerId); }
+  const pop = conditionPopup(trigger, target, num(triggerId), (rule: Rule, effect: Effect) => {
+    const id = target.id;
+    stopPick();
+    edit(() => {
+      if (effect === "required") { delete target.required; (target.requiredIf ??= []).push(rule); }
+      else (target.activeIf ??= []).push(rule);
+      sel = { si: locate(t(), id)!.si, id };
+    });
+  }, stopPick, whyNotDecide(t(), target.id, triggerId, num));
+  // beside the clicked question, kept inside the canvas (fixed, so no pane cuts it off); scrolling closes it
+  const r = document.querySelector(`.cv-q[data-id="${CSS.escape(triggerId)}"]`)!.getBoundingClientRect();
+  const stage = document.getElementById("cvScroll")!.getBoundingClientRect();
+  pop.onpointerdown = e => e.stopPropagation();
+  document.body.append(pop);
+  const pw = pop.offsetWidth, ph = pop.offsetHeight;
+  const left = r.right + 8 + pw <= stage.right ? r.right + 8 : Math.max(stage.left + 8, r.left - 8 - pw);
+  Object.assign(pop.style, { left: `${left}px`, top: `${Math.max(stage.top + 8, Math.min(r.top, innerHeight - ph - 8))}px` });
+  document.getElementById("cvScroll")!.addEventListener("scroll", () => pop.remove(), { once: true });
+  pop.querySelector<HTMLButtonElement>(".primary")?.focus();
+}
+
+// ---- dragging (questions, sections, and new things from the palette)
+function startDrag(e: PointerEvent, el: HTMLElement, what: Dragged, name: string, click: () => void) {
+  if (e.button !== 0) return;
+  if (isFixed(t()) && (what.kind === "field" || what.kind === "section" || what.kind === "text")) return fixedDrag(e, el, what, click);
+  e.preventDefault();
+  e.stopPropagation();
+  const x0 = e.clientX, y0 = e.clientY;
+  let ghost: HTMLElement | undefined, drop: Drop | number | undefined;
+  const stuck = (what.kind === "field" && locked.has(qLock(what.id))) || (what.kind === "section" && (off("section-order") || locked.has(sLock(what.si))));
+  track(e, el, ev => {
+    if (stuck) return; // locked: a click selects, a drag does nothing
+    if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
+    ghost ??= document.body.appendChild(h("div", { className: "cv-ghost" }, name.length > 40 ? `${name.slice(0, 38)}…` : name));
+    Object.assign(ghost.style, { left: `${ev.clientX + 12}px`, top: `${ev.clientY + 10}px` });
+    if (what.kind === "button") { // onto a section: outline the section it would go to
+      const at = pointAt(ev), s = at && laid!.sections.find(x => x.page === at.page && at.x >= x.x && at.x <= x.x + x.w && at.y >= x.y && at.y <= x.y + x.h);
+      document.querySelectorAll(".cv-sec.target").forEach(x => x.classList.remove("target"));
+      if (s) document.querySelectorAll(`.cv-sec[data-si="${s.si}"]`).forEach(x => x.classList.add("target"));
+      drop = s ? { si: s.si, qi: 0, page: s.page, x: 0, y: 0, h: 0, vertical: false } : undefined;
+      autoScroll(ev);
+      return;
+    }
+    const section = what.kind === "section" || (what.kind === "new" && isSectionMaker(what.make));
+    drop = section ? sectionDropAt(ev) : fieldDropAt(ev);
+    showDrop(drop);
+    dragGuides(drop, what.kind === "field" ? what.id : undefined);
+    autoScroll(ev);
+  }, ok => {
+    ghost?.remove();
+    showDrop(undefined);
+    document.querySelectorAll(".cv-guide").forEach(x => x.remove());
+    document.querySelectorAll(".cv-sec.target").forEach(x => x.classList.remove("target"));
+    if (!ok) return;
+    if (!ghost) return click();
+    if (drop === undefined) return;
+    finishDrop(what, drop);
+  });
+}
+const isSectionMaker = (make: () => unknown) => NEW_SECTIONS.some(([, m]) => m === make);
+
+/** The page and point (PDF points) under the pointer. */
+function pointAt(ev: { clientX: number; clientY: number }) {
+  const page = (document.elementsFromPoint(ev.clientX, ev.clientY).find(el => el.classList.contains("cv-page")) as HTMLElement | undefined);
+  if (!page) return undefined;
+  const r = page.getBoundingClientRect();
+  return { page: +page.dataset.page!, x: ((ev.clientX - r.left) / r.width) * W, y: H - ((ev.clientY - r.top) / r.height) * H };
+}
+
+/** Where a question would land: before or after the nearest question in reading order, or at a section's end. */
+function fieldDropAt(ev: PointerEvent): Drop {
+  const at = pointAt(ev);
+  if (!at || !laid) return undefined;
+  const qs = laid.questions.filter(q => q.page === at.page);
+  const inRow = qs.filter(q => at.y >= q.y - 2 && at.y <= q.y + q.h + 2);
+  const near = (inRow.length ? inRow : qs).reduce<(typeof qs)[number] | undefined>((best, q) => {
+    const d = (q2: typeof q) => Math.hypot(Math.max(q2.x - at.x, 0, at.x - q2.x - q2.w), Math.max(q2.y - at.y, 0, at.y - q2.y - q2.h));
+    return !best || d(q) < d(best) ? q : best;
+  }, undefined);
+  if (!near) {
+    const s = laid.sections.find(s => s.page === at.page && at.x >= s.x && at.x <= s.x + s.w && at.y >= s.y && at.y <= s.y + s.h);
+    return s ? { si: s.si, qi: t().sections[s.si].fields.length, page: at.page, x: s.x + 6, y: s.y + 4, h: 12, vertical: false } : undefined;
+  }
+  const where = locate(t(), near.id)!;
+  const after = inRow.length ? at.x > near.x + near.w / 2 : at.y < near.y + near.h / 2;
+  return inRow.length
+    ? { si: where.si, qi: where.qi + (after ? 1 : 0), page: at.page, x: after ? near.x + near.w + 1 : near.x - 2, y: near.y, h: near.h, vertical: true }
+    : { si: where.si, qi: where.qi + (after ? 1 : 0), page: at.page, x: near.x, y: after ? near.y - 2 : near.y + near.h + 1, h: near.w, vertical: false };
+}
+
+/** Where a section would land: before or after the section under the pointer. */
+function sectionDropAt(ev: PointerEvent): number | undefined {
+  const at = pointAt(ev);
+  if (!at || !laid) return undefined;
+  const s = laid.sections.find(s => s.page === at.page && at.x >= s.x && at.x <= s.x + s.w && at.y >= s.y - 3 && at.y <= s.y + s.h + 3);
+  if (!s) return undefined;
+  return s.si + (at.y < s.y + s.h / 2 ? 1 : 0);
+}
+
+/** While a question is dragged: a guide where the drop place lines up with another box's edge or the section's centre or edge. */
+function dragGuides(drop: Drop | number | undefined, id?: string) {
+  showGuides(0, [], []);
+  if (!laid || typeof drop !== "object") return;
+  const { xs } = targets(laid.questions.filter(q => q.page === drop.page && q.id !== id), laid.sections.filter(x => x.page === drop.page));
+  const g = xs.find(x => Math.abs(x - (drop.vertical ? drop.x + 1 : drop.x)) <= 2.5);
+  if (g !== undefined) showGuides(drop.page, [g], []);
+}
+
+function showDrop(drop: Drop | number | undefined) {
+  document.querySelectorAll(".cv-drop").forEach(el => el.remove());
+  if (drop === undefined || !laid) return;
+  let page: number, x: number, y: number, w: number, hh: number;
+  if (typeof drop === "number") { // a section: a line above the section now at that place (or under the last)
+    const s = laid.sections.find(s => s.si === drop) ?? laid.sections.filter(s => s.si === drop - 1).at(-1);
+    if (!s) return;
+    page = s.page; x = s.x; w = s.w; hh = 2.5;
+    y = s.si === drop ? s.y + s.h + 1.5 : s.y - 4;
+  } else {
+    page = drop.page;
+    [x, y, w, hh] = drop.vertical ? [drop.x - 1, drop.y, 2.5, drop.h] : [drop.x, drop.y, drop.h, 2.5];
+  }
+  document.querySelector(`.cv-page[data-page="${page}"] .cv-ov`)?.append(hit("cv-drop", x, y, w, hh, {}));
+}
+
+function finishDrop(what: Dragged, drop: Drop | number) {
+  if (what.kind === "button") { if (typeof drop === "object") addButton(drop.si); return; }
+  if (what.kind === "block") { if (typeof drop === "object") addBlock(what.make(), { si: drop.si, before: t().sections[drop.si].fields[drop.qi]?.id }); return; }
+  if (what.kind === "section" && typeof drop === "number") {
+    if (drop === what.si || drop === what.si + 1) return;
+    edit(f => { const [s] = f.sections.splice(what.si, 1); const to = drop > what.si ? drop - 1 : drop; f.sections.splice(to, 0, s); sel = { si: to }; });
+  } else if (what.kind === "new" && typeof drop === "number") addSection(what.make() as Section, drop);
+  else if (typeof drop === "object") {
+    if (what.kind === "field") edit(f => { moveField(f, what.id, drop.si, drop.qi); sel = { si: locate(f, what.id)!.si, id: what.id }; });
+    else if (what.kind === "new") {
+      const f = what.make() as Field;
+      edit(form => { form.sections[drop.si].fields.splice(drop.qi, 0, f); sel = { si: drop.si, id: f.id }; });
+      focusLabel();
+    }
+  }
+}
+
+function autoScroll(ev: PointerEvent) {
+  const scroll = document.getElementById("cvScroll")!, r = scroll.getBoundingClientRect();
+  if (ev.clientY < r.top + 40) scroll.scrollTop -= 14;
+  else if (ev.clientY > r.bottom - 40) scroll.scrollTop += 14;
+}
+
+// ---- outline: pages > sections > questions. Click selects (and shows it on the page); drag reorders by the same rules as on the page;
+// Lock keeps one from being moved or resized in the Studio.
+function drawOutline() {
+  const q = outlineQ.trim().toLowerCase(), hit = (...x: string[]) => !q || x.join(" ").toLowerCase().includes(q);
+  const byPage = new Map<number, number[]>();
+  t().sections.forEach((_, si) => { const p = laid?.sections.find(x => x.si === si)?.page ?? 0; (byPage.get(p) ?? byPage.set(p, []).get(p)!).push(si); });
+  const pages = [...byPage].sort(([a], [b]) => a - b).map(([p, sis]) => {
+    const rows = sis.map(si => outlineSection(si, hit)).filter((r): r is HTMLLIElement => !!r);
+    return rows.length ? h("li", { className: "cv-pg" }, h("div", { className: "cv-pgname" }, `Page ${p + 1}`), h("ol", {}, ...rows)) : undefined;
+  }).filter((r): r is HTMLLIElement => !!r);
+  const logo = t().logo && !/^if:/i.test(q) && hit("header logo") ? [h("li", { className: "cv-pg" }, h("div", { className: "cv-pgname" }, "Header"),
+    h("div", { className: `cv-row item logo${sel?.logo ? " on" : ""}`, id: "cvLogoRow" }, h("button", { type: "button", className: "cv-rowbtn", title: "Click to select", onclick: () => { select({ si: 0, logo: true }); document.querySelector(".cv-logo")?.scrollIntoView({ block: "center", behavior: "smooth" }); } }, glyph("Logo"), h("span", { className: "cv-name" }, "Header logo"))))] : [];
+  const gone = deletedHead().filter(p => !/^if:/i.test(q) && hit(DELETED_NAMES[p], "deleted", "header"));
+  const deleted = gone.length ? [h("li", { className: "cv-pg" }, ...(logo.length ? [] : [h("div", { className: "cv-pgname" }, "Header")]),
+    ...gone.map(p => h("div", { className: "cv-row item deleted", "data-part": p }, h("span", { className: "cv-name" }, `${DELETED_NAMES[p]} (deleted) — `), h("button", { type: "button", className: "cv-small", disabled: off("form-header"), "aria-label": `Restore ${DELETED_NAMES[p]}`, onclick: () => restoreHead(p) }, "Restore"))))] : [];
+  document.getElementById("cvOutline")!.replaceChildren(...logo, ...deleted, ...pages);
+  const none = document.getElementById("cvOutlineEmpty")!;
+  none.hidden = !q || pages.length > 0 || logo.length > 0 || deleted.length > 0;
+  none.replaceChildren(h("b", {}, `No questions match “${outlineQ.trim()}”`), "Search by wording, key or number, for example 3.1, or type if: for the questions with a rule.");
+}
+function outlineRow(cls: string, selected: boolean, attrs: Record<string, string>, label: Node[], what: Dragged, name: string, target: NonNullable<Sel>, show: () => void) {
+  const on = isLocked(target);
+  const main = h("button", { type: "button", className: "cv-rowbtn", title: on ? "Locked: click to select. Drag does nothing until you unlock it" : "Click to select, drag to move" }, ...label);
+  main.onpointerdown = e => treeDrag(e, main, what, name, () => { select(target); show(); });
+  const lock = h("button", { type: "button", className: "cv-lock", "aria-pressed": String(on), title: on ? "Unlock: allow moving and resizing" : "Lock: stop it being moved or resized in the Studio (not saved in the form)", "aria-label": `${on ? "Unlock" : "Lock"} ${name}`, onclick: (e: Event) => { e.stopPropagation(); toggleLock(target); } }, on ? "Locked" : "Lock");
+  return h("div", { className: `cv-row ${cls}${selected ? " on" : ""}${on ? " is-locked" : ""}`, ...attrs }, main, lock);
+}
+function outlineSection(si: number, hit: (...x: string[]) => boolean) {
+  const ifq = /^if:\s*(.*)$/i.exec(outlineQ.trim()); // "if:" lists every question with a rule; "if: date" narrows it
+  const s = t().sections[si], whole = !ifq && hit(String(si + 1), s.title);
+  const word = (...x: string[]) => !ifq?.[1] || x.join(" ").toLowerCase().includes(ifq[1].toLowerCase());
+  const items = seqOf(s).map((it): { b: Block } | { f: Field; qi: number } => ("field" in it ? { f: it.field, qi: s.fields.indexOf(it.field) } : { b: it.block })).filter(it => "b" in it ? !ifq && (whole || hit(blockName(it.b), "block")) : ifq ? rulesOf(it.f).length > 0 && word(`${si + 1}.${it.qi + 1}`, it.f.label, it.f.id) : whole || hit(`${si + 1}.${it.qi + 1}`, it.f.label, it.f.id));
+  if (!items.length && !whole) return undefined;
+  return h("li", { className: "cv-sec-li" },
+    outlineRow("sec", sel?.si === si && !sel.id && !sel.block && !sel.logo && sel.text === undefined, { "data-si": String(si) },
+      [h("span", { className: "cv-no" }, String(si + 1)), glyph(s.bankOnly ? "Bank use section" : s.signoff ? "Signature section" : "Section"), h("span", { className: "cv-name" }, s.title || "Untitled"), h("span", { className: "cv-n" }, String(s.fields.length))],
+      { kind: "section", si }, s.title || "Untitled", { si }, () => scrollTo(si)),
+    h("ol", {}, ...items.map(it => "b" in it ? h("li", {}, h("div", { className: `cv-row item blk${sel?.block === it.b.id ? " on" : ""}`, "data-si": String(si), "data-block": it.b.id },
+      ((b, main) => { main.onpointerdown = e => blockDrag(e, main, b.id, si, () => { select({ si, block: b.id }); document.querySelector(`.cv-blk[data-id="${CSS.escape(b.id)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }); }); return main; })(it.b,
+        h("button", { type: "button", className: "cv-rowbtn", title: "Click to select, drag to reorder in its section (Alt+Up or Down moves the selected one)" },
+          h("span", { className: "cv-no" }, "·"), glyph(KIND_NAME[it.b.type]), h("span", { className: "cv-name" }, blockName(it.b))))))
+      : ((f, qi) => h("li", {}, outlineRow("item", sel?.id === f.id, { "data-si": String(si), "data-id": f.id },
+      [h("span", { className: "cv-no" }, `${si + 1}.${qi + 1}`), glyph(f.kind), h("span", { className: "cv-name" }, f.label || f.id), f.required === true ? h("i", { className: "cv-req", title: "Required" }) : null, ruleTip(f, num) ? h("span", { className: "cv-if", role: "img", title: ruleTip(f, num)!, "aria-label": ruleTip(f, num)! }, "if") : null].filter((x): x is HTMLElement | SVGElement => !!x),
+      { kind: "field", id: f.id }, f.label || f.id, { si, id: f.id }, () => scrollTo(si, f.id))))(it.f, it.qi))));
+}
+/** Dragging a row of the outline: the same moves as on the page (a question before or after another, or into a section; a section before or after another). */
+function treeDrag(e: PointerEvent, btn: HTMLElement, what: Dragged, name: string, click: () => void) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  const x0 = e.clientX, y0 = e.clientY, stuck = what.kind === "field" ? locked.has(qLock(what.id)) : what.kind === "section" && (off("section-order") || locked.has(sLock(what.si)));
+  let ghost: HTMLElement | undefined, drop: Drop | number | undefined;
+  const clear = () => document.querySelectorAll(".cv-row.drop-before, .cv-row.drop-after").forEach(r => r.classList.remove("drop-before", "drop-after"));
+  track(e, btn, ev => {
+    if (stuck || (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5)) return;
+    ghost ??= document.body.appendChild(h("div", { className: "cv-ghost" }, name.length > 40 ? `${name.slice(0, 38)}…` : name));
+    Object.assign(ghost.style, { left: `${ev.clientX + 12}px`, top: `${ev.clientY + 10}px` });
+    clear();
+    drop = undefined;
+    const row = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>("#cvOutline .cv-row");
+    if (!row || row.classList.contains("blk") || row.classList.contains("logo")) return;
+    const r = row.getBoundingClientRect(), after = ev.clientY > r.top + r.height / 2, si = +row.dataset.si!, id = row.dataset.id;
+    const at = (qi: number): Drop => ({ si, qi, page: 0, x: 0, y: 0, h: 0, vertical: false });
+    drop = what.kind === "section" ? si + (after ? 1 : 0) : id ? at(locate(t(), id)!.qi + (after ? 1 : 0)) : at(after ? t().sections[si].fields.length : 0);
+    row.classList.add(after ? "drop-after" : "drop-before");
+  }, ok => {
+    ghost?.remove();
+    clear();
+    if (!ok) return;
+    if (!ghost) return click();
+    if (drop === undefined) return;
+    finishDrop(what, drop);
+  });
+}
+/** Dragging a block row of the outline: before or after another row of the same section (a block is recorded as its place among the questions: `before`). */
+function blockDrag(e: PointerEvent, btn: HTMLElement, id: string, si: number, click: () => void) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  const x0 = e.clientX, y0 = e.clientY, stuck = off("design-block") || isLocked({ si, block: id }); // (canRecord refuses: no drag, only select)
+  let ghost: HTMLElement | undefined, drop: { to: string; after: boolean } | undefined;
+  const clear = () => document.querySelectorAll(".cv-row.drop-before, .cv-row.drop-after").forEach(r => r.classList.remove("drop-before", "drop-after"));
+  track(e, btn, ev => {
+    if (stuck || (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5)) return;
+    ghost ??= document.body.appendChild(h("div", { className: "cv-ghost" }, blockName(blockAt(id)!.block)));
+    Object.assign(ghost.style, { left: `${ev.clientX + 12}px`, top: `${ev.clientY + 10}px` });
+    clear();
+    drop = undefined;
+    const row = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>("#cvOutline .cv-row.item:not(.logo)"), to = row?.dataset.block ?? row?.dataset.id;
+    if (!row || row.dataset.si !== String(si) || !to || to === id) return;
+    const r = row.getBoundingClientRect(), after = ev.clientY > r.top + r.height / 2;
+    drop = { to, after };
+    row.classList.add(after ? "drop-after" : "drop-before");
+  }, ok => {
+    ghost?.remove();
+    clear();
+    if (!ok) return;
+    if (!ghost) return click();
+    if (drop) moveBlockTo(si, id, drop.to, drop.after);
+  });
+}
+/** A block to just before or after another block or question of its section. */
+function moveBlockTo(si: number, id: string, to: string, after: boolean) {
+  edit(f => {
+    const sec = f.sections[si], seq = seqOf(sec), from = seq.findIndex(x => "block" in x && x.block.id === id), [item] = seq.splice(from, 1);
+    const at = seq.findIndex(x => ("block" in x ? x.block.id : x.field.id) === to);
+    if (at < 0) return;
+    seq.splice(at + (after ? 1 : 0), 0, item);
+    setSeq(sec, seq);
+    sel = { si, block: id };
+  });
+}
+function scrollTo(si: number, id?: string) {
+  const el = document.querySelector(id ? `.cv-q[data-id="${CSS.escape(id)}"]` : `.cv-sec[data-si="${si}"]`);
+  el?.scrollIntoView({ block: "center", behavior: "smooth" });
+}
+
+// ---- the right-hand panel
+function updateReviewCount(issues: Issue[]) {
+  const n = issues.filter(i => i.level === "problem").length, tips = issues.length - n;
+  const count = document.getElementById("cvCount")!;
+  const stale = host.country?.()?.stale.length ?? 0;
+  count.textContent = String(issues.length + stale || "");
+  count.classList.toggle("bad", n > 0);
+  count.title = `${n} problem${n === 1 ? "" : "s"}, ${tips} tip${tips === 1 ? "" : "s"}`;
+}
+
+function refreshPanel() { drawPanel(review(t(), laid)); }
+/** The page's highlight for the question the pointer is over in the inspector (a card's "if", an "Answers here affect" chip). */
+function hover(ids: string[]) {
+  document.querySelectorAll(".cv-q.hl").forEach(el => el.classList.remove("hl"));
+  for (const id of ids) document.querySelectorAll(`.cv-q[data-id="${CSS.escape(id)}"]`).forEach(el => el.classList.add("hl"));
+}
+
+function drawPanel(issues: Issue[]) {
+  hover([]);
+  document.getElementById("cvTabProps")!.setAttribute("aria-selected", String(tab === "props"));
+  document.getElementById("cvTabReview")!.setAttribute("aria-selected", String(tab === "review"));
+  updateReviewCount(issues);
+  const panel = document.getElementById("cvPanel")!;
+  const scrollTop = panel.scrollTop;
+  const f = sel?.id ? locate(t(), sel.id)?.field : undefined;
+  const blk = sel?.block ? blockAt(sel.block) : undefined;
+  panel.replaceChildren(...(tab === "review" ? reviewPanel(issues) : sel?.logo ? logoPanel() : sel?.text !== undefined ? textPanel(sel.text) : blk ? blockPanel(blk.block, blk.si) : f ? questionPanel(f) : sel ? sectionPanel(t().sections[sel.si], sel.si) : headSel ? headPanel(headSel) : formPanel()));
+  panel.scrollTop = scrollTop;
+}
+
+/** A labelled box that edits a value as it is typed (one undo step per edit). */
+function textBox(label: string, value: string, set: (v: string) => void, opts: { long?: boolean; hint?: string; id?: string; mono?: boolean; settle?: () => string; off?: boolean; max?: number } = {}) {
+  const input = h(opts.long ? "textarea" : "input", {
+    value, id: opts.id ?? "", className: opts.mono ? "mono" : "", spellcheck: !opts.mono, disabled: !!opts.off, ...(opts.max ? { maxLength: opts.max } : {}), ...(opts.long ? { rows: 3 } : {}),
+    onfocus: () => { typing = false; },
+    oninput: (e: Event) => { if (!typing) { snapshot(); typing = true; } set((e.target as HTMLInputElement).value); host.changed(); render(true); },
+    onblur: () => { typing = false; if (opts.settle) input.value = opts.settle(); },
+  });
+  return h("label", { className: "cv-field", ...(opts.off ? { title: whyNot() } : {}) }, h("span", {}, label), input, opts.hint ? h("small", {}, opts.hint) : "");
+}
+/** A row of buttons, one pressed: picks one of a few values. */
+function segmented<V>(label: string, choices: [string, V][], value: V, set: (v: V) => void, hint?: string, off: boolean | ((v: V) => boolean) = false) {
+  return h("div", { className: "cv-field" }, h("span", {}, label),
+    h("div", { className: "cv-seg", role: "radiogroup", "aria-label": label }, ...choices.map(([name, v]) =>
+      { const no = typeof off === "function" ? off(v) : off; // a disabled choice says why
+        return h("button", { type: "button", role: "radio", "aria-checked": String(v === value), disabled: no, ...(no ? { title: recorded() ? whyNot() : "Locked: unlock it first." } : {}), onclick: () => v !== value && set(v) }, name); })),
+    hint ? h("small", {}, hint) : "");
+}
+const tickBox = (label: string, on: boolean, set: (v: boolean) => void, hint?: string, off = false) =>
+  h("label", { className: "cv-tick", ...(off ? { title: whyNot() } : {}) }, h("input", { type: "checkbox", checked: on, disabled: off, onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }), h("span", {}, label, hint ? h("small", {}, hint) : ""));
+/** The inspector's groups are collapsible; each is remembered per viewer (only the first tab's Advanced starts shut). */
+const SHUT = new Set(["Advanced"]);
+const groupStates = (): Record<string, boolean> => { try { return JSON.parse(remembered("groups") ?? "{}") ?? {}; } catch { return {}; } };
+const chevron = () => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("width", "16"); s.setAttribute("height", "16"); s.setAttribute("aria-hidden", "true"); s.innerHTML = '<path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'; return s; };
+function group(title: string, ...kids: (Node | string)[]) {
+  const name = title.replace(/ \(\d+\)$/, ""); // "Problems (3)" is remembered as "Problems"
+  const d = h("details", { className: "cv-group", "data-group": name, open: groupStates()[name] ?? !SHUT.has(name) }, h("summary", {}, h("span", {}, title), chevron()), h("div", { className: "cv-gb" }, ...kids));
+  d.addEventListener("toggle", () => remember("groups", JSON.stringify({ ...groupStates(), [name]: d.open })));
+  return d;
+}
+/** The top of the inspector: the kind's picture, the name, and where it is ("3.1 · page 1 · Text"). */
+const headCard = (icon: SVGElement, name: string, meta: string) => h("div", { className: "cv-ih" }, h("span", { className: "cv-tb" }, icon), h("div", {}, h("div", { className: "cv-it", title: name }, name), h("div", { className: "cv-isub" }, meta)));
+
+/** The form's own texts: the title, the instructions under it, the issuer and the form code (what the page header shows). */
+/** "Reset header": deleted buttons and rule come back, their edits are cleared (for this version; Undo works). */
+const resetHeaderButton = () => h("button", { type: "button", className: "cv-small", id: "cvResetHeader", disabled: off("form-header") || !(t().buttons || t().rule), title: "Brings back the Check form and Reset form buttons and the header rule if they were deleted, and clears their caption, move and thickness edits.", onclick: resetHeader }, "Reset header");
+function formGroup(): Node {
+  const f = t();
+  return group("Form",
+    textBox("Title", f.title, v => { f.title = v; }, { off: off("form-header"), max: HEADER_MAX.title }),
+    textBox("Instructions under the title", f.note ?? "", v => { f.note = v; }, { long: true, off: off("form-header"), max: HEADER_MAX.note }),
+    textBox("Issuer, at the top of every page", f.issuer ?? "", v => { f.issuer = v || undefined; }, { off: off("form-header"), max: HEADER_MAX.issuer }),
+    textBox("Form code, in the header and footer", f.formCode ?? "", v => { f.formCode = v || undefined; }, { hint: `e.g. Form LC-01 · v1.0 · Nov 2026. The code and version also go into the QR code.${host.country?.()?.base === false ? ` ${host.country()!.code}'s mark (-${host.country()!.code}) is added after the version for you${host.country()!.also.length > 1 ? ` (showing ${host.country()!.code}, the first selected country in the order of the buttons; each country gets its own mark)` : ""}.` : ""}`, off: off("form-header"), max: HEADER_MAX.code }),
+    resetHeaderButton(),
+  );
+}
+const HEAD_NAMES: Record<HeadPart, string> = { issuer: "Issuer", title: "Form title", code: "Form code", note: "Instructions under the title", check: "Check form button", reset: "Reset form button", rule: "Header rule" };
+const moveNumber = (label: string, value: number | undefined, set: (n: number) => void, hint?: string) =>
+  h("label", { className: "cv-field" }, h("span", {}, label), h("input", { type: "number", min: String(-W), max: String(W), step: "1", value: value ?? "", placeholder: "0", "aria-label": label,
+    onchange: (e: Event) => { const n = Number((e.target as HTMLInputElement).value); set(Number.isFinite(n) ? Math.round(n) : 0); } }), hint ? h("small", {}, hint) : "");
+/** The panel of a selected header part: the form's texts, or the settings of a button or the rule. */
+function headPanel(part: HeadPart): Node[] {
+  if (isMovable(part)) return movablePanel(part);
+  const card = headCard(glyph("Heading"), HEAD_NAMES[part], "page header · page 1");
+  return [card, ...designCountry(`head:${part}`, HEAD_NAMES[part].toLowerCase()), ...designCountry("head:sizes", "header font sizes"), h("p", { className: "cv-lead" }, "Click the text on the page again, or double-click it, to type over it."), sizeGroup(part), formGroup()];
+}
+/** Sets the font size of a page-1 header text (kept in its range; the default size is stored as nothing). */
+function setSize(part: keyof HeaderSizes, n: number) {
+  edit(f => { const s = cleanSizes({ ...f.sizes, [part]: n }); if (s) f.sizes = s; else delete f.sizes; });
+}
+/** "Font size": presets and a number box (pt) for the selected header text; the default is the size lc-form draws it at. */
+function sizeGroup(part: keyof HeaderSizes): Node {
+  const { dflt, min, max } = HEADER_SIZE[part], now = headerSizes(t().sizes)[part], lock = off("form-header");
+  const presets = (part === "title" ? [12, 14, 16, 18, 20, 24] : [7, 8, 9, 10, 12, 14]).filter(n => n >= min && n <= max);
+  return group("Font size",
+    segmented("Size (points)", presets.map(n => [n === dflt ? `${n} (default)` : String(n), n] as [string, number]), now, n => setSize(part, n), undefined, lock),
+    h("label", { className: "cv-field" }, h("span", {}, `Or type a size (${min} to ${max})`), h("input", { type: "number", id: "cvHeadSize", min: String(min), max: String(max), step: "0.5", value: String(now), disabled: lock, "aria-label": "Font size in points",
+      onchange: (e: Event) => { const n = (e.target as HTMLInputElement).value.trim() === "" ? dflt : Number((e.target as HTMLInputElement).value); setSize(part, Number.isFinite(n) ? n : dflt); } }),
+      h("small", {}, `The default is ${dflt}. A long title wraps and the instructions and the form move down.`)));
+}
+
+/** A button's or the rule's settings: caption, shown or hidden, and its move (also: drag it on the page, or use the arrow keys). */
+function movablePanel(part: "check" | "reset" | "rule"): Node[] {
+  const lock = off("form-header"), f = t(), isRule = part === "rule";
+  const card = headCard(glyph(isRule ? "Divider" : "Button"), HEAD_NAMES[part], "page header · every page");
+  const e = isRule ? f.rule : f.buttons?.[part], hidden = !!e?.hide, home = headerButtons(1, undefined, laid?.headerShift).find(b => b.which === part)?.caption;
+  const go = (patch: Record<string, unknown>) => (isRule ? setRule(patch) : setButton(part as "check" | "reset", patch));
+  const dy = e?.dy, dx = (e as { dx?: number } | undefined)?.dx;
+  const keys = isRule ? "Drag it, or press Up / Down to move it a point (Shift: ten)." : "Drag it on the page, or press the arrow keys to move it a point (Shift: ten).";
+  return [card, ...designCountry(isRule ? "head:rule" : "head:buttons", isRule ? "header rule" : "header buttons"),
+    group(isRule ? "Rule" : "Button",
+      ...(isRule ? [] : [textBox(`Caption (blank: ${home})`, (e as { caption?: string } | undefined)?.caption ?? "", v => { const b = cleanButtons({ ...f.buttons, [part]: { ...f.buttons?.[part as "check" | "reset"], caption: v } }); if (b) f.buttons = b; else delete f.buttons; }, { off: lock, max: CAPTION_MAX, hint: "Up to 30 characters. The button is 64 points wide, so keep it short." })]),
+      ...(isRule ? [segmented("Thickness", [["Thin", 0.5], ["Normal", 1], ["Medium", 1.5], ["Thick", 3]] as [string, number][], f.rule?.w ?? 1.5, v => go({ w: v }), "The same on every page.", lock)] : []),
+      tickBox(isRule ? "Show the rule" : "Show this button", !hidden, v => go({ hide: !v }), undefined, lock),
+      ...(isRule ? [] : [moveNumber("Move right (points)", dx, n => go({ dx: n }))]),
+      moveNumber("Move up (points)", dy, n => go({ dy: n }), keys),
+      h("button", { type: "button", className: "cv-small", id: "cvHeadHome", disabled: lock || !e, onclick: () => edit(g => { if (isRule) delete g.rule; else { const bs = cleanButtons({ ...g.buttons, [part]: undefined }); if (bs) g.buttons = bs; else delete g.buttons; } }) }, "Put back as it was"),
+      h("button", { type: "button", className: "cv-small danger", id: "cvHeadDelete", disabled: lock || hidden, onclick: () => deleteHead(part) }, "Delete"),
+      resetHeaderButton()),
+  ];
+}
+
+/** "Country version: Singapore, Indonesia, Taiwan" (all the selected countries, in the order of the country buttons), or "All". */
+const cvTitle = (cv: { base: boolean; code: string; also: string[] }) => (cv.base ? "All" : `Country version: ${countryNames(cv.also.length ? cv.also : [cv.code])}`);
+
+function formPanel(): Node[] {
+  const cv = host.country?.();
+  return [
+    ...(cv ? [group(cvTitle(cv),
+      h("p", { className: "cv-lead" }, cv.base
+        ? "Edits apply to All countries, on top of lc-form's forms, and every country gets them (unless it changed the same question). Here you can hide, move and add questions, change a question's wording, required, most characters, options, width, answer box length, label beside the box and paragraph height, set a question's rules (mandatory when, locked until), change a section's title, note, width and minimum height, add, duplicate, move and delete whole sections, and set the header logo and the design blocks."
+        : `Edits are recorded ${cv.also.length > 1 ? `in each selected country's changes (${cv.also.join(", ")})` : `as ${cv.code}'s changes`}; All stays as it is. A country can do the same: hide, move and add questions, and change wording, required, most characters, options, widths, answer box length, label beside the box, paragraph height, set a question's rules (mandatory when, locked until), change a section's title, note, width and minimum height, add, duplicate, move and delete whole sections, and set the header logo and the design blocks.`),
+      ...cv.hidden.map(q => h("div", { className: "cv-inline" }, h("small", {}, `Hidden: ${q.label}`), backButton(q.id, "Show again"))))] : []),
+    h("p", { className: "cv-lead" }, "Nothing selected: these are the form's own settings. Click a question or a section heading on the page to change it."),
+    formGroup(),
+    group("Header logo", ...logoControls()),
+    ...(off("form-settings") ? [] : [group("Checks across answers", ...checksEditor())]), // (checks are part of lc-form's form file)
+  ];
+}
+
+function checksEditor(): Node[] {
+  const f = t(), fields = allFields(f);
+  const name = (id: string) => `${num(id)} ${fields.find(q => q.id === id)?.label ?? id}`;
+  const say = (c: Check) => c.t === "order" ? `${name(c.a)} ${c.s ? "is after" : "is not before"} ${name(c.b)}`
+    : c.t === "range" ? `${name(c.a)} is from ${c.lo} to ${c.hi}` : `${name(c.a)} has the length set for ${name(c.b)}`;
+  const list = (f.checks ?? []).map((c, i) => h("div", { className: "cv-rule" },
+    h("div", {}, h("strong", {}, say(c)), h("small", {}, `Otherwise: "${c.m}"`)),
+    h("button", { type: "button", className: "cv-x", title: "Remove this check", "aria-label": "Remove this check", onclick: () => edit(x => { x.checks!.splice(i, 1); if (!x.checks!.length) delete x.checks; }) }, "×")));
+  const dates = fields.filter(q => q.kind === "date"), numbers = fields.filter(q => q.kind === "text" && q.format && /amount|number/.test(q.format));
+  const pick = (qs: Field[]) => h("select", {}, ...qs.map(q => h("option", { value: q.id }, `${num(q.id)} ${q.label}`)));
+  const kind = h("select", {}, h("option", { value: "after" }, "Date is after"), h("option", { value: "not_before" }, "Date is not before"), h("option", { value: "range" }, "Number is from … to …"));
+  const a = pick(dates), b = pick(dates), lo = h("input", { type: "number", value: "0", "aria-label": "From" }), hi = h("input", { type: "number", value: "100", "aria-label": "To" });
+  const msg = h("input", { placeholder: "Message when it fails", "aria-label": "Message" });
+  const extra = h("div", { className: "cv-inline" }, b);
+  kind.onchange = () => {
+    const range = kind.value === "range";
+    a.replaceChildren(...[...pick(range ? numbers : dates).children]);
+    extra.replaceChildren(...(range ? [lo, h("span", {}, "to"), hi] : [b]));
+  };
+  const add = h("button", { type: "button", onclick: () => {
+    if (!a.value) return;
+    const m = msg.value.trim() || "Please check this answer.";
+    const c: Check = kind.value === "range" ? { t: "range", a: a.value, lo: +lo.value, hi: +hi.value, m } : { t: "order", a: a.value, b: b.value, s: kind.value === "after" ? 1 : 0, m };
+    edit(x => { (x.checks ??= []).push(c); });
+  } }, "Add check");
+  const none = h("p", { className: "cv-lead" }, "None. A check compares answers when the person presses Check form, e.g. an expiry date after the issue date.");
+  return [...(list.length ? list : [none]), h("div", { className: "cv-new-rule" }, kind, a, extra, msg, add)];
+}
+
+/** A number box that sets (or, blank, removes) a value, kept between min and max. */
+const numberBox = (label: string, value: number | undefined, placeholder: string, min: number, max: number, set: (n: number | undefined) => void, hint?: string) =>
+  h("label", { className: "cv-field" }, h("span", {}, label), h("input", { type: "number", min: String(min), max: String(max), value: value ?? "", placeholder, "aria-label": label,
+    onchange: (e: Event) => { const raw = (e.target as HTMLInputElement).value; set(raw === "" || !Number.isFinite(Number(raw)) ? undefined : Math.round(Math.min(max, Math.max(min, Number(raw))))); } }), hint ? h("small", {}, hint) : "");
+const picture = (img: string, alt: string) => { const url = imageUrl(img); return url ? h("img", { className: "cv-thumbimg", src: url, alt }) : h("p", { className: "cv-lead cv-warn" }, "Image not found in this browser: replace or remove it."); };
+const ALIGN3: [string, "left" | "center" | "right"][] = [["Left", "left"], ["Center", "center"], ["Right", "right"]];
+
+/** The Header logo controls (the form's properties, and the panel of a selected logo). */
+function logoControls(): Node[] {
+  const l = t().logo, pick = () => chooseImages(false, files => void setLogo(files[0]));
+  if (!l) return [h("p", { className: "cv-lead" }, "A small picture at the top of every page, beside the form's title. PNG or JPG."), h("button", { type: "button", id: "cvLogoUpload", onclick: pick }, "Upload logo")];
+  return [
+    picture(l.img, l.alt),
+    h("div", { className: "cv-inline" }, h("button", { type: "button", id: "cvLogoUpload", onclick: pick }, "Replace logo"), h("button", { type: "button", className: "danger", id: "cvLogoRemove", onclick: deleteLogo }, "Remove logo")),
+    numberBox("Height (points, 12 to 24)", l.h, "24", 12, 24, v => edit(f => { if (v) f.logo!.h = v; else delete f.logo!.h; })),
+    segmented("Side", [["Left", "left"], ["Right", "right"]] as ["Left" | "Right", "left" | "right"][], l.align ?? "left", v => edit(f => { f.logo!.align = v; }), "Right puts it beside the Check form and Reset form buttons."),
+    textBox("Description (alt text, required)", l.alt, v => { l.alt = v; }, { long: true, id: "cvAlt", hint: "Read aloud by screen readers; say what the logo shows. The Review tab flags an empty one." }),
+  ];
+}
+const deleteLogo = () => edit(f => { delete f.logo; sel = undefined; });
+/** A fixed copy's printed words: the text is edited here (one undo step per edit). */
+function textPanel(ti: number): Node[] {
+  const it = t().texts![ti];
+  return [headCard(glyph("Heading"), `Printed text ${ti + 1}`, `page ${it.frame.page + 1}`), group("Text", textBox("Words", it.text, v => { it.text = v; }, { long: true, hint: "Printed on the page; it is not a question and does not appear in the Fill step." }))];
+}
+function logoPanel(): Node[] {
+  return [headCard(glyph("Logo"), "Header logo", "page 1 · every page"), ...designCountry("logo", "logo"), group("Header logo", ...logoControls())];
+}
+
+/** The properties of a design block (the same groups as a question: Wording, Position and size). */
+function blockPanel(b: Block, si: number): Node[] {
+  const o = b as unknown as Record<string, unknown>, name = KIND_NAME[b.type];
+  const put = (k: string, v: unknown) => edit(() => { if (v === undefined) delete o[k]; else o[k] = v; });
+  const cols = () => numberBox("Width (columns, 1 to 12)", "cols" in b ? b.cols : undefined, "12", 1, 12, v => put("cols", v), "Out of the 12 columns of the section. Blank: the whole width.");
+  const groups: Node[] = [];
+  if (b.type === "image") groups.push(
+    group("Image",
+      picture(b.img, b.alt),
+      h("button", { type: "button", id: "cvReplaceImage", onclick: () => chooseImages(false, files => void replaceImage(b.id, files[0])) }, "Replace image"),
+      textBox("Description (alt text, required)", b.alt, v => { b.alt = v; }, { long: true, id: "cvAlt", hint: "Required. Read aloud by screen readers; say what the picture shows. The Review tab flags an empty one." })),
+    group("Position and size", cols(),
+      segmented("Align", ALIGN3, b.align ?? "center", v => put("align", v)),
+      numberBox("Height (points, optional)", b.h, "from the picture", 1, 600, v => put("h", v), "Blank: the height that keeps the picture's shape.")));
+  if (b.type === "heading") groups.push(
+    group("Wording", textBox("Text", b.text, v => { b.text = v; }, { id: "cvLabel" })),
+    group("Position and size",
+      segmented("Size", [["10", 10], ["12", 12], ["14", 14], ["18", 18]] as [string, 10 | 12 | 14 | 18][], b.size ?? 12, v => put("size", v)),
+      segmented("Align", ALIGN3, b.align ?? "left", v => put("align", v)), cols()));
+  if (b.type === "divider") groups.push(
+    group("Position and size",
+      segmented("Weight", [["Thin", 0.5], ["Medium", 1], ["Thick", 2]] as [string, 0.5 | 1 | 2][], b.weight ?? 0.5, v => put("weight", v)), cols()));
+  if (b.type === "spacer") groups.push(group("Position and size", numberBox("Height (points)", b.h, "20", 0, 200, v => put("h", v ?? 0))));
+  return [
+    headCard(glyph(name), blockName(b), `${name} · section ${si + 1}`),
+    h("p", { className: "cv-crumb" }, h("button", { type: "button", className: "cv-link", onclick: () => select({ si }) }, `Section ${si + 1}: ${t().sections[si].title}`), ` / ${name.toLowerCase()}`),
+    ...designCountry(`block:${b.id}`, name.toLowerCase()),
+    ...groups,
+    h("div", { className: "cv-actions" },
+      h("button", { type: "button", onclick: () => nudge(-1) }, "Move up"), h("button", { type: "button", onclick: () => nudge(1) }, "Move down"),
+      h("button", { type: "button", onclick: () => duplicate() }, "Duplicate"),
+      h("button", { type: "button", className: "danger", onclick: () => deleteSelection() }, "Delete")),
+  ];
+}
+
+function sectionPanel(s: Section, si: number): Node[] {
+  const kind = s.signoff ? "sign" : s.bankOnly ? "bank" : "plain";
+  const onPage = laid?.sections.find(x => x.si === si)?.page;
+  return [
+    headCard(glyph("Section"), `Section ${si + 1}: ${s.title}`, `${onPage === undefined ? "" : `page ${onPage + 1} · `}${s.fields.length} question${s.fields.length === 1 ? "" : "s"}`),
+    ...designCountry(`sec:${si}`, "section title and note"),
+    group("Section",
+      textBox("Title", s.title, v => { const had = locked.delete(sLock(si)); s.title = v; if (had) locked.add(sLock(si)); }, { off: off("section-title"), max: SECTION_MAX.title }),
+      textBox("Note under the heading", s.note ?? "", v => { s.note = v || undefined; }, { long: true, hint: "A note makes the section full width.", off: off("section-note"), max: SECTION_MAX.note }),
+      segmented("Kind", [["Questions", "plain"], ["Bank use only", "bank"], ["Signature block", "sign"]], kind, v => edit(() => {
+        delete s.bankOnly; delete s.signoff;
+        if (v === "bank") s.bankOnly = true;
+        if (v === "sign") { s.signoff = true; if (s.width === "half") delete s.width; }
+      }), undefined, off("section-kind", { added: !!host.country?.()?.newSections.has(si) })),
+    ),
+    ...(host.country?.()?.changedSections.has(si) ? [group(cvTitle(host.country!()!), h("p", { className: "cv-lead" }, "This section's width or minimum height differs from the form it is built on."),
+      h("button", { type: "button", className: "cv-small", onclick: () => backSection(si) }, host.country!()!.base ? "Back to lc-form" : "Back to All"))] : []),
+    group("Position and size",
+      ...(isLocked({ si }) ? [h("p", { className: "cv-locknote" }, "Locked: unlock it (outline or toolbar) to change its width, height or place.")] : []),
+      segmented("Width", [["Auto", undefined], ["Full", "full"], ["Half", "half"]] as [string, Section["width"]][], s.width, v => edit(() => { if (v) s.width = v; else delete s.width; }),
+        "Auto: two short sections of similar height sit side by side. Half: always half the page (two halves in a row pair up).", v => isLocked({ si }) || (v === "half" && off("section-half", { signoff: !!s.signoff }))),
+      tickBox("Start on a new page", !!s.new_page, v => edit(() => { if (v) s.new_page = true; else delete s.new_page; }), undefined, off("section-page")),
+      textBox("Minimum height (points)", s.min_height ? String(s.min_height) : "", v => {
+        const n = minHeightFor(Number(v), contentHeight(si) ?? 0); // the same rule as the drag
+        if (n) s.min_height = n; else delete s.min_height;
+      }, { off: isLocked({ si }), settle: () => (s.min_height ? String(s.min_height) : ""), hint: "Blank = fit the questions. A taller box leaves blank space at its bottom; the questions win if they need more, and a value at or below their height is removed. Up to a page, in steps of 5. An auto-width section 300 pt tall or more goes full width instead of pairing. You can also drag the bottom edge of the selected section." }),
+    ),
+    Object.assign(group("Buttons",
+      h("p", { className: "cv-lead" }, "A row at the bottom right of the section, on screen only. Each does what the form's own button of that name does."),
+      ...(Object.entries(BUTTONS) as [ButtonName, string][]).map(([name, caption]) => tickBox(caption, !!s.buttons?.includes(name), on => edit(() => {
+        const next = (Object.keys(BUTTONS) as ButtonName[]).filter(b => (b === name ? on : s.buttons?.includes(b)));
+        if (next.length) s.buttons = next; else delete s.buttons;
+      }), undefined, off("section-buttons")))), { id: "cvButtons" }),
+    h("div", { className: "cv-actions" },
+      h("button", { type: "button", onclick: () => addField(newField("text")) }, "Add a question"),
+      h("button", { type: "button", disabled: si === 0 || isLocked({ si }), ...no("section-order"), onclick: () => edit(f => { [f.sections[si - 1], f.sections[si]] = [f.sections[si], f.sections[si - 1]]; sel = { si: si - 1 }; }) }, "Move up"),
+      h("button", { type: "button", disabled: si === t().sections.length - 1 || isLocked({ si }), ...no("section-order"), onclick: () => edit(f => { [f.sections[si + 1], f.sections[si]] = [f.sections[si], f.sections[si + 1]]; sel = { si: si + 1 }; }) }, "Move down"),
+      h("button", { type: "button", className: "danger", ...no("section-delete"), onclick: () => deleteSelection() }, "Delete section"),
+    ),
+  ];
+}
+
+function questionPanel(f: Field): Node[] {
+  const cv = host.country?.();
+  const at = locate(t(), f.id)!, row = laid?.rows.find(r => r.ids.includes(f.id));
+  const autoCols = row?.cols[row.ids.indexOf(f.id)], of = row?.of ?? 12, n = autoCols ?? of;
+  const page = laid?.questions.find(q => q.id === f.id)?.page;
+  const free = !isLocked({ si: at.si, id: f.id });
+  const opts = hasOptions(f.kind) ? textBox("Options, one per line", (f.options ?? []).join("\n"), v => { f.options = v.split("\n").map(o => o.trim()).filter(Boolean); }, { long: true }) : "";
+  return [
+    headCard(glyph(f.kind), f.label || "(no wording)", `${num(f.id)} · ${page === undefined ? "" : `page ${page + 1} · `}${KINDS[f.kind]}`),
+    h("p", { className: "cv-crumb" }, h("button", { type: "button", className: "cv-link", onclick: () => select({ si: at.si }) }, `Section ${at.si + 1}: ${t().sections[at.si].title}`), ` / question ${num(f.id)}`),
+    ...(cv ? [group(cvTitle(cv), h("p", { className: "cv-lead" }, cv.also.length > 1 ? `Edits to this question are saved in each selected country's changes (${cv.also.join(", ")}) and marked on the page.` : `Edits to this question are saved as ${cv.base ? "the changes for All countries" : `${cv.code}'s changes`} and marked on the page.`),
+      ...(host.differs?.(f.id).length ? [h("p", { className: "cv-lead cv-differs", role: "note" }, `Differs between the selected countries: ${[cv.code, ...host.differs(f.id)].join(", ")} (showing ${cv.code}). An edit sets the same value in all of them.`)] : []))] : []),
+    ...(linesAct(f.id) ? [group("Lines in one box",
+      h("p", { className: "cv-lead" }, linesAct(f.id)!.combined ? `${f.lines?.length ? "This question and the " + f.lines.length + " after it are" : "This question is a later line of a box that is"} drawn as one label over one box with a ruled line each. Each line stays its own question (same key, own field in the PDF and the data).` : `The questions right after this one (${lineRun(t().sections[at.si].fields, at.qi).length}) can be drawn as one label over one box with a ruled line each. Each stays its own question.`),
+      h("button", { type: "button", className: "cv-small", id: "cvLines", ...no("question-lines"), onclick: linesAct(f.id)!.run }, linesAct(f.id)!.label))] : []),
+    group("Wording",
+      textBox("Wording", f.label, v => {
+        f.label = v;
+        const name = document.querySelector(".cv-ih .cv-it"); // the header card follows the typing
+        if (name) name.textContent = v || "(no wording)";
+        if (!autoKey.has(f)) return;
+        renameField(t(), f, uniqueId(t(), v || "question", f));
+        sel = { si: at.si, id: f.id };
+        const key = document.getElementById("cvKey") as HTMLInputElement | null;
+        if (key) key.value = f.id;
+      }, { long: f.label.length > 60, id: "cvLabel" }),
+      opts,
+      f.kind === "select" ? h("div", { className: "cv-inline" }, h("small", {}, "Fill with:"),
+        ...Object.keys(LISTS).map(n => h("button", { type: "button", className: "cv-small", onclick: () => edit(() => { f.options = [...LISTS[n as keyof typeof LISTS]]; }) }, LIST_NAMES[n] ?? n))) : "",
+      f.kind === "text" || f.kind === "long" ? h("label", { className: "cv-field" }, h("span", {}, "Most characters"), h("input", { type: "number", min: "1", value: f.max ?? "", placeholder: "35",
+        onchange: (e: Event) => edit(() => { const v = parseInt((e.target as HTMLInputElement).value, 10); if (v > 0) f.max = v; else delete f.max; }) })) : "",
+      // typing rules in plain words (what the person can type, key by key)
+      ...(f.kind === "text" ? [
+        h("label", { className: "cv-field" }, h("span", {}, "Type here only after answering"), h("select", { "aria-label": "Needs another answer first", onchange: (e: Event) => edit(() => { const v = (e.target as HTMLSelectElement).value; if (v) f.needs = v; else delete f.needs; }) },
+          h("option", { value: "" }, "(anytime)"), ...allFields(t()).filter(q => q.id !== f.id && q.kind !== "check").map(q => h("option", { value: q.id, selected: f.needs === q.id }, `${num(q.id)} ${q.label || q.id}`)))),
+        h("label", { className: "cv-field" }, h("span", {}, "Decimals shown (amounts)"), h("input", { type: "number", min: "0", max: "4", value: f.decimals ?? "", placeholder: "as typed",
+          onchange: (e: Event) => edit(() => { const v = parseInt((e.target as HTMLInputElement).value, 10); if (v >= 0) f.decimals = v; else delete f.decimals; }) })),
+        h("label", { className: "cv-field" }, h("span", {}, "Shares its length limit with"), h("select", { "aria-label": "Shares its length limit with", onchange: (e: Event) => edit(() => { const v = (e.target as HTMLSelectElement).value; if (v) { f.with = v; f.total ??= 65; } else { delete f.with; delete f.total; } }) },
+          h("option", { value: "" }, "(nothing)"), ...allFields(t()).filter(q => q.id !== f.id && q.kind === "text").map(q => h("option", { value: q.id, selected: f.with === q.id }, `${num(q.id)} ${q.label || q.id}`)))),
+        f.with ? h("label", { className: "cv-field" }, h("span", {}, "Both together at most (characters)"), h("input", { type: "number", min: "1", value: f.total ?? 65, onchange: (e: Event) => edit(() => { const v = parseInt((e.target as HTMLInputElement).value, 10); if (v > 0) f.total = v; }) })) : "",
+      ] : []),
+    ),
+    group("Position and size",
+      ...(!free ? [h("p", { className: "cv-locknote" }, "Locked: unlock it (outline or toolbar) to change its width, height or place.")] : []),
+      segmented("Width", WIDTHS, f.cols, v => edit(() => { if (v) f.cols = v; else delete f.cols; }),
+        `Share of the row, out of ${of} columns${of < 12 ? " (a half-width section)" : ""}. ${f.cols ? "" : `Auto gives it ${autoCols ?? "?"} now, from its wording and most characters, and widens text boxes to fill the row.`}`, !free),
+      hasBox(f) ? h("label", { className: "cv-field" }, h("span", {}, "Answer box"), h("select", { "aria-label": "Answer box width", disabled: !free, onchange: (e: Event) => { const v = parseInt((e.target as HTMLSelectElement).value, 10); edit(() => { if (v) f.box = v; else delete f.box; }); } },
+        h("option", { value: "0", selected: !f.box }, "Full width"), ...Array.from({ length: Math.max(0, n - 1) }, (_, i) => h("option", { value: String(i + 1), selected: f.box === i + 1 }, `${i + 1} of ${n} columns`)))) : "",
+      f.kind === "long" ? h("label", { className: "cv-field" }, h("span", {}, "Box height (points)"), h("input", { type: "number", min: "20", max: "600", value: f.height ?? 50, disabled: !free, onchange: (e: Event) => edit(() => {
+        const v = Math.round(Math.max(20, Math.min(600, parseInt((e.target as HTMLInputElement).value, 10) || 50))); // the same limits as dragging the bottom edge
+        if (v === 50) delete f.height; else f.height = v;
+      }) })) : "",
+    ),
+    group("Data binding",
+      keyBox(f),
+      defaultBox(f),
+      h("label", { className: "cv-field" }, h("span", {}, "Answer type"),
+        h("select", { ...no("question-type", qTarget(f.id)), onchange: (e: Event) => edit(() => {
+          f.kind = (e.target as HTMLSelectElement).value as Kind;
+          if (hasOptions(f.kind) && !f.options?.length) f.options = [...SAMPLE_OPTIONS];
+          if (!hasOptions(f.kind)) delete f.options;
+        }) }, ...(Object.keys(KINDS) as Kind[]).map(k => h("option", { value: k, selected: k === f.kind }, KINDS[k])))),
+      f.kind === "text" ? h("label", { className: "cv-field" }, h("span", {}, "Format"), h("select", { ...no("question-format", qTarget(f.id)), onchange: (e: Event) => edit(() => { const v = (e.target as HTMLSelectElement).value; if (v) f.format = v as Field["format"]; else delete f.format; }) },
+        h("option", { value: "" }, "Any text"), ...Object.keys(FORMATS).map(k => h("option", { value: k, selected: f.format === k }, FORMAT_NAMES[k] ?? k)))) : "",
+    ),
+    group("Rules", ...rulesEditor(f, rulesCtx(f))),
+    group("Advanced", ...(cv ? [backButton(f.id)] : [h("p", { className: "cv-lead" }, "Nothing more to set for this question.")])),
+    h("div", { className: "cv-actions" },
+      h("button", { type: "button", onclick: () => duplicate() }, "Duplicate"),
+      h("button", { type: "button", className: "danger", onclick: () => deleteSelection() }, "Delete question"),
+    ),
+  ];
+}
+
+/** Gives these rules to the questions in `ids`, in one undo step; a loop is refused with the usual message under the box, and the rest still go through. */
+function applyRules(from: string, set: ReturnType<typeof copyRuleSet>, ids: string[], noteOn = from) { // `from`: the question the rules come from (skipped); `noteOn`: the question whose panel shows what was refused
+  const probe = applySet(structuredClone(t()), set, ids, num, from);
+  if (probe.done.length) edit(form => { applySet(form, set, probe.done, num, from); });
+  ruleNote = probe.refused.length ? { id: noteOn, text: probe.refused.map(r => `${num(r.id)}: ${r.text}`).join(" ") } : undefined;
+  if (!probe.done.length || ruleNote) refreshPanel();
+}
+
+/** What the Rules group needs from the canvas. */
+const rulesCtx = (f: Field): RulesCtx => ({
+  t, no: num, edit: change => edit(change),
+  pick: (key, i) => startPick(f.id, { key, i }),
+  choose: (key, i, trigger) => chooseTrigger(f.id, key, i, trigger),
+  message: ruleMsg, open: ruleList,
+  hint: ruleHint?.id === f.id ? ruleHint.text : undefined, note: ruleNote?.id === f.id ? ruleNote.text : undefined,
+  dismissHint: () => { ruleHint = undefined; refreshPanel(); },
+  suggest: text => { ruleHint = { id: f.id, text }; refreshPanel(); },
+  applyTo: ids => applyRules(f.id, copyRuleSet(f), ids),
+  copyFrom: id => { const from = locate(t(), id)?.field; if (from) applyRules(from.id, copyRuleSet(from), [f.id], f.id); },
+  toggleList: (key, i) => { ruleList = ruleList?.id === f.id && ruleList.key === key && ruleList.i === i ? undefined : { id: f.id, key, i }; refreshPanel(); },
+  hover,
+  picking: thenPick?.trigger === f.id ? cardKey(thenPick) : undefined, fresh: freshCard, ifMessage: ifMsg,
+  pickTargets: card => startThenPick(f.id, card),
+  link: (card, target) => linkThen(card, target),
+  unlink: (card, target) => {
+    if (card.targets.length === 1) { if (isFresh(card)) freshCard = undefined; if (thenPick && cardKey(thenPick) === cardKey(card)) stopPick(); }
+    edit(form => unlinkTarget(form, card, target));
+  },
+  setAnswers: (card, rule) => {
+    if (thenPick) stopPick();
+    if (isFresh(card)) { freshCard = { ...card, rule }; return refreshPanel(); }
+    edit(form => setCardAnswers(form, { ...card }, rule));
+  },
+  previewing: previewKey,
+  preview: card => {
+    if (previewKey === cardKey(card)) { answersShown = {}; previewKey = undefined; }
+    else { const q = locate(t(), card.trigger)?.field; answersShown = { [card.trigger]: q?.kind === "check" ? card.rule.values[0] !== "false" : card.rule.values[0] ?? "" }; previewKey = cardKey(card); }
+    render(true); refreshPanel();
+  },
+  setValue: (card, value) => { if (thenPick) stopPick(); if (isFresh(card)) { freshCard = { ...card, value }; return refreshPanel(); } edit(form => { setCardValue(form, { ...card }, value); }); },
+  setThen: (card, then) => {
+    if (thenPick) stopPick();
+    if (isFresh(card)) { freshCard = { ...card, then }; return refreshPanel(); }
+    const text = setCardThen(structuredClone(t()), { ...card }, then, num); // on a copy first: a refusal changes nothing
+    if (text) { ifMsg = { id: f.id, key: cardKey(card), text }; return refreshPanel(); }
+    edit(form => { setCardThen(form, { ...card }, then, num); });
+  },
+  removeCard: card => {
+    if (thenPick && cardKey(thenPick) === cardKey(card)) stopPick();
+    if (isFresh(card)) freshCard = undefined;
+    if (card.targets.length) edit(form => card.targets.forEach(id => unlinkTarget(form, card, id))); else refreshPanel();
+  },
+  editRuleOf: (trigger, card) => {
+    const at = locate(t(), trigger);
+    if (!at) return;
+    select({ si: at.si, id: trigger });
+    scrollTo(at.si, trigger);
+    const el = document.querySelector<HTMLElement>(`[data-ifkey="${CSS.escape(cardKey(card))}"]`);
+    el?.scrollIntoView({ block: "center" });
+    el?.classList.add("flash");
+  },
+  select: id => { const at = locate(t(), id); if (at) { select({ si: at.si, id }); scrollTo(at.si, id); } },
+});
+
+/** The answer the form starts with (the form file's DEFAULTS): a box, a choice, or a tick. Not for "tick any" lists, and not in Base or a country (the changes file cannot hold it). */
+function defaultBox(f: Field): Node | "" {
+  if (f.kind === "checks" || recorded()) return "";
+  const set = (v: string | boolean) => { const all = { ...host.values() }; if (v === "" || v === false) delete all[f.id]; else all[f.id] = v; host.setValues(all); host.changed(); };
+  const cur = host.values()[f.id];
+  if (f.kind === "check") return h("label", { className: "cv-tick" }, h("input", { type: "checkbox", checked: cur === true, "aria-label": "Default answer", onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }), h("span", {}, "Ticked to start with"));
+  const input = hasOptions(f.kind)
+    ? h("select", { "aria-label": "Default answer", onchange: (e: Event) => set((e.target as HTMLSelectElement).value) }, h("option", { value: "" }, "None"), ...(f.options ?? []).map(o => h("option", { value: o, selected: cur === o }, o)))
+    : h("input", { value: typeof cur === "string" ? cur : "", "aria-label": "Default answer", onchange: (e: Event) => set((e.target as HTMLInputElement).value) });
+  return h("label", { className: "cv-field" }, h("span", {}, "Default answer"), input);
+}
+
+function keyBox(f: Field) {
+  const input = h("input", { value: f.id, id: "cvKey", className: "mono", spellcheck: false, "aria-describedby": "cvKeyHint", ...no("question-key", qTarget(f.id)),
+    onchange: (e: Event) => {
+      const want = (e.target as HTMLInputElement).value.trim();
+      const id = uniqueId(t(), want || f.label, f);
+      autoKey.delete(f);
+      if (id !== f.id) edit(form => { renameField(form, f, id); sel = { si: sel!.si, id }; });
+      else input.value = f.id;
+    } });
+  return h("label", { className: "cv-field" }, h("span", {}, "Key"), input, h("small", { id: "cvKeyHint" }, "The answer's name in the QR code and the extracted data. Rules that name it follow a change."));
+}
+
+function reviewPanel(issues: Issue[]): Node[] {
+  const stale = host.country?.()?.stale ?? [];
+  const staleGroup = stale.length ? group(`Stale country changes (${stale.length})`, h("p", { className: "cv-lead" }, "These changes in the country file name a form or question the form no longer has. They are ignored; remove them from the file."), h("ul", { className: "cv-issues" }, ...stale.map(m => h("li", { className: "tip" }, m)))) : "";
+  if (!issues.length) return [h("p", { className: "cv-lead cv-clear" }, "Nothing to fix. The form builds with lc-form and reads well."), staleGroup].filter(Boolean) as Node[];
+  const fixable = issues.filter(i => i.level === "tip" && i.fix);
+  const item = (i: Issue) => h("li", { className: i.level },
+    h("button", { type: "button", className: "cv-issue", onclick: () => { sel = i.logo ? { si: 0, logo: true } : i.block ? { si: i.si, block: i.block } : { si: i.si, id: i.id }; render(); if (!i.logo && !i.block) scrollTo(i.si, i.id); } },
+      h("span", { className: "cv-dot", "aria-label": i.level }), i.say),
+    i.fix ? h("button", { type: "button", className: "cv-small", onclick: () => edit(f => { i.fix!.apply(f); if (sel && !f.sections[sel.si]) sel = undefined; }) }, i.fix.label) : "");
+  const problems = issues.filter(i => i.level === "problem"), tips = issues.filter(i => i.level === "tip");
+  return [
+    problems.length ? group(`Problems (${problems.length})`, h("p", { className: "cv-lead" }, "lc-form would refuse to build the form until these are fixed."), h("ul", { className: "cv-issues" }, ...problems.map(item))) : "",
+    tips.length ? group(`Tips (${tips.length})`, h("ul", { className: "cv-issues" }, ...tips.map(item)),
+      fixable.length > 1 ? h("button", { type: "button", onclick: () => edit(f => { for (const i of review(f, layout(f)).filter(i => i.level === "tip" && i.fix)) i.fix!.apply(f); }) }, `Apply all ${fixable.length} fixes`) : "") : "",
+    staleGroup,
+  ].filter(Boolean) as Node[];
+}
+
+// ---- actions on the selection
+/** One question back to the base's (country versions only); one undo step. */
+function backToBase(id: string) {
+  snapshot();
+  host.backToBase!(id);
+  if (sel && !t().sections[sel.si]) sel = undefined;
+  else if (sel?.id && !locate(t(), sel.id)) sel = { si: sel.si };
+  render();
+}
+function backSection(si: number) {
+  snapshot();
+  host.backSection!(si);
+  if (sel && !t().sections[sel.si]) sel = undefined;
+  render();
+}
+/** One design part back to the form underneath (country versions only); one undo step. */
+function backDesign(part: string) {
+  snapshot();
+  host.backDesign!(part);
+  render();
+}
+/** The "Country version" group of the logo, a block or a header text: where the selected countries differ, and Back to All when one has its own. */
+function designCountry(part: string, what: string): Node[] {
+  const cv = host.country?.(), differs = host.differsDesign?.(part) ?? [], back = !!cv && !cv.base && !!host.hasOverride?.(part);
+  if (!cv || !(differs.length || back)) return [];
+  return [group(cvTitle(cv),
+    ...(differs.length ? [h("p", { className: "cv-lead cv-differs", role: "note" }, `Differs between the selected countries: ${[cv.code, ...differs].join(", ")} (showing ${cv.code}). An edit sets the same value in all of them.`)] : []),
+    ...(back ? [h("div", { className: "cv-inline" }, h("small", {}, `${cv.also.length > 1 ? "These countries have their" : "This country has its"} own ${what}.`), h("button", { type: "button", className: "cv-small", id: "cvBackDesign", onclick: () => backDesign(part) }, "Back to All"))] : []))];
+}
+const backButton = (id: string, label = host.country?.()?.base ? "Back to lc-form" : "Back to All") => h("button", { type: "button", className: "cv-small", onclick: () => backToBase(id) }, label);
+
+function deleteSelection() {
+  if (sel?.logo) return deleteLogo();
+  if (sel?.text !== undefined) { const i = sel.text; return edit(f => { f.texts!.splice(i, 1); if (!f.texts!.length) delete f.texts; sel = undefined; }); }
+  if (sel?.block) {
+    const id = sel.block, si = sel.si;
+    return edit(f => { removeBlock(f, id); for (const s of f.sections) if (s.blocks && !s.blocks.length) delete s.blocks; sel = f.sections.length ? { si: Math.min(si, f.sections.length - 1) } : undefined; });
+  }
+  if (!sel || (!sel.id && off("section-delete"))) return; // a section cannot be deleted in Base or a country
+  const s = sel;
+  edit(f => {
+    if (s.id) removeField(f, s.id);
+    else f.sections.splice(s.si, 1);
+    sel = s.id && f.sections[s.si] ? { si: s.si } : undefined;
+  });
+}
+function duplicate() {
+  if (!sel) return;
+  const why = dupWhy(sel);
+  if (why) return toast(why);
+  const s = sel;
+  if (s.logo) return toast("There is one logo: replace it instead.");
+  if (s.text !== undefined) return toast("Printed text can't be duplicated.");
+  if (s.block) {
+    const id = s.block;
+    edit(f => {
+      const cur = blockAt(id)!, sec = f.sections[cur.si], seq = seqOf(sec), copy = { ...structuredClone(cur.block), id: uniqueBlockId(f, id) } as Block;
+      seq.splice(seq.findIndex(x => "block" in x && x.block.id === id) + 1, 0, { block: copy });
+      setSeq(sec, seq);
+      sel = { si: cur.si, block: copy.id };
+    });
+    return toast(`Duplicated ${blockName(blockAt(sel!.block!)!.block)}`);
+  }
+  edit(f => {
+    if (!s.id) { f.sections.splice(s.si + 1, 0, cloneSections(f, [f.sections[s.si]])[0]); sel = { si: s.si + 1 }; return; }
+    const at = locate(f, s.id)!, [copy] = cloneFields(f, [at.field]).fields;
+    f.sections[at.si].fields.splice(at.qi + 1, 0, copy);
+    sel = { si: at.si, id: copy.id };
+  });
+  toast(sel!.id ? `Duplicated as ${num(sel!.id)}` : `Duplicated as section ${sel!.si + 1}`);
+}
+/** Moves the selection one place up or down (a question can move into the next section). */
+function nudge(by: 1 | -1) {
+  if (!sel || isLocked(sel) || sel.logo || sel.text !== undefined) return;
+  if (sel.block) { // one place earlier or later among the section's questions and blocks; past the end, into the next (or previous) section
+    const id = sel.block, cur = blockAt(id)!, seq = seqOf(t().sections[cur.si]), i = seq.findIndex(x => "block" in x && x.block.id === id), j = i + by;
+    if ((j < 0 || j >= seq.length) && !t().sections[cur.si + by]) return;
+    return edit(f => {
+      const sec = f.sections[cur.si], s2 = seqOf(sec), [item] = s2.splice(i, 1);
+      if (j >= 0 && j < seq.length) { s2.splice(j, 0, item); setSeq(sec, s2); return; }
+      setSeq(sec, s2);
+      const to = f.sections[cur.si + by], ts = seqOf(to);
+      ts.splice(by > 0 ? 0 : ts.length, 0, item);
+      setSeq(to, ts);
+      sel = { si: cur.si + by, block: id };
+    });
+  }
+  if (!sel.id) {
+    if (off("section-order")) return; // sections keep their order in Base and country versions
+    const j = sel.si + by;
+    if (j < 0 || j >= t().sections.length) return;
+    const si = sel.si;
+    return edit(f => { [f.sections[si], f.sections[j]] = [f.sections[j], f.sections[si]]; sel = { si: j }; });
+  }
+  const id = sel.id, at = locate(t(), id)!;
+  const len = t().sections[at.si].fields.length;
+  edit(f => {
+    if (by < 0 && at.qi === 0 && at.si > 0) moveField(f, id, at.si - 1, f.sections[at.si - 1].fields.length);
+    else if (by > 0 && at.qi === len - 1 && at.si < f.sections.length - 1) moveField(f, id, at.si + 1, 0);
+    else moveField(f, id, at.si, at.qi + (by > 0 ? 2 : -1));
+    sel = { si: locate(f, id)!.si, id };
+  });
+}
+function focusLabel() {
+  tab = "props";
+  requestAnimationFrame(() => { const el = document.getElementById("cvLabel") as HTMLInputElement | null; el?.focus(); el?.select(); });
+}
+
+/** Arrow keys on the selection: Left / Right one column narrower / wider (Shift: its answer box; a section: half / full), Up / Down one place earlier / later. A locked one stays. */
+function arrow(e: KeyboardEvent) {
+  if (!sel || isLocked(sel)) return;
+  if (e.key === "ArrowUp" || e.key === "ArrowDown") return nudge(e.key === "ArrowUp" ? -1 : 1);
+  if (sel.block || sel.logo || sel.text !== undefined) return;
+  const by = e.key === "ArrowRight" ? 1 : -1;
+  if (!sel.id) {
+    const s = t().sections[sel.si];
+    if (s.signoff) return;
+    return edit(() => { s.width = by > 0 ? "full" : "half"; });
+  }
+  const f = locate(t(), sel.id)!.field, row = laid?.rows.find(r => r.ids.includes(f.id));
+  if (!row) return;
+  const n = row.cols[row.ids.indexOf(f.id)];
+  if (e.shiftKey && hasBox(f)) {
+    const was = f.box && f.box < n ? f.box : n, next = Math.max(1, Math.min(n, was + by));
+    return edit(() => { if (next >= n) delete f.box; else f.box = next; });
+  }
+  const next = Math.max(1, Math.min(row.of, n + by));
+  edit(() => { f.cols = next; });
+}
+
+function keys(e: KeyboardEvent) {
+  if (root.hidden || !root.isConnected) return;
+  const typingIn = (e.target as HTMLElement).closest("input, textarea, select, [contenteditable]");
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && (e.key === "=" || e.key === "+")) { e.preventDefault(); return setZoom(zoom * 1.2); }
+  if (mod && e.key === "-") { e.preventDefault(); return setZoom(zoom / 1.2); }
+  if (mod && e.key === "0") { e.preventDefault(); return setZoom(1); }
+  if (e.key === " " && !typingIn && !(e.target as HTMLElement).closest("button, a, [role=button]")) { e.preventDefault(); spaceDown = true; root.classList.add("space"); }
+  if (mod && e.key.toLowerCase() === "z" && !typingIn) { e.preventDefault(); return e.shiftKey ? restore(redo, undo) : restore(undo, redo); }
+  if (e.key === "Escape" && picking) return stopPick();
+  if (typingIn) return;
+  if (!mod && !e.altKey && !root.classList.contains("preview")) {
+    if (e.key === "/") { e.preventDefault(); setLeftTab("layout"); document.getElementById("cvSearch")!.focus(); return; }
+    const add = shortcuts.get(e.key.toLowerCase());
+    if (add && e.key.length === 1) { e.preventDefault(); return add(); }
+  }
+  if (root.classList.contains("preview")) return;
+  if (e.key === "ContextMenu" || (e.shiftKey && e.key === "F10")) { // the menu key: the menu opens at the focused thumbnail, or at the selection
+    e.preventDefault();
+    const w = (e.target as HTMLElement).closest<HTMLElement>(".cv-thw");
+    if (w) return pageMenu(+w.dataset.p!, w.querySelector<HTMLElement>(".cv-thmore")!);
+    const box = document.querySelector<HTMLElement>(".cv-q.sel, .cv-sec.sel")?.getBoundingClientRect(), pg = document.querySelector<HTMLElement>(`.cv-page[data-page="${currentPage()}"]`)!;
+    return box ? menuAt(document.querySelector<HTMLElement>(".cv-q.sel, .cv-sec.sel")!, box.left + 12, box.top + 12) : menuAt(pg, pg.getBoundingClientRect().left + 40, innerHeight / 2);
+  }
+  if (mod && !e.altKey && e.key.toLowerCase() === "v") { // the browser's paste event follows (onPaste: pictures, else the app's clipboard); if none comes, paste the app's own
+    clearTimeout(pasteTimer);
+    pasteTimer = setTimeout(() => paste());
+    return;
+  }
+  if (mod && !e.altKey && e.key.toLowerCase() === "c" && !getSelection()?.toString()) { e.preventDefault(); return copySel(); }
+  if (e.key === "Escape") select(undefined);
+  else if ((e.key === "Delete" || e.key === "Backspace") && sel) { e.preventDefault(); deleteSelection(); }
+  else if ((e.key === "Delete" || e.key === "Backspace") && headSel && isMovable(headSel)) { e.preventDefault(); deleteHead(headSel); }
+  else if (mod && e.key.toLowerCase() === "d" && sel) { e.preventDefault(); duplicate(); }
+  else if (!mod && !e.altKey && headSel && isMovable(headSel) && /^Arrow/.test(e.key)) { e.preventDefault(); arrowHead(e, headSel); }
+  else if (!mod && !e.altKey && sel && /^Arrow/.test(e.key)) { e.preventDefault(); arrow(e); }
+  else if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && sel) { e.preventDefault(); nudge(e.key === "ArrowUp" ? -1 : 1); }
+}
