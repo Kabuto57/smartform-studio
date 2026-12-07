@@ -742,7 +742,7 @@ mountCanvas(canvas, {
     if (!file || !SMART_FORMS.some(f => f.file === file)) return undefined;
     const ch = currentFile().forms?.[file], under = below(file), was = under.sections.flatMap(s => s.fields), mt = matchSections(under, t);
     const keys = sectionKeys(under), gone = new Set(Object.entries(ch?.sections ?? {}).flatMap(([k, c]) => (c.hide && keys.has(k) ? under.sections[keys.get(k)!].fields.map(q => q.id) : []))); // (a deleted section's questions come back with the section, not one by one)
-    return { code: country || "All", also: scope, base: !country, changed: changedIds(ch), added: new Set([...(ch?.add ?? []).map(a => a.question.id), ...(ch?.newSections ?? []).flatMap(n => n.fields.map(q => q.id))]), hidden: (ch?.hide ?? []).filter(id => !gone.has(id)).flatMap(id => was.filter(q => q.id === id).map(q => ({ id, label: q.label }))), stale: versions().stale,
+    return { code: country || "All", also: scope, base: !country, changed: changedIds(ch), added: new Set([...(ch?.add ?? []).map(a => a.question.id), ...(ch?.newSections ?? []).flatMap(n => n.fields.map(q => q.id))]), hidden: (ch?.hide ?? []).filter(id => !gone.has(id)).flatMap(id => was.filter(q => q.id === id).map(q => ({ id, label: q.label }))), stale: versions().stale.filter(m => m.includes(`forms[${JSON.stringify(file)}]`)), // (this form's only: the others are not its Review)
       changedSections: new Set(Object.entries(ch?.sections ?? {}).flatMap(([k, c]) => { const i = keys.get(k), ei = i === undefined ? -1 : mt.indexOf(i); return ei < 0 || (c.width === undefined && c.min_height === undefined) ? [] : [ei]; })),
       newSections: new Set(mt.flatMap((bi, ei) => (bi < 0 ? [ei] : []))) };
   },

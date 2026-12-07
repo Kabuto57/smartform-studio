@@ -2392,6 +2392,8 @@ function group(title: string, ...kids: (Node | string)[]) {
   d.addEventListener("toggle", () => remember("groups", JSON.stringify({ ...groupStates(), [name]: d.open })));
   return d;
 }
+/** The note about which countries an edit goes to ("All"): a group with no step number, so Wording is step 1. */
+const scopeGroup = (title: string, ...kids: (Node | string)[]) => { const d = group(title, ...kids); d.classList.add("cv-scope"); return d; };
 /** The top of the inspector: the kind's picture, the name, and where it is ("3.1 · page 1 · Text"). */
 const headCard = (icon: SVGElement, name: string, meta: string) => h("div", { className: "cv-ih" }, h("span", { className: "cv-tb" }, icon), h("div", {}, h("div", { className: "cv-it", title: name }, name), h("div", { className: "cv-isub" }, meta)));
 
@@ -2404,7 +2406,7 @@ function formGroup(): Node {
     textBox("Title", f.title, v => { f.title = v; }, { off: off("form-header"), max: HEADER_MAX.title }),
     textBox("Instructions under the title", f.note ?? "", v => { f.note = v; }, { long: true, off: off("form-header"), max: HEADER_MAX.note }),
     textBox("Issuer, at the top of every page", f.issuer ?? "", v => { f.issuer = v || undefined; }, { off: off("form-header"), max: HEADER_MAX.issuer }),
-    textBox("Form code, in the header and footer", f.formCode ?? "", v => { f.formCode = v || undefined; }, { hint: `e.g. Form LC-01 · v1.0 · Nov 2026. The code and version also go into the QR code.${host.country?.()?.base === false ? ` ${host.country()!.code}'s mark (-${host.country()!.code}) is added after the version for you${host.country()!.also.length > 1 ? ` (showing ${host.country()!.code}, the first selected country in the order of the buttons; each country gets its own mark)` : ""}.` : ""}`, off: off("form-header"), max: HEADER_MAX.code }),
+    textBox("Form code, in the header and footer", f.formCode ?? "", v => { f.formCode = v || undefined; }, { hint: `e.g. Form LC-01 · v1.0 · Nov 2026. The code and version also go into the QR code.${host.country?.() ? ` Saved in the ${host.country()!.base ? "All" : host.country()!.code} changes file, not in lc-form's form file.` : ""}${host.country?.()?.base === false ? ` ${host.country()!.code}'s mark (-${host.country()!.code}) is added after the version for you${host.country()!.also.length > 1 ? ` (showing ${host.country()!.code}, the first selected country in the order of the buttons; each country gets its own mark)` : ""}.` : ""}`, off: off("form-header"), max: HEADER_MAX.code }),
     resetHeaderButton(),
   );
 }
@@ -2460,7 +2462,7 @@ const cvTitle = (cv: { base: boolean; code: string; also: string[] }) => (cv.bas
 function formPanel(): Node[] {
   const cv = host.country?.();
   return [
-    ...(cv ? [group(cvTitle(cv),
+    ...(cv ? [scopeGroup(cvTitle(cv),
       h("p", { className: "cv-lead" }, cv.base
         ? "Edits apply to All countries, on top of lc-form's forms, and every country gets them (unless it changed the same question). Here you can hide, move and add questions, change a question's wording, required, most characters, options, width, answer box length, label beside the box and paragraph height, set a question's rules (mandatory when, locked until), change a section's title, note, width and minimum height, add, duplicate, move and delete whole sections, and set the header logo and the design blocks."
         : `Edits are recorded ${cv.also.length > 1 ? `in each selected country's changes (${cv.also.join(", ")})` : `as ${cv.code}'s changes`}; All stays as it is. A country can do the same: hide, move and add questions, and change wording, required, most characters, options, widths, answer box length, label beside the box, paragraph height, set a question's rules (mandatory when, locked until), change a section's title, note, width and minimum height, add, duplicate, move and delete whole sections, and set the header logo and the design blocks.`),
@@ -2580,7 +2582,7 @@ function sectionPanel(s: Section, si: number): Node[] {
         if (v === "sign") { s.signoff = true; if (s.width === "half") delete s.width; }
       }), undefined, off("section-kind", { added: !!host.country?.()?.newSections.has(si) })),
     ),
-    ...(host.country?.()?.changedSections.has(si) ? [group(cvTitle(host.country!()!), h("p", { className: "cv-lead" }, "This section's width or minimum height differs from the form it is built on."),
+    ...(host.country?.()?.changedSections.has(si) ? [scopeGroup(cvTitle(host.country!()!), h("p", { className: "cv-lead" }, "This section's width or minimum height differs from the form it is built on."),
       h("button", { type: "button", className: "cv-small", onclick: () => backSection(si) }, host.country!()!.base ? "Back to lc-form" : "Back to All"))] : []),
     isFixed(t()) ? placeGroup() : group("Position and size",
       ...(isLocked({ si }) ? [h("p", { className: "cv-locknote" }, "Locked: unlock it (outline or toolbar) to change its width, height or place.")] : []),
@@ -2617,7 +2619,7 @@ function questionPanel(f: Field): Node[] {
   return [
     headCard(glyph(f.kind), f.label || "(no wording)", `${num(f.id)} · ${page === undefined ? "" : `page ${page + 1} · `}${KINDS[f.kind]}`),
     h("p", { className: "cv-crumb" }, h("button", { type: "button", className: "cv-link", onclick: () => select({ si: at.si }) }, `Section ${at.si + 1}: ${t().sections[at.si].title}`), ` / question ${num(f.id)}`),
-    ...(cv ? [group(cvTitle(cv), h("p", { className: "cv-lead" }, cv.also.length > 1 ? `Edits to this question are saved in each selected country's changes (${cv.also.join(", ")}) and marked on the page.` : `Edits to this question are saved as ${cv.base ? "the changes for All countries" : `${cv.code}'s changes`} and marked on the page.`),
+    ...(cv ? [scopeGroup(cvTitle(cv), h("p", { className: "cv-lead" }, cv.also.length > 1 ? `Edits to this question are saved in each selected country's changes (${cv.also.join(", ")}) and marked on the page.` : `Edits to this question are saved as ${cv.base ? "the changes for All countries" : `${cv.code}'s changes`} and marked on the page.`),
       ...(host.differs?.(f.id).length ? [h("p", { className: "cv-lead cv-differs", role: "note" }, `Differs between the selected countries: ${[cv.code, ...host.differs(f.id)].join(", ")} (showing ${cv.code}). An edit sets the same value in all of them.`)] : []))] : []),
     ...(linesAct(f.id) ? [group("Lines in one box",
       h("p", { className: "cv-lead" }, linesAct(f.id)!.combined ? `${f.lines?.length ? "This question and the " + f.lines.length + " after it are" : "This question is a later line of a box that is"} drawn as one label over one box with a ruled line each. Each line stays its own question (same key, own field in the PDF and the data).` : `The questions right after this one (${lineRun(t().sections[at.si].fields, at.qi).length}) can be drawn as one label over one box with a ruled line each. Each stays its own question.`),
@@ -2812,7 +2814,7 @@ function backDesign(part: string) {
 function designCountry(part: string, what: string): Node[] {
   const cv = host.country?.(), differs = host.differsDesign?.(part) ?? [], back = !!cv && !cv.base && !!host.hasOverride?.(part);
   if (!cv || !(differs.length || back)) return [];
-  return [group(cvTitle(cv),
+  return [scopeGroup(cvTitle(cv),
     ...(differs.length ? [h("p", { className: "cv-lead cv-differs", role: "note" }, `Differs between the selected countries: ${[cv.code, ...differs].join(", ")} (showing ${cv.code}). An edit sets the same value in all of them.`)] : []),
     ...(back ? [h("div", { className: "cv-inline" }, h("small", {}, `${cv.also.length > 1 ? "These countries have their" : "This country has its"} own ${what}.`), h("button", { type: "button", className: "cv-small", id: "cvBackDesign", onclick: () => backDesign(part) }, "Back to All"))] : []))];
 }

@@ -474,3 +474,6 @@ input.cv-ver-name { font-weight: 400; border: 1px solid var(--ctl-line); border-
 .ifline { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); margin-bottom: var(--s2); padding: var(--s2) var(--s3); border: 1px solid var(--hair); border-radius: var(--r-ctl); background: rgba(255, 255, 255, .55); }
 .cv-conds > small { display: block; margin-bottom: var(--s2); }
 .cv-conds > .cv-small { margin-top: var(--s2); }
+.qref { cursor: default; border-radius: 3px; } .qref:hover, .qref:focus-visible { background: var(--hl, #fff3bf); outline: none; } .qref .num { font-weight: 700; }
+.cv-group.cv-scope { counter-increment: none; }
+.cv-group.cv-scope > summary::before { display: none; }

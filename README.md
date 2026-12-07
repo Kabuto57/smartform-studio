@@ -76,6 +76,7 @@ Notes on the diagram, checked against the code:
 
 - Browser storage: `localStorage` keys, and the IndexedDB database `smartform-studio:studio-images`. Every key starts with `smartform-studio:` (the prefix is `NS` in `src/dom.ts`), because other GitHub Pages apps share the same address.
 - `countries.json`: country versions of the forms, one entry per country. The `BASE` entry holds changes for every country. A country's entry lists only what differs.
+  When Base adds or removes questions, raise the form version (Save as default offers it).
 - `src/smartforms.json`: the built-in smart forms (14 forms and the shared lists).
 - `local/`: forms for the dev server only. `local/sg-lc.json` (the Local LC form) is tracked and included; any other file you put in `local/` stays private (git-ignored). See the last section.
 
