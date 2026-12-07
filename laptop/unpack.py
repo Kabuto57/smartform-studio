@@ -5,7 +5,8 @@ Standard library only, Python 3.8+.  Usage (Windows):   py unpack.py            
     py unpack.py --checksum <value>     files only: write everything (incl. local/sg-lc.json), install nothing
     py unpack.py --update               update a folder this script made earlier (it has a .sfs-studio file): overwrite the
                                         project files and remove project files the new parts no longer have
-                                        (never anything in local/; only local/sg-lc.json is overwritten there)
+                                        (never anything in local/; only local/sg-lc.json is overwritten there;
+                                        an edited countries.json is first copied to local/backup/)
     py unpack.py --run                  unpack, then npm ci, npm run build, and start the Studio on port 8080
 
 Everything is checked BEFORE anything is written: every part's checksum, every file's checksum, every path.
@@ -303,6 +304,23 @@ def find_stale(root, keep):
     return gone, dirs, skipped
 
 
+def plan_countries_backup(files, root):
+    """-> the folder (local/backup) to copy countries.json into, or None when there is nothing to keep. Raises Stop before anything is written."""
+    new = dict(files).get("countries.json")
+    cur = os.path.join(root, "countries.json")
+    if new is None or not os.path.isfile(cur) or is_link(cur):
+        return None
+    with open(cur, "rb") as f:
+        if f.read(MAX_FILE_BYTES + 1) == new:
+            return None
+    d = root
+    for seg in ("local", "backup"):
+        d = os.path.join(d, seg)
+        if os.path.lexists(d) and (is_link(d) or not os.path.isdir(d)):
+            raise Stop("Cannot keep a copy of your countries.json: %s is a link or not a folder. Move it away and run again." % d)
+    return d
+
+
 def write_files(files, out, update, checksum=""):
     """Validate everything, then write. Raises Stop before the first change if anything is wrong. -> (removed, links left alone)."""
     check_conflicts(files)
@@ -311,10 +329,26 @@ def write_files(files, out, update, checksum=""):
     try:
         check_destinations(files, root)
         gone, dirs, skipped = find_stale(root, {p for p, _ in files}) if existing else ([], [], [])
+        backup_dir = plan_countries_backup(files, root) if existing else None
+        old_countries = existing and os.path.isdir(os.path.join(root, "countries")) and not is_link(os.path.join(root, "countries"))
     except OSError as e:
         raise Stop("Cannot read %s: %s" % (out, e))
+    notes = []
     # ---- from here on, changes are made (stale files first, so a file whose name only differs in case is replaced, not deleted after)
     try:
+        if backup_dir:  # the existing countries.json differs from the bundled one: keep it first (the name is new: "xb" never follows a link)
+            os.makedirs(backup_dir, exist_ok=True)
+            for n in range(100):
+                name = "countries.%s%s.json" % (time.strftime("%Y%m%d-%H%M%S"), "-%d" % n if n else "")
+                try:
+                    with open(os.path.join(backup_dir, name), "xb") as f:
+                        f.write(open(os.path.join(root, "countries.json"), "rb").read())
+                    break
+                except FileExistsError:
+                    continue
+            notes.append("Replaced: countries.json (your previous copy: local/backup/%s)" % name)
+        if old_countries:
+            notes.append("The old countries/ folder is no longer used; country versions now live in countries.json. Your old files were left in countries/.")
         for r in gone:
             os.unlink(os.path.join(root, *r.split("/")))
         for r in dirs:
@@ -328,7 +362,7 @@ def write_files(files, out, update, checksum=""):
             f.write("smartform-studio laptop bundle 1\nunpacked %s\nchecksum %s\n" % (time.strftime("%Y-%m-%d"), checksum))
     except OSError as e:
         raise Partial("Writing stopped part way (%s). The folder may be incomplete: delete it and run unpack.py again." % e)
-    return gone, skipped
+    return gone, skipped, notes
 
 
 def trusted_npm(out):
@@ -371,7 +405,7 @@ def main(argv=None):
                 yes = False
             if not yes:
                 raise Stop("You did not confirm the checksum, so nothing was unpacked or run. Copy the parts again if it differs, or run again and type yes.")
-        removed, skipped = write_files(files, str(out), a.update, overall.hexdigest())
+        removed, skipped, notes = write_files(files, str(out), a.update, overall.hexdigest())
     except Stop as e:
         print("\nSTOP: %s\n%s" % (e, "" if isinstance(e, Partial) else "Nothing was %s.\n" % ("changed" if a.update else "written")), file=sys.stderr)
         return 1
@@ -379,6 +413,8 @@ def main(argv=None):
     print("Checksum of all parts: %s" % overall.hexdigest())
     for r in removed:
         print("Removed (no longer part of the Studio): %s" % r)
+    for n in notes:
+        print(n)
     for r in skipped:
         print("Left alone (a link or shortcut, not followed): %s" % r)
     for p, _ in files:

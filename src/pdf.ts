@@ -337,7 +337,6 @@ const RULES_JS = section("rules"), PAYLOAD_JS = section("payload"), QR_JS = sect
   RESET_FORM_JS = section("reset-form"), GENERATE_QR_JS = section("generate-qr"), PRINT_FORM_JS = section("print-form");
 
 /** A script file with its __PLACEHOLDERS__ filled in. */
-const fillScript = (js: string, values: Record<string, string>) => Object.entries(values).reduce((s, [k, v]) => s.split(k).join(v), js);
 
 type Form = ReturnType<PDFDocument["getForm"]>;
 type JS = (code: string) => PDFObject;
@@ -389,7 +388,7 @@ export function payloadScript(t: Template) {
   const groups = all.filter(f => f.kind === "checks").map(f => `${JSON.stringify(f.id)}: ${JSON.stringify(f.options ?? [])}`).join(", ");
   const long = JSON.stringify(all.filter(f => f.kind === "long").map(f => f.id));
   const { form, version } = formKey(t);
-  return fillScript(PAYLOAD_JS, { __GROUPS__: groups, __LONG__: long, __FORM__: JSON.stringify(form), __VERSION__: JSON.stringify(version) });
+  return fill(PAYLOAD_JS, { GROUPS: groups, LONG: long, FORM: JSON.stringify(form), VERSION: JSON.stringify(version) });
 }
 
 /** The QR code without Acrobat's barcode feature: lcQrMatrix makes a version 40 / error correction M code, lcDrawQr writes
@@ -432,7 +431,7 @@ export function addChecks(doc: PDFDocument, form: Form, page: PDFPage, font: PDF
 
   // 2. The rules engine, stored once in the PDF. Every box and button calls lcRules(this).
   //    (Acrobat's JavaScript is old-style: var, no arrow functions.)
-  const script = fillScript(RULES_JS, { __MODEL__: JSON.stringify(ordered), __DATES__: JSON.stringify(all.filter(f => f.kind === "date").map(f => f.id)) });
+  const script = fill(RULES_JS, { MODEL: JSON.stringify(ordered), DATES: JSON.stringify(all.filter(f => f.kind === "date").map(f => f.id)) });
   // Stored as a stream, not a string: no 32,767-byte limit however many rules a form has.
   const scriptRef = doc.context.register(doc.context.flateStream(Uint8Array.from(qr ? `${script}
 ${payloadScript(t)}

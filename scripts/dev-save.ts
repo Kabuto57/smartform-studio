@@ -6,7 +6,7 @@
 // copied to local/backup/ first, and the write is a temp file + rename.
 import { copyFileSync, constants, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import type { Plugin } from "vite";
 
 export const MAX_BYTES = 5 * 1024 * 1024;
@@ -15,6 +15,19 @@ const COUNTRY = /^(?:BASE|[A-Z]{2})$/;
 
 const isDir = (p: string) => { try { const s = lstatSync(p); return s.isDirectory() && !s.isSymbolicLink(); } catch { return false; } };
 const stamp = () => { const d = new Date(), z = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`; }; // local time
+
+/** Copies `target` to local/backup/<name>.<stamp>.json (local/ sits in `dir`, or under it for root files); returns the relative path. */
+function backupTo(dir: string, target: string, file: string): string {
+  const ldir = basename(dir) === "local" ? dir : join(dir, "local"), bdir = join(ldir, "backup");
+  if (!lstatSyncOrNull(ldir)) mkdirSync(ldir);
+  if (!isDir(ldir)) throw new Error("local is not a plain folder");
+  if (!lstatSyncOrNull(bdir)) mkdirSync(bdir);
+  if (!isDir(bdir)) throw new Error("local/backup is not a plain folder");
+  for (let n = 0; ; n++) {
+    const name = `${file.slice(0, -5)}.${stamp()}${n ? `-${n}` : ""}.json`;
+    try { copyFileSync(target, join(bdir, name), constants.COPYFILE_EXCL); return `local/backup/${name}`; } catch (e) { if ((e as NodeJS.ErrnoException).code !== "EEXIST" || n > 20) throw e; }
+  }
+}
 
 /** Writes `content` to `rel` under `root` (already validated shape); for countries.json, `content` replaces the entry of `country` (already validated) and the rest is kept.
  *  Returns the backup's relative path, if one was made. Throws a sentence. */
@@ -34,15 +47,8 @@ export function save(root: string, rel: string, content: string, country?: strin
       if (!all || typeof all !== "object" || Array.isArray(all)) throw new Error(`${rel} is not a JSON object`);
       content = JSON.stringify({ ...all, [country]: JSON.parse(content) }, null, 2);
     }
-    if (dirName === "local") {
-      const bdir = join(dir, "backup");
-      if (!lstatSyncOrNull(bdir)) mkdirSync(bdir);
-      if (!isDir(bdir)) throw new Error("local/backup is not a plain folder");
-      for (let n = 0; !backup; n++) {
-        const name = `${file.slice(0, -5)}.${stamp()}${n ? `-${n}` : ""}.json`;
-        try { copyFileSync(target, join(bdir, name), constants.COPYFILE_EXCL); backup = `local/backup/${name}`; } catch (e) { if ((e as NodeJS.ErrnoException).code !== "EEXIST" || n > 20) throw e; }
-      }
-    }
+    if (dirName === "." && country) backup = backupTo(dir, target, file);
+    if (dirName === "local") backup = backupTo(dir, target, file);
   }
   if (dirName === "." && country && !old) throw new Error(`${rel} does not exist`); // (an entry is only replaced in the file that is there)
   const tmp = join(dir, `.${file}.${process.pid}.tmp`);
@@ -88,6 +94,7 @@ export const devSave = (): Plugin => ({
           let parsed: unknown;
           try { parsed = JSON.parse(body.content); } catch { return say(400, { ok: false, error: "content is not JSON" }); }
           if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return say(400, { ok: false, error: "content must be a JSON object" });
+          if (body.path === "countries.json" && "country" in parsed && (parsed as { country: unknown }).country !== body.country) return say(400, { ok: false, error: "content is for another country" });
           const backup = save(server.config.root, body.path, body.content, body.country as string | undefined);
           say(200, { ok: true, path: body.path, country: body.country, backup });
         } catch (e) { say(400, { ok: false, error: (e as Error).message }); }
