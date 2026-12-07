@@ -180,7 +180,7 @@ function layOnce(form: Template, given: Values): Laid {
   const always = (q: Field) => need(q) && !!q.required;
   const starred = (q: Field) => !!q.required || !!q.requiredIf?.length; // room is kept for the * of a question that may be mandatory
   const lookOf = (q: Field): Look => {
-    const l: Look = need(q) && (isBlank(answers[q.id]) || (q.kind === "radio" && !!form.quiet && !q.required && !Object.keys(given).length)) && !(form.quiet && (q.required || Object.keys(given).length)) ? { border: RED, bw: 1.25, bg: WHITE } : { border: INK, bw: 0.75, bg: WHITE }; // (a quiet copy opens with a tick-made mandatory choice red even when it has its starting answer, as the old form's red frame) // a quiet (copied) form: an always-mandatory box shows no red until Check form; one a tick made mandatory is red when the form opens, not after the person has changed something
+    const l: Look = need(q) && isBlank(answers[q.id]) ? { border: RED, bw: 1.25, bg: WHITE } : { border: INK, bw: 0.75, bg: WHITE }; // a blank mandatory box is red (a copied form too: no wait for Check form)
     return activeRules(q).length ? (isActive(q, answers) || !(["text", "long", "date", "select"].includes(q.kind)) ? { ...l, bg: null } : need(q) && isBlank(answers[q.id]) ? { ...l, bg: OFF_FILL } : { border: OFF_LINE, bw: 0.75, bg: OFF_FILL }) : l;
   };
 

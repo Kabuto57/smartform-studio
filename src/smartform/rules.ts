@@ -58,7 +58,6 @@ export function rulesTable(form: Template): RulesTable {
   }
   for (const q of questions.filter(q => q.line)) entry(q).underlined = 1; // drawn as a line to write on
   if (isFixed(form)) for (const q of questions.filter(q => !q.line && ["text", "long", "date", "select"].includes(q.kind))) entry(q).tint = 1; // a copied form's pale-blue boxes
-  if (form.quiet) for (const q of questions) if (table[q.id] && (q.required || q.requiredIf?.length)) table[q.id].quiet = q.required ? 1 : 2; // no red until Check form: an always-mandatory box (1); a box a tick made mandatory (2) is red only when the form opens, as in the old form
   for (const q of questions.filter(q => q.move?.when.length)) { entry(q).move = [asList(q.move!.when), q.move!.dy]; look(q.move!.when); }
   for (const q of questions.filter(q => q.set?.length)) { // "Fill in with ..."
     const item = entry(q);
