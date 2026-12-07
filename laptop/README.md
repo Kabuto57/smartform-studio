@@ -15,9 +15,9 @@ PDFs you download from it are made on your laptop, so the download works.
 
 <!-- parts:start (written by npm run laptop; do not edit by hand) -->
    - `studio-part-1.txt` (about 800 KB)
-   - `studio-part-2.txt` (about 266 KB)
+   - `studio-part-2.txt` (about 267 KB)
 
-   In step 4 `py unpack.py --run` prints a line `Checksum of all parts: ...` and asks whether it matches. You should see exactly: `319282b7d02a673c9b61bbab4d5261fc58e6108fb808282257cb336ccc7b9082`
+   In step 4 `py unpack.py --run` prints a line `Checksum of all parts: ...` and asks whether it matches. You should see exactly: `37972a9880094236997dca758f4375ef6492aade8236292af1196096950782ac`
    If it differs, a part is not the same as on GitHub (or is from another version): copy the parts again.
 <!-- parts:end -->
 
