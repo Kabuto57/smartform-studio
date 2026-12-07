@@ -1389,8 +1389,8 @@ export function dependencyIndex(table: RulesTable, checks: Check[]): Record<stri
   for (const c of checks) {
     if (!["order", "range", "lengths"].includes(c.t)) return null;
     const own = reads.get(c.a);
-    // lc-form's c.get("b", c["a"]): a check whose b is None (a null) adds that None, which becomes the key "null" of the index. Kept, so the script is the same.
-    if (own) { own.add(c.a); own.add(c.t !== "range" ? ("b" in c ? (c.b as string | null) : (c as { a: string }).a) : c.a); }
+    // a check with no b (or a null one) indexes by a; lc-form's c.get("b", c["a"]) would add None, the key "null" (lc-form#13).
+    if (own) { own.add(c.a); own.add(c.t !== "range" ? ((c.b as string | null | undefined) ?? c.a) : c.a); }
   }
   const affects = new Map<string | null, Set<string>>();
   for (const [q, sources] of reads) for (const x of sources) { if (!affects.has(x)) affects.set(x, new Set()); affects.get(x)!.add(q); }
