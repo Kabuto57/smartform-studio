@@ -321,7 +321,7 @@ export interface CanvasHost {
 }
 
 type Sel = { si: number; id?: string; block?: string; logo?: boolean; text?: number; shape?: string } | undefined; // shape: a page item (Template.shapes), by its id (si is 0 and unused); // a section (si), a question (id), a design block (block: its id, in section si), the header logo, or a fixed copy's printed words (text: its index in Template.texts; si is 0 and unused)
-type Drop = { si: number; qi: number; page: number; x: number; y: number; h: number; vertical: boolean; free?: { w: number; h: number } } | undefined; // free: a new question dropped on bare page (a form placed by hand): it gets a section of its own, this size, top-left at x, y+h
+type Drop = { si: number; qi: number; page: number; x: number; y: number; h: number; vertical: boolean; free?: { w: number; h: number }; at?: { x: number; y: number; w: number; h?: number } } | undefined; // free: a new question dropped on bare page (a form placed by hand): it gets a section of its own, this size, top-left at x, y+h; at: (a form placed by hand) a new question dropped inside section si: its `at`, top-left at the pointer
 type Dragged = { kind: "field"; id: string } | { kind: "new"; make: () => Field | Section } | { kind: "section"; si: number } | { kind: "text"; ti: number } | { kind: "button" } | { kind: "block"; make: () => Block } | { kind: "shape"; id: string } | { kind: "newshape"; make: () => PageShape };
 
 const WIDTHS: [string, number | undefined][] = [["Auto", undefined], ["1/4", 3], ["1/3", 4], ["1/2", 6], ["2/3", 8], ["3/4", 9], ["Full", 12]];
@@ -2189,7 +2189,7 @@ function startDrag(e: PointerEvent, el: HTMLElement, what: Dragged, name: string
       return;
     }
     const section = what.kind === "section" || (what.kind === "new" && isSectionMaker(what.make));
-    drop = section ? sectionDropAt(ev) : fieldDropAt(ev, what);
+    drop = section ? sectionDropAt(ev, what) : fieldDropAt(ev, what);
     showDrop(drop);
     dragGuides(drop, what.kind === "field" ? what.id : undefined);
     autoScroll(ev);
@@ -2222,12 +2222,25 @@ function fieldDropAt(ev: PointerEvent, what?: Dragged): Drop {
   if (!at || !laid) return undefined;
   if (what?.kind === "new" && isFixed(t()) && !off("section-new") && !laid.sections.some(s => s.page === at.page && at.x >= s.x - GAP && at.x <= s.x + s.w + GAP && at.y >= s.y - GAP && at.y <= s.y + s.h + GAP)) {
     const q = what.make() as Field; // (a throwaway: only its kind sets the size; ids are made again on drop)
-    const hh = 20 + heightOf(q);
-    let w = widthOf(q.kind) + 8;
-    const x = Math.max(M, Math.min(at.x, W - M - w)), top = Math.max(30 + hh, Math.min(at.y, H - 30));
-    for (const o of laid.sections) if (o.page === at.page && o.x >= x && o.y < top && o.y + o.h > top - hh) w = Math.max(48, Math.min(w, o.x - x - 2)); // stay clear of a section to the right (not under 40 for the question + 8)
-    return { si: -1, qi: 0, page: at.page, x, y: top - hh, h: hh, vertical: false, free: { w, h: hh } };
+    return freeBox(at, widthOf(q.kind) + 8, 20 + heightOf(q), 48);
   }
+  const d = fieldSlot(at);
+  const s = what?.kind === "new" && isFixed(t()) ? laid.sections.find(s => s.page === at.page && at.x >= s.x - GAP && at.x <= s.x + s.w + GAP && at.y >= s.y - GAP && at.y <= s.y + s.h + GAP) : undefined;
+  if (!s) return d;
+  // a form placed by hand: the new question lands at the pointer inside the section it was dropped on (qi only sets reading order)
+  const q = (what as { make: () => Field }).make(), hh = q.kind === "long" ? 50 : heightOf(q), w = Math.min(widthOf(q.kind), Math.max(40, s.w - 8));
+  const x = Math.max(0, Math.min(at.x - s.x, s.w - w)), y = Math.max(0, s.y + s.h - at.y);
+  return { si: s.si, qi: d && d.si === s.si ? d.qi : t().sections[s.si].fields.length, page: at.page, x: s.x + x, y: s.y + s.h - y - hh, h: hh, vertical: false, free: { w, h: hh }, at: { x, y, w, ...(q.kind === "long" ? { h: 50 } : {}) } };
+}
+/** A dashed box w x hh on bare page, top-left at the pointer, kept on the page and clear of a section to its right (not narrower than minW). */
+function freeBox(at: { page: number; x: number; y: number }, w: number, hh: number, minW: number): Drop {
+  const x = Math.max(M, Math.min(at.x, W - M - w)), top = Math.max(30 + hh, Math.min(at.y, H - 30));
+  for (const o of laid!.sections) if (o.page === at.page && o.x >= x && o.y < top && o.y + o.h > top - hh) w = Math.max(minW, Math.min(w, o.x - x - 2));
+  return { si: -1, qi: 0, page: at.page, x, y: top - hh, h: hh, vertical: false, free: { w, h: hh } };
+}
+/** The slot for a question dropped at a point: before or after the nearest question in reading order, or at a section's end. */
+function fieldSlot(at: { page: number; x: number; y: number }): Drop {
+  if (!laid) return undefined;
   const qs = laid.questions.filter(q => q.page === at.page);
   const inRow = qs.filter(q => at.y >= q.y - 2 && at.y <= q.y + q.h + 2);
   const near = (inRow.length ? inRow : qs).reduce<(typeof qs)[number] | undefined>((best, q) => {
@@ -2246,9 +2259,13 @@ function fieldDropAt(ev: PointerEvent, what?: Dragged): Drop {
 }
 
 /** Where a section would land: before or after the section under the pointer. */
-function sectionDropAt(ev: PointerEvent): number | undefined {
+function sectionDropAt(ev: PointerEvent, what?: Dragged): Drop | number | undefined {
   const at = pointAt(ev);
   if (!at || !laid) return undefined;
+  if (what?.kind === "new" && isFixed(t()) && !off("section-new")) { // a form placed by hand: a new section is framed at the pointer, on the page under it
+    const sec = what.make() as Section;
+    return freeBox(at, Math.min(280, W - 2 * M), 18 + sec.fields.reduce((a, q) => a + heightOf(q) + 8, 0), 100);
+  }
   const s = laid.sections.find(s => s.page === at.page && at.x >= s.x && at.x <= s.x + s.w && at.y >= s.y - 3 && at.y <= s.y + s.h + 3);
   if (!s) return undefined;
   return s.si + (at.y < s.y + s.h / 2 ? 1 : 0);
@@ -2292,8 +2309,17 @@ function finishDrop(what: Dragged, drop: Drop | number) {
   else if (typeof drop === "object") {
     if (what.kind === "field") edit(f => { moveField(f, what.id, drop.si, drop.qi); sel = { si: locate(f, what.id)!.si, id: what.id }; });
     else if (what.kind === "new") {
+      if (isSectionMaker(what.make)) { // a form placed by hand: the section's frame has its top-left at the drop point
+        if (!drop.free) return;
+        const sec = what.make() as Section, fr = drop.free, si = t().sections.length;
+        edit(form => { form.sections.push({ ...sec, frame: { page: drop.page, x: drop.x, y: drop.y + fr.h, w: fr.w, h: fr.h } }); sel = { si }; });
+        return;
+      }
       const f = what.make() as Field;
-      if (drop.free) { // bare page: a section of its own, its frame's top-left at the drop point
+      if (drop.at) { // inside a section of a form placed by hand: at the pointer; the section grows if the box would pass its foot
+        const at = drop.at;
+        edit(form => { const s = form.sections[drop.si]; f.at = at; s.fields.splice(drop.qi, 0, f); if (s.frame && s.frame.h > 0 && at.y + (at.h ?? heightOf(f)) + 4 > s.frame.h) s.frame.h = Math.ceil(at.y + (at.h ?? heightOf(f)) + 4); sel = { si: drop.si, id: f.id }; });
+      } else if (drop.free) { // bare page: a section of its own, its frame's top-left at the drop point
         const fr = drop.free, si = t().sections.length;
         edit(form => { form.sections.push({ title: "", fields: [f], frame: { page: drop.page, x: drop.x, y: drop.y + fr.h, w: fr.w, h: fr.h } }); sel = { si, id: f.id }; });
       } else edit(form => { form.sections[drop.si].fields.splice(drop.qi, 0, f); sel = { si: drop.si, id: f.id }; });
