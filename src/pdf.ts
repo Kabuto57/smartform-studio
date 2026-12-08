@@ -20,6 +20,7 @@ import {
 import {
   safe, activeRules, subId, BAD_CHARS, FORMATS, isRequired, hasOptions, slug, type Template, type Field, type Rule, type Values, type Kind, type Frame,
   type Section, type Value, type Extracted, type Row, type Check,
+  MENU_CODE,
 } from "./model";
 import { isFixed, noteLines, headerButtons, layout, type RGB, type FixedFrame, type Look, type PdfField, type Shape, type Widget } from "./layout";
 import { BUTTON_JS, DOCUMENT_JS, PIPE_JS, RULES_ON_CALC, RULES_ON_EVENT, FUNCTIONS, MENU, MENU_JS, TERMS_TEXT } from "./smartform/acrobat-js";
@@ -1855,8 +1856,6 @@ export interface MenuConfig { title: string; terms: string; groups: { group: str
 export interface MenuItem { group: string; code: string; file: string; title?: string }
 /** A country's menu: its own title, and either `entries` (the whole menu, in order) or which of lc-form's forms (by file name) in what order; a group left empty is dropped. */
 export interface MenuOptions { title?: string; files?: string[]; entries?: MenuItem[] }
-/** The code goes into field names and JavaScript names in the PDF (scoped()): capital letters and digits only, 2 to 8, starting with a letter; ACCEPT is the terms box. (The same rule as countries.ts's MENU_CODE.) */
-const MENU_CODE = /^[A-Z][A-Z0-9]{1,7}$/;
 
 /** The lines of the menu as lc-form's build_all.py has them (its groups and codes, narrowed and ordered by `files`), or the country's own `entries`. */
 export function menuItems(options: MenuOptions = {}): MenuItem[] {

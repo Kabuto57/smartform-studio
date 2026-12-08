@@ -9,6 +9,7 @@ import { LOCAL_FILES, cleanBlock, cleanButtons, cleanField, cleanLogo, cleanRule
 import {
   KINDS, hasOptions, slug, allFields, locate, removeBlock, removeField, wouldCycle, LINES_MAX, validLines, type Block, type Field, type HeaderButtons, type PageShape, type HeaderSizes, type Kind, type Logo, type Rule, type RuleEdit, type Section, type Style,
   type Template,
+  MENU_CODE,
 } from "./model";
 import { PAGE_ROOM, readShapes } from "./layout";
 import { MENU } from "./smartform/acrobat-js";
@@ -121,7 +122,7 @@ export interface CountryFile {
 }
 
 /** The main menu's own entries (menu.entries): a code goes into field names and JavaScript names in the PDF, so it is capital letters and digits only. */
-export const MENU_CODE = /^[A-Z][A-Z0-9]{1,7}$/, MENU_GROUP = /^[A-Za-z0-9][A-Za-z0-9 &,.'()/-]{0,39}$/, MENU_FILE = /^[A-Za-z0-9_-]{1,64}\.(?:py|json)$/;
+export const MENU_GROUP = /^[A-Za-z0-9][A-Za-z0-9 &,.'()/-]{0,39}$/, MENU_FILE = /^[A-Za-z0-9_-]{1,64}\.(?:py|json)$/;
 export const MENU_MAX = { entries: 40, title: 120 } as const;
 /** Checks menu.entries (the first problem is thrown as a sentence); whether a form exists is not checked here (a Local form is not in the built site: menuOf notes it as stale). */
 function readEntries(x: unknown): MenuItem[] {
@@ -604,7 +605,7 @@ function menuOf(c: CountryFile, stale: string[], known: string[]): { stale: stri
   const listed = MENU.flatMap(([, l]) => l.map(([file]) => file));
   for (const file of c.menu?.forms ?? []) if (!listed.includes(file)) stale.push(`menu: ${file} is not a form the main menu can list`);
   for (const e of c.menu?.entries ?? []) if (!known.includes(e.file)) stale.push(`menu: ${e.code} uses ${e.file}, which is not a form here (a Local form is only on the dev server)`);
-  return { stale, menu: { title: c.menu?.title, files: c.menu?.forms?.filter(f => listed.includes(f)), entries: c.menu?.entries?.filter(e => known.includes(e.file)) } };
+  return { stale, menu: { title: c.menu?.title, files: c.menu?.forms?.filter(f => listed.includes(f)), entries: c.menu?.entries } }; // (all of them: an entry whose form is not here is kept, so an edit does not delete it; the PDF skips it)
 }
 
 // ---- Recording edits: the difference between the base form and the form as edited

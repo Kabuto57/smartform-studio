@@ -1156,6 +1156,8 @@ async function mmPaint() {
         }, false);
       } }, `${e.code}  ${e.title ?? e.form.title}`);
     })]));
+    const away = items.filter(i => !forms.some(f => f.file === i.file)); // listed, but the form is not here (or cannot be in the menu): kept, not drawn
+    if (!mmEdit && away.length) mmList.append(h("h3", {}, "Not available here"), ...away.map(i => h("p", { className: "note" }, `${i.code}  ${i.file} (not available here)`)));
     const menuPdf = async () => (mmBytes ??= await buildMenuPdf(config)); // (Back builds it again if the first build failed)
     mmBack.onclick = () => { mmBack.hidden = true; void mmShow(menuPdf, true); };
     return menuPdf();
@@ -1173,6 +1175,7 @@ async function mmChange(f: (items: MenuItem[]) => { items: MenuItem[]; title?: s
       return { ...c, menu: { ...menu, entries: r.items } };
     });
     for (const c of next) { const { country: _c, name: _n, ...rest } = c; readCountry(c.country ? c : rest, !c.country); } // a change a file cannot hold is refused, nothing written
+    if (!r.items.length) { mmMsg.textContent = "A menu needs at least one form."; return; }
     mmUndo.push(before);
     next.forEach(store);
   } catch (e) { mmMsg.textContent = (e as Error).message; return; }
@@ -1202,7 +1205,7 @@ function mmEditor(items: MenuItem[], title: string, forms: SmartForm[]) {
       btn("↑", `Move ${e.code} up`, () => void swap(i, -1)), btn("↓", `Move ${e.code} down`, () => void swap(i, 1)),
       btn("Remove", `Remove ${e.code}`, () => void mmChange(list => ({ items: list.filter(x => x !== list[i]) }))),
       pick(e.group, groups.map(x => [x, x]), v => void mmChange(list => ({ items: list.map((x, k) => (k === i ? { ...x, group: v } : x)) })), `Group of ${e.code}`),
-      pick(e.file, choices, v => void mmChange(list => ({ items: list.map((x, k) => (k === i ? { ...x, file: v } : x)) })), `Form for ${e.code}`)))]))]);
+      pick(e.file, choices.some(([f]) => f === e.file) ? choices : [[e.file, label(e.file)], ...choices], v => void mmChange(list => ({ items: list.map((x, k) => (k === i ? { ...x, file: v } : x)) })), `Form for ${e.code}`)))]))]);
   const add = { group: groups[0], file: choices[0]?.[0] ?? "" }, code = h("input", { maxLength: 8, size: 8, "aria-label": "Code for the new entry", placeholder: "Code" }), name = h("input", { maxLength: 120, "aria-label": "Title of the new entry (optional)", placeholder: "Title (optional)" });
   const blank = h("input", { maxLength: 64, "aria-label": "File name of the new blank form", placeholder: "new-form" });
   return h("div", { className: "mm-edit" },
@@ -1220,7 +1223,7 @@ function mmEditor(items: MenuItem[], title: string, forms: SmartForm[]) {
 }
 /** Dev server: local/<name>.json with a blank form in it (then "Add form" can use it; the dev server loads the new file). */
 async function newLocalForm(name: string) {
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(name) || LOCAL_FILES.includes(`${name}.json`)) { mmMsg.textContent = "Use 1 to 64 letters, digits, - or _, not already a Local form."; return; }
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(name) || LOCAL_FILES.some(f => f.toLowerCase() === `${name}.json`.toLowerCase())) { mmMsg.textContent = "Use 1 to 64 letters, digits, - or _, not already a Local form."; return; }
   try { await postSave({ path: `local/${name}.json`, content: `${JSON.stringify(BLANK_FORM, null, 1)}\n` }); mmMsg.textContent = `Made local/${name}.json. The dev server reloads; then choose it with Add form.`; } catch (e) { mmMsg.textContent = `Not made: ${(e as Error).message}`; }
 }
 /** Dev server: the edited scopes' menus written into countries.json (the same entries Save as default writes). */

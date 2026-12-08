@@ -1,3 +1,5 @@
+/** A main-menu form's code goes into field names and JavaScript names in the PDF (scoped()): capital letters and digits only, 2 to 8, starting with a letter (ACCEPT, the terms box, is also refused where it is used). */
+export const MENU_CODE = /^[A-Z][A-Z0-9]{1,7}$/;
 // THE FORM MODEL: the vocabulary of a form (questions, rules, sections, answer formats) and the rules for when a question is mandatory or applies.
 // Pure TypeScript: nothing here draws a PDF. src/pdf.ts builds and reads the PDFs.
 // Contents, in order (each section starts with a line `// ===== from <old file> =====` and keeps that file's own top comment):
