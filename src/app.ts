@@ -1086,39 +1086,59 @@ async function saveMenuPdf() {
   const { forms, menu } = versions();
   download((await buildMenuPdf(mainMenu(forms, menu))) as BlobPart, nameFor("Trade-Application-Forms.pdf", country), "application/pdf");
 }
-// Main menu view (read-only): the menu page as it prints, the menu's forms by group, a click shows that form's pages. Cached until the forms change (versions() is rebuilt then).
-let menuKey: object | undefined, menuBytes: Uint8Array | undefined, menuForms = new Map<string, Uint8Array>();
-const menuView = $("#menuView"), menuBusy = $("#menuBusy");
-async function drawMenu(bytes: Uint8Array, limit?: number) {
-  menuBusy.hidden = false;
-  try { menuView.replaceChildren(...(await (await text()).renderPages(bytes, Math.max(200, menuView.clientWidth - 24), limit))); } finally { menuBusy.hidden = true; }
+// Main menu view (read-only): the menu page as it prints, the menu's forms by group, a click shows all pages of that form. Cached until the forms change (versions() is rebuilt then).
+// The list and Back are disabled while a draw runs; mmSeq makes a stale draw (a closed and reopened dialog) drop its result.
+let mmKey: object | undefined, mmBytes: Uint8Array | undefined, mmForms = new Map<string, Uint8Array>(), mmSeq = 0;
+const mmView = $("#mmView"), mmBusy = $("#mmBusy"), mmBack = $<HTMLButtonElement>("#mmBack"), mmList = $("#mmList"), mmDialog = $<HTMLDialogElement>("#mmDialog");
+function mmLock(on: boolean) {
+  mmBusy.hidden = !on; mmBack.disabled = on;
+  mmList.querySelectorAll("button").forEach(b => (b.disabled = on));
+}
+/** Builds the bytes with `get`, draws the pages (the menu page alone at the pane's width; a form's pages two to a row); an error shows in the view. */
+async function mmShow(get: () => Promise<Uint8Array>, menuPage: boolean) {
+  const n = ++mmSeq;
+  mmLock(true);
+  try {
+    const bytes = await get();
+    const pane = Math.max(300, mmView.clientWidth - 8), width = menuPage ? pane : Math.floor((pane - 12) / 2);
+    const pages = await (await text()).renderPages(bytes, width, menuPage ? 1 : undefined); // menu: page 1 only, the other pages are hidden templates
+    if (n !== mmSeq) return;
+    pages.forEach((c, i) => { c.setAttribute("role", "img"); c.setAttribute("aria-label", menuPage ? "Main menu page" : `Page ${i + 1}`); });
+    mmView.classList.toggle("mm-two", !menuPage);
+    mmView.replaceChildren(...pages);
+  } catch (e) {
+    if (n === mmSeq) { mmView.classList.remove("mm-two"); mmView.replaceChildren(h("p", { className: "error" }, `This could not be built: ${(e as Error).message}`)); }
+  } finally { if (n === mmSeq) mmLock(false); }
 }
 async function openMainMenu() {
   const v = versions();
-  if (menuKey !== v) { menuKey = v; menuBytes = undefined; menuForms = new Map(); }
-  $("#menuBack").hidden = true;
-  $<HTMLDialogElement>("#menuDialog").showModal();
-  try {
+  if (mmKey !== v) { mmKey = v; mmBytes = undefined; mmForms = new Map(); }
+  mmBack.hidden = true;
+  mmList.replaceChildren();
+  mmView.replaceChildren();
+  mmDialog.showModal();
+  await mmShow(async () => {
     const { buildMenuPdf, mainMenu } = await import("./pdf");
     const config = mainMenu(v.forms, v.menu);
-    $("#menuTitle").textContent = config.title;
-    $("#menuList").replaceChildren(...config.groups.flatMap(g => [h("h3", {}, g.group), ...g.forms.map(e => {
+    $("#mmTitle").textContent = config.title;
+    mmList.replaceChildren(...config.groups.flatMap(g => [h("h3", {}, g.group), ...g.forms.map(e => {
       const file = MENU.flatMap(([, l]) => l).find(([, code]) => code === e.code)![0];
-      return h("button", { type: "button", onclick: async () => {
-        $("#menuBack").hidden = false;
-        let pdf = menuForms.get(file);
-        if (!pdf) { menuBusy.hidden = false; try { pdf = await pdfOf(opened(inCountry(file))); menuForms.set(file, pdf); } finally { menuBusy.hidden = true; } }
-        await drawMenu(pdf);
+      return h("button", { type: "button", disabled: true, onclick: () => {
+        mmBack.hidden = false;
+        void mmShow(async () => {
+          let pdf = mmForms.get(file);
+          if (!pdf) { pdf = await pdfOf(opened(inCountry(file))); mmForms.set(file, pdf); }
+          return pdf;
+        }, false);
       } }, `${e.code}  ${e.form.title}`);
     })]));
-    menuBusy.hidden = false;
-    menuBytes ??= await buildMenuPdf(config);
-    $("#menuBack").onclick = () => { $("#menuBack").hidden = true; void drawMenu(menuBytes!, 1); }; // page 1 only: the other pages are hidden templates
-    await drawMenu(menuBytes, 1);
-  } catch (e) { menuBusy.hidden = true; menuView.replaceChildren(h("p", { className: "error" }, `The main menu could not be built: ${(e as Error).message}`)); }
+    mmBack.onclick = () => { mmBack.hidden = true; void mmShow(async () => mmBytes!, true); };
+    return (mmBytes ??= await buildMenuPdf(config));
+  }, true);
 }
+mmDialog.addEventListener("close", () => { mmSeq++; mmForms = new Map(); mmLock(false); }); // drop a draw still running and the per-form cache
 $("#mainMenuBtn").onclick = () => void openMainMenu();
-$("#menuDl").onclick = () => void saveMenuPdf();
+$("#mmDl").onclick = () => void saveMenuPdf();
 $("#saveBtn").onclick = async () => {
   const gaps = missing(),
     save = async (suffix: string) => {
