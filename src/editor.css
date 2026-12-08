@@ -451,7 +451,8 @@ input.cv-ver-name { font-weight: 400; border: 1px solid var(--ctl-line); border-
 .cv-ver small { color: var(--sub); }
 .cv-badge { flex: none; font-size: 11px; font-weight: 700; color: var(--proof); border: 1px solid var(--proof-mid); border-radius: 999px; padding: 0 7px; }
 .cv-ver-acts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
-.cv-ver-acts .armed { background: var(--bad, #b42318); border-color: var(--bad, #b42318); color: #fff; }
+.cv-ver-acts .armed, .cv-ver-acts .armed:hover, .cv-ver-acts .armed:focus-visible { background: var(--bad, #b42318); border-color: var(--bad, #b42318); color: #fff; }
+.cv-ver-acts .armed:hover, .cv-ver-acts .armed:focus-visible { background: #912018; border-color: #912018; } /* ponytail: hover beat .cv-left button:hover (mist) and left white text on light grey; darker red keeps white text at ~7.9:1 */
 .cv-ver-acts button:disabled { opacity: .45; cursor: default; }
 
 /* ---- the zoom pill (moved here from the top bar): glass, bottom centre of the page area, does not scroll with the page */
