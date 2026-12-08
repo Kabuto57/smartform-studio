@@ -276,6 +276,8 @@ It must finish with no errors. If it prints a type error naming a file, that fil
 
 ## Your own forms
 
+The published design "Original Design but with QR Code" is `src/designs/lc-original.json`, a committed copy of `local/sg-lc.json`; it is in the built site's form menu under Designs (read-only: edits stay in the browser, and it never reads `local/`).
+
 Put your own forms as JSON files in `local/` (for example `local/my-form.json`). They show up in the form picker in the dev server (`npm run dev`) only. Only `local/sg-lc.json` (the Local LC form) is committed and included in the laptop bundle; every other file you put in `local/` is git-ignored, so it stays private. None of it is in the built site (`npm run build`). On the laptop, `unpack.py --update` never removes your own files in `local/`; it only overwrites `local/sg-lc.json` with the bundled version.
 
 **Save as default writes the file.** When you run `npm run dev`, Save as default also writes the form to disk: a Local form goes back to its own `local/<name>.json` (the old copy is kept in `local/backup/`, which is git-ignored; logo and pictures are stored inside the file, so it is complete on another computer), and a smart form's changes go to that country's entry in `countries.json` (`BASE` for All). Next time you start the Studio, picking the form from the menu opens that file. A smart form's copy kept in this browser still wins over the file until you clear it. The built site (`npm run build`, GitHub Pages) has no such endpoint and never writes files.

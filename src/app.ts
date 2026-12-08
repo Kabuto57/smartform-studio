@@ -9,7 +9,7 @@ import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { resizer, applyForm, mountCanvas, render as renderCanvas, resetCanvas, setFormCode, showVersions, pagesSvg } from "./editor";
 import { review } from "./rules-ui";
 import {
-  SMART_FORMS, defaultOf, nextNumber, LOCAL_FILES, LOCAL_FORMS, LOCAL_WARNING, withLogo, groupSmartForms, smartFormLabel,
+  SMART_FORMS, defaultOf, nextNumber, LOCAL_FILES, LOCAL_FORMS, LOCAL_WARNING, DESIGNS, withLogo, groupSmartForms, smartFormLabel,
   imageBytes, preload, storeStatus, hashesOf, cleanForm, latest, canonical, stockForm, type SmartForm,
 } from "./storage";
 import { H, W, isFixed, safe, layout } from "./layout";
@@ -897,6 +897,7 @@ function go(v: View) {
 }
 
 if (LOCAL_FORMS.length) $("#otherForms").before(h("optgroup", { label: "Local" }, ...LOCAL_FORMS.map((f, i) => h("option", { value: `local:${i}` }, f.title))));
+$("#otherForms").before(h("optgroup", { label: "Designs" }, ...DESIGNS.map((d, i) => h("option", { value: `design:${i}` }, d.label))));
 $("#otherForms").before(
   ...groupSmartForms(SMART_FORMS).map(g =>
     h("optgroup", { label: g.label }, ...g.forms.map(f => h("option", { value: `smart:${f.file}` }, smartFormLabel(f)))),
@@ -1092,7 +1093,8 @@ const inMenu = (t: Template) => { if (t.base) return false; const l = layout(t);
 const menuForms = async (v: ReturnType<typeof versions>): Promise<SmartForm[]> => {
   const used = new Set((v.menu.entries ?? []).map(e => e.file));
   const local = await Promise.all(LOCAL_FILES.flatMap((file, i) => (used.has(file) && inMenu(LOCAL_FORMS[i]) ? [withLogo(clone(LOCAL_FORMS[i])).then(form => ({ file, form, defaults: {} as Values, pdfName: null }))] : [])));
-  return [...v.forms, ...local];
+  const designs = await Promise.all(DESIGNS.filter(d => used.has(d.file) && inMenu(d.form)).map(d => withLogo(clone(d.form)).then(form => ({ file: d.file, form, defaults: {} as Values, pdfName: null }))));
+  return [...v.forms, ...local, ...designs];
 };
 // The whole smart form as one PDF with the main menu (as lc-form's build_all.py makes it), built here; the form on screen is not part of it.
 async function saveMenuPdf() {
@@ -1185,7 +1187,7 @@ async function mmChange(f: (items: MenuItem[]) => { items: MenuItem[]; title?: s
 const mmUndoNow = () => { const was = mmUndo.pop(); if (was) { was.forEach(store); void mmPaint(); } };
 /** The editor in the list's place: the title, each entry with up, down, remove, group and "use form", an Add form row, Undo, Save as default, New blank form (dev server). */
 function mmEditor(items: MenuItem[], title: string, forms: SmartForm[]) {
-  const choices = [...forms.map(f => [f.file, smartFormLabel(f)]), ...LOCAL_FILES.flatMap((file, i) => (!inMenu(LOCAL_FORMS[i]) || forms.some(f => f.file === file) ? [] : [[file, `${LOCAL_FORMS[i].title} (Local)`]]))];
+  const choices = [...forms.map(f => [f.file, smartFormLabel(f)]), ...LOCAL_FILES.flatMap((file, i) => (!inMenu(LOCAL_FORMS[i]) || forms.some(f => f.file === file) ? [] : [[file, `${LOCAL_FORMS[i].title} (Local)`]])), ...DESIGNS.flatMap(d => (!inMenu(d.form) || forms.some(f => f.file === d.file) ? [] : [[d.file, d.label]]))];
   const label = (file: string) => choices.find(([f]) => f === file)?.[1] ?? `${file} (not available here)`;
   const groups = [...new Set([...items.map(i => i.group), ...MENU.map(([g]) => g)])];
   const pick = (cur: string, options: string[][], on: (v: string) => void, name: string) => {
@@ -1293,6 +1295,7 @@ $("#templateSel").onchange = async e => {
     file = LOCAL_FILES[+v.slice(6)];
     next = await withLogo(raw, srcs);
   }
+  if (v.startsWith("design:")) next = await withLogo(clone(DESIGNS[+v.slice(7)].form));
   if (!next) return paintForm();
   if (!await openForm(next, () => { values = vals; qr = undefined; localOpen = v.startsWith("local:"); localFile = file; localSrcs = srcs; linkLocal(); })) return;
   resetCanvas();
