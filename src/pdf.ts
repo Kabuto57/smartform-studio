@@ -1790,11 +1790,8 @@ export function hiddenPage(doc: PDFDocument) {
   return { dict, ref: doc.context.register(dict) };
 }
 
-/** The finished PDF of one form: what `python build.py <form file>` makes. */
-export async function buildFormPdf(form: Template, answers: Values = {}): Promise<Uint8Array> {
-  const doc = await PDFDocument.create({ updateMetadata: false });
-  const ctx = doc.context;
-  // Pictures (a logo, an image block): each distinct one is embedded once, contained in its box and centred.
+/** A form's pictures (a logo, an image block), each distinct one embedded once, contained in its box and centred: `image` draws one, `pictures` is what the pages' resources need. */
+async function embedPictures(doc: PDFDocument, form: Template, answers: Values) {
   const pictures: Record<string, PDFRef> = {}, embedded = new Map<string, Awaited<ReturnType<typeof doc.embedPng>> | undefined>();
   for (const s of layout(form, answers).pages.flat()) {
     if (s.t !== "image" || embedded.has(s.ref)) continue;
@@ -1803,18 +1800,27 @@ export async function buildFormPdf(form: Template, answers: Values = {}): Promis
     try { embedded.set(s.ref, img && (img.mime === "image/png" ? await doc.embedPng(img.bytes) : await doc.embedJpg(img.bytes))); }
     catch { embedded.set(s.ref, undefined); } // bytes that are not the image they say: the grey box, not a failed export
   }
+  const image = (s: Extract<Shape, { t: "image" }>) => {
+    const img = embedded.get(s.ref);
+    if (!img) return `q 0.85 g ${fmt(s.x)} ${fmt(s.y)} ${fmt(s.w)} ${fmt(s.h)} re f Q`; // not found: the same grey box as the canvas
+    const k = Math.min(s.w / img.width, s.h / img.height), w = img.width * k, h = img.height * k, name = `Im${Object.keys(pictures).length}`;
+    pictures[name] = img.ref;
+    return `q ${fmt(w)} 0 0 ${fmt(h)} ${fmt(s.x + (s.w - w) / 2)} ${fmt(s.y + (s.h - h) / 2)} cm /${name} Do Q`;
+  };
+  return { image, pictures };
+}
+
+/** The finished PDF of one form: what `python build.py <form file>` makes. */
+export async function buildFormPdf(form: Template, answers: Values = {}): Promise<Uint8Array> {
+  const doc = await PDFDocument.create({ updateMetadata: false });
+  const ctx = doc.context;
+  const { image, pictures } = await embedPictures(doc, form, answers);
   const parts = addForm(doc, form, answers, {
     makePage: kind => {
       if (kind === "page") { const p = doc.addPage([lay.W, lay.H]); return { dict: p.node, ref: p.ref }; }
       return hiddenPage(doc);
     },
-    image: s => {
-      const img = embedded.get(s.ref);
-      if (!img) return `q 0.85 g ${fmt(s.x)} ${fmt(s.y)} ${fmt(s.w)} ${fmt(s.h)} re f Q`; // not found: the same grey box as the canvas
-      const k = Math.min(s.w / img.width, s.h / img.height), w = img.width * k, h = img.height * k, name = `Im${Object.keys(pictures).length}`;
-      pictures[name] = img.ref;
-      return `q ${fmt(w)} 0 0 ${fmt(h)} ${fmt(s.x + (s.w - w) / 2)} ${fmt(s.y + (s.h - h) / 2)} cm /${name} Do Q`;
-    },
+    image,
   });
   const fonts = pageFonts(doc);
   for (const p of [...parts.pages, parts.template]) sealPage(doc, p, fonts, pictures);
@@ -1842,25 +1848,32 @@ export async function buildFormPdf(form: Template, answers: Values = {}): Promis
 // ("LC.applicant_name") and its own scripts, renamed to match (scoped()). The caller says WHICH forms and how the menu is grouped
 // (MenuConfig), so a version of the menu with other forms uses the same builder.
 
-export interface MenuEntry { code: string; form: Template; answers: Values }   // code: the form's name in field names ("LC" -> "LC.applicant_name")
+export interface MenuEntry { code: string; form: Template; answers: Values; title?: string }  // title: the menu's own wording for the form (else the form's title)   // code: the form's name in field names ("LC" -> "LC.applicant_name")
 export interface MenuConfig { title: string; terms: string; groups: { group: string; forms: MenuEntry[] }[] }
 
-/** A country's menu: its own title, and which forms (by file name) in what order. The groups stay as in lc-form's menu; a group left empty is dropped. */
-export interface MenuOptions { title?: string; files?: string[] }
+/** One line of a menu: the group it is under, the form's name in field names (code), the form's file (a smart form's, or a Local form's .json) and its own wording (else the form's title). */
+export interface MenuItem { group: string; code: string; file: string; title?: string }
+/** A country's menu: its own title, and either `entries` (the whole menu, in order) or which of lc-form's forms (by file name) in what order; a group left empty is dropped. */
+export interface MenuOptions { title?: string; files?: string[]; entries?: MenuItem[] }
+/** The code goes into field names and JavaScript names in the PDF (scoped()): capital letters and digits only, 2 to 8, starting with a letter; ACCEPT is the terms box. (The same rule as countries.ts's MENU_CODE.) */
+const MENU_CODE = /^[A-Z][A-Z0-9]{1,7}$/;
 
-/** The menu lc-form's build_all.py makes: its groups and form codes, the terms wording, from the forms the Studio has (by file name). */
-export function mainMenu(forms: { file: string; form: Template; defaults: Values }[], options: MenuOptions = {}): MenuConfig {
+/** The lines of the menu as lc-form's build_all.py has them (its groups and codes, narrowed and ordered by `files`), or the country's own `entries`. */
+export function menuItems(options: MenuOptions = {}): MenuItem[] {
+  if (options.entries) return options.entries;
   const { files } = options, rank = (file: string) => files?.indexOf(file) ?? 0;
-  return {
-    title: options.title ?? "Trade Application Forms", terms: TERMS_TEXT,
-    groups: MENU.map(([group, list]) => ({
-      group, forms: list.filter(([file]) => !files || files.includes(file)).sort((a, b) => rank(a[0]) - rank(b[0])).map(([file, code]) => {
-        const f = forms.find(x => x.file === file);
-        if (!f) throw new Error(`The main menu needs ${file}, which is not among the smart forms`);
-        return { code, form: f.form, answers: f.defaults };
-      }),
-    })).filter(g => g.forms.length),
-  };
+  return MENU.flatMap(([group, list]) => list.filter(([file]) => !files || files.includes(file)).sort((a, b) => rank(a[0]) - rank(b[0])).map(([file, code]) => ({ group, code, file })));
+}
+
+/** The menu from the forms the Studio has (by file name). Lines whose form is missing: an error for lc-form's menu, skipped for a country's own entries (the stale note says so). */
+export function mainMenu(forms: { file: string; form: Template; defaults: Values }[], options: MenuOptions = {}): MenuConfig {
+  const groups: MenuConfig["groups"] = [];
+  for (const { group, code, file, title } of menuItems(options)) {
+    const f = forms.find(x => x.file === file);
+    if (!f) { if (options.entries) continue; throw new Error(`The main menu needs ${file}, which is not among the smart forms`); }
+    (groups.find(g => g.group === group) ?? groups[groups.push({ group, forms: [] }) - 1]).forms.push({ code, form: f.form, answers: f.defaults, title });
+  }
+  return { title: options.title ?? "Trade Application Forms", terms: TERMS_TEXT, groups };
 }
 
 // ---- One form's scripts, made to work beside the others (build_all.py scoped)
@@ -1910,10 +1923,12 @@ export async function buildMenuPdf(config: MenuConfig): Promise<Uint8Array> {
   const action = (code: string) => javascript(doc, code);
 
   for (const { group, forms } of config.groups)
-    for (const { code, form, answers } of forms) {
+    for (const { code, form, answers, title } of forms) {
+      if (!MENU_CODE.test(code) || code === "ACCEPT" || entries.some(e => e.code === code)) throw new Error(`The menu code "${code}" is not allowed or is used twice`);
       let before = 0;
+      const { image, pictures } = await embedPictures(doc, form, answers);
       const parts = addForm(doc, form, answers, {
-        makePage: () => hiddenPage(doc), scriptLinks: true,
+        makePage: () => hiddenPage(doc), scriptLinks: true, image,
         js: pages => { before = pages - 1; return text => scoped(text, code, before); },
       });
       if (parts.laid.qr.page !== parts.pages.length - 1) throw new Error(`${code}: the QR code page is not the last page`);
@@ -1929,10 +1944,10 @@ export async function buildMenuPdf(config: MenuConfig): Promise<Uint8Array> {
         p.ops.push(`q ${lay.ACCENT.map(fmt).join(" ")} rg ${fmt(x)} ${fmt(lay.H - 25)} 64 13 re f Q ` + textOp("Main menu", x + (64 - lay.width("Main menu", 8)) / 2, lay.H - 21.5, 8, false, [1, 1, 1]));
         p.annots.push(ctx.register(ctx.obj({ Type: "Annot", Subtype: "Link", Rect: [x, lay.H - 25, x + 64, lay.H - 12].map(num), Border: [0, 0, 0], A: action(`menuBack(this, "${code}");`) })));
       });
-      for (const p of [...parts.pages, parts.template]) sealPage(doc, p, fonts);
+      for (const p of [...parts.pages, parts.template]) sealPage(doc, p, fonts, pictures);
       parts.pages.forEach((p, k) => templates.push([`${code}_${k}`, p.ref]));
       templates.push([`${code}_qrx`, parts.template.ref]);
-      entries.push({ group, title: form.title, formCode: /[A-Z]+-\d+/.exec(form.formCode ?? "")?.[0] ?? "", code });
+      entries.push({ group, title: title ?? form.title, formCode: /[A-Z]+-\d+/.exec(form.formCode ?? "")?.[0] ?? "", code });
       pagesOf[code] = before + 1;
     }
 

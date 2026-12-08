@@ -5,14 +5,14 @@
 //   src/canvas/version-diff.ts         Plain-words differences between a saved version's form and the working copy, for the Versi
 //   src/canvas/versions-panel.ts       The Versions tab (left panel, beside Pages): this form's saved versions in the selected sc
 
-import { cleanBlock, cleanButtons, cleanField, cleanLogo, cleanRule, cleanSizes, cleanStyle, readStyle, isHash, LISTS, versionsOf, defaultOf, saveVersion, makeDefault, renameVersion, deleteVersion, NAME_MAX, problem, type SmartForm, type Version } from "./storage";
+import { LOCAL_FILES, cleanBlock, cleanButtons, cleanField, cleanLogo, cleanRule, cleanSizes, cleanStyle, readStyle, isHash, LISTS, versionsOf, defaultOf, saveVersion, makeDefault, renameVersion, deleteVersion, NAME_MAX, problem, type SmartForm, type Version } from "./storage";
 import {
   KINDS, hasOptions, slug, allFields, locate, removeBlock, removeField, wouldCycle, LINES_MAX, validLines, type Block, type Field, type HeaderButtons, type PageShape, type HeaderSizes, type Kind, type Logo, type Rule, type RuleEdit, type Section, type Style,
   type Template,
 } from "./model";
 import { PAGE_ROOM, readShapes } from "./layout";
 import { MENU } from "./smartform/acrobat-js";
-import type { MenuOptions } from "./pdf";
+import type { MenuItem, MenuOptions } from "./pdf";
 import { NS, h } from "./dom";
 import COUNTRIES_JSON from "../countries.json";
 
@@ -116,8 +116,28 @@ export interface FormChanges { hide?: string[]; change?: Record<string, Question
 export interface CountryFile {
   country: string;                // ISO 3166-1 alpha-2, e.g. "HK"
   name?: string;
-  menu?: { title?: string; forms?: string[] };
+  menu?: { title?: string; forms?: string[]; entries?: MenuItem[] };  // entries: the whole menu (used instead of forms when there)
   forms?: Record<string, FormChanges>;
+}
+
+/** The main menu's own entries (menu.entries): a code goes into field names and JavaScript names in the PDF, so it is capital letters and digits only. */
+export const MENU_CODE = /^[A-Z][A-Z0-9]{1,7}$/, MENU_GROUP = /^[A-Za-z0-9][A-Za-z0-9 &,.'()/-]{0,39}$/, MENU_FILE = /^[A-Za-z0-9_-]{1,64}\.(?:py|json)$/;
+export const MENU_MAX = { entries: 40, title: 120 } as const;
+/** Checks menu.entries (the first problem is thrown as a sentence); whether a form exists is not checked here (a Local form is not in the built site: menuOf notes it as stale). */
+function readEntries(x: unknown): MenuItem[] {
+  if (!Array.isArray(x) || x.length > MENU_MAX.entries) throw new Error(`menu "entries" must be a list of at most ${MENU_MAX.entries} entries`);
+  const codes = new Set<string>();
+  return x.map((e, i) => {
+    const at = `menu entries[${i}]`;
+    if (!obj(e)) throw new Error(`${at} must be { "group": ..., "code": ..., "file": ... }`);
+    only(at, e, ["group", "code", "file", "title"]);
+    if (typeof e.group !== "string" || !MENU_GROUP.test(e.group)) throw new Error(`${at}: "group" must be 1 to 40 letters, digits, spaces and & , . ' ( ) / -`);
+    if (typeof e.code !== "string" || !MENU_CODE.test(e.code) || e.code === "ACCEPT" || codes.has(e.code)) throw new Error(`${at}: "code" must be 2 to 8 capital letters or digits, starting with a letter, not ACCEPT, and used once`);
+    if (typeof e.file !== "string" || !MENU_FILE.test(e.file)) throw new Error(`${at}: "file" must be a form file name such as "lc_form.py" or "sg-lc.json"`);
+    if (e.title !== undefined && (typeof e.title !== "string" || e.title.length > MENU_MAX.title || /[\u0000-\u001f\u007f]/.test(e.title))) throw new Error(`${at}: "title" must be text of at most ${MENU_MAX.title} characters`);
+    codes.add(e.code);
+    return { group: e.group, code: e.code, file: e.file, ...(e.title ? { title: e.title } : {}) };
+  });
 }
 
 const obj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
@@ -239,7 +259,8 @@ export function readCountry(raw: unknown, base = false): CountryFile {
   if (raw.name !== undefined && typeof raw.name !== "string") throw new Error('"name" must be text');
   if (raw.menu !== undefined) {
     if (!obj(raw.menu)) throw new Error('"menu" must be { "title": ..., "forms": [...] }');
-    only('"menu"', raw.menu, ["title", "forms"]);
+    only('"menu"', raw.menu, ["title", "forms", "entries"]);
+    if (raw.menu.entries !== undefined) readEntries(raw.menu.entries);
     if (raw.menu.title !== undefined && typeof raw.menu.title !== "string") throw new Error('menu "title" must be text');
     if (raw.menu.forms !== undefined && !strings(raw.menu.forms)) throw new Error('menu "forms" must be a list of form file names');
   }
@@ -565,7 +586,7 @@ export function mergeCountry(base: SmartForm[], c: CountryFile, who = ""): { for
     const ids = new Set(allFields(form).map(q => q.id));
     return { ...f, form, defaults: Object.fromEntries(Object.entries(f.defaults).filter(([k]) => ids.has(k))) };
   });
-  const m = menuOf(c, []);
+  const m = menuOf(c, [], [...base.map(f => f.file), ...LOCAL_FILES]);
   return { forms, stale: [...stale, ...m.stale.map(say)], menu: m.menu };
 }
 
@@ -575,14 +596,15 @@ export function mergeVersion(lc: SmartForm[], base: CountryFile, country?: Count
   const b = mergeCountry(lc, base, "BASE.json");
   if (!country) return b;
   const c = mergeCountry(b.forms, country);
-  return { forms: c.forms, stale: [...b.stale, ...c.stale], menu: { title: c.menu.title ?? b.menu.title, files: c.menu.files ?? b.menu.files } };
+  return { forms: c.forms, stale: [...b.stale, ...c.stale], menu: { title: c.menu.title ?? b.menu.title, files: c.menu.files ?? b.menu.files, entries: c.menu.entries ?? (country.menu?.forms ? undefined : b.menu.entries) } }; // (a country that lists forms the old way does not take Base's entries)
 }
 
-/** The country's menu: its title and form files (in order); the menu groups stay as in the base menu. */
-function menuOf(c: CountryFile, stale: string[]): { stale: string[]; menu: MenuOptions } {
+/** The country's menu: its title, and either its own entries or its form files (in order; the groups stay as in the base menu). `known`: the forms that exist here (smart forms and Local forms). */
+function menuOf(c: CountryFile, stale: string[], known: string[]): { stale: string[]; menu: MenuOptions } {
   const listed = MENU.flatMap(([, l]) => l.map(([file]) => file));
   for (const file of c.menu?.forms ?? []) if (!listed.includes(file)) stale.push(`menu: ${file} is not a form the main menu can list`);
-  return { stale, menu: { title: c.menu?.title, files: c.menu?.forms?.filter(f => listed.includes(f)) } };
+  for (const e of c.menu?.entries ?? []) if (!known.includes(e.file)) stale.push(`menu: ${e.code} uses ${e.file}, which is not a form here (a Local form is only on the dev server)`);
+  return { stale, menu: { title: c.menu?.title, files: c.menu?.forms?.filter(f => listed.includes(f)), entries: c.menu?.entries?.filter(e => known.includes(e.file)) } };
 }
 
 // ---- Recording edits: the difference between the base form and the form as edited

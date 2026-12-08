@@ -10,7 +10,7 @@ import { resizer, applyForm, mountCanvas, render as renderCanvas, resetCanvas, s
 import { review } from "./rules-ui";
 import {
   SMART_FORMS, defaultOf, nextNumber, LOCAL_FILES, LOCAL_FORMS, LOCAL_WARNING, withLogo, groupSmartForms, smartFormLabel,
-  imageBytes, preload, storeStatus, hashesOf, cleanForm, latest, canonical, stockForm,
+  imageBytes, preload, storeStatus, hashesOf, cleanForm, latest, canonical, stockForm, type SmartForm,
 } from "./storage";
 import { H, W, isFixed, safe, layout } from "./layout";
 import type { Engine } from "./fill";
@@ -23,10 +23,11 @@ import {
   compareForms, makeDefaultLabel, saveNow, type VersionsDeps,
   allCountries, COUNTRY_MATRIX, COUNTRY_NAMES, inButtonOrder, saveCountry, editedHere, problems, baseChanges, baseEditedHere, baseText, saveBase,
   baseCode, canon, changedIds, matchSections, designOf, designPart, differingCountries, differingIn, forCountry, mergeCountry, readCountry, tidy,
-  mergeVersion, nameFor, overrides, recordIn, revertDesign, revertQuestion, revertSection, sectionKeys, updateIn, type CountryFile,
+  MENU_MAX, mergeVersion, nameFor, overrides, recordIn, revertDesign, revertQuestion, revertSection, sectionKeys, updateIn, type CountryFile,
 } from "./countries";
 import { MENU } from "./smartform/acrobat-js";
 import type { Xfa } from "./pdf-read";
+import type { MenuItem } from "./pdf";
 import "./styles.css";
 import "./editor.css";
 
@@ -224,6 +225,8 @@ const text = () => import("./pdf-read"); // pdf.js is big: load it only when a P
 type View = "design" | "fill";
 const STORE = `${NS}pdf-template-studio`;
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
+/** The Blank form option's form (also what New blank form writes into local/). */
+const BLANK_FORM: Template = { title: "Untitled form", note: "", issuer: "Demo Bank · Trade Services", sections: [{ title: "Details", fields: [{ id: "name", label: "Name", kind: "text", half: true, max: 35, required: true }] }] };
 const $ = <T extends HTMLElement>(s: string) => document.querySelector(s) as T;
 
 /** True while a form copied into local/ is open (set where the form picker opens one): every download then says it holds bank content. */
@@ -702,6 +705,13 @@ const versionDeps: VersionsDeps = {
   toDisk: import.meta.env.DEV ? toDisk : undefined, // (the built site has no such call: the dev server is the only thing that can write a file)
 };
 
+/** Dev server only: one file written through the save endpoint (throws a sentence). */
+async function postSave(o: { path: string; content: string; country?: string }) {
+  let r: Response;
+  try { r = await fetch("/__studio/save", { method: "POST", headers: { "X-Studio-Save": "1", "Content-Type": "application/json" }, body: JSON.stringify(o) }); } catch { throw new Error("the dev server did not answer"); }
+  const j = await r.json().catch(() => ({})) as { ok?: boolean; error?: string };
+  if (!r.ok || !j.ok) throw new Error(j.error ?? `the dev server said ${r.status}`);
+}
 /** Dev server only: the files Save as default writes. A Local form: its own file, in the format local/*.json holds (a copy of the form, the logo as base64 `src`). A smart form: the changes files that were edited. */
 async function toDisk() {
   const out: { path: string; content: string; country?: string }[] = [];
@@ -723,12 +733,7 @@ async function toDisk() {
     out.push({ path: `local/${localFile}`, content: `${JSON.stringify(f, null, 1)}\n` });
   }
   if (!out.length) return "";
-  for (const o of out) {
-    let r: Response;
-    try { r = await fetch("/__studio/save", { method: "POST", headers: { "X-Studio-Save": "1", "Content-Type": "application/json" }, body: JSON.stringify(o) }); } catch { throw new Error("the dev server did not answer"); }
-    const j = await r.json().catch(() => ({})) as { ok?: boolean; error?: string };
-    if (!r.ok || !j.ok) throw new Error(j.error ?? `the dev server said ${r.status}`);
-  }
+  for (const o of out) await postSave(o);
   if (isSmart()) { for (const c of files()) downloaded.add(c.country); paintStatus(); }
   return `Wrote ${out.map(o => (o.country ? `${o.path} (${o.country})` : o.path)).join(", ")}${localFile && !isSmart() ? " (previous copy in local/backup/)" : ""}.`;
 }
@@ -1080,19 +1085,29 @@ $("#exportGo").onclick = async () => {
   }
   if (pics) infoBox(PICTURES.pdf);
 };
+/** Can a Local form be in the menu? Not one over an uploaded PDF, and not one whose QR code is in a block on a page that is not the last (a placed-by-hand copy such as sg-lc.json):
+ *  the menu's scripts count the QR code page as the form's last page (print range, extra QR pages), and those scripts are lc-form's, not changed here. */
+const inMenu = (t: Template) => { if (t.base) return false; const l = layout(t); return l.qr.page === l.pages.length - 1; };
+// The menu's forms: the smart forms as this version has them, and the Local forms its entries use (dev server), pictures stored.
+const menuForms = async (v: ReturnType<typeof versions>): Promise<SmartForm[]> => {
+  const used = new Set((v.menu.entries ?? []).map(e => e.file));
+  const local = await Promise.all(LOCAL_FILES.flatMap((file, i) => (used.has(file) && inMenu(LOCAL_FORMS[i]) ? [withLogo(clone(LOCAL_FORMS[i])).then(form => ({ file, form, defaults: {} as Values, pdfName: null }))] : [])));
+  return [...v.forms, ...local];
+};
 // The whole smart form as one PDF with the main menu (as lc-form's build_all.py makes it), built here; the form on screen is not part of it.
 async function saveMenuPdf() {
   const { buildMenuPdf, mainMenu } = await import("./pdf");
-  const { forms, menu } = versions();
-  download((await buildMenuPdf(mainMenu(forms, menu))) as BlobPart, nameFor("Trade-Application-Forms.pdf", country), "application/pdf");
+  const v = versions();
+  download((await buildMenuPdf(mainMenu(await menuForms(v), v.menu))) as BlobPart, nameFor("Trade-Application-Forms.pdf", country), "application/pdf");
 }
-// Main menu view (read-only): the menu page as it prints, the menu's forms by group, a click shows all pages of that form. Cached until the forms change (versions() is rebuilt then).
+// Main menu view: the menu page as it prints, the menu's forms by group, a click shows all pages of that form. Cached until the forms change (versions() is rebuilt then).
 // The list and Back are disabled while a draw runs; mmSeq makes a stale draw (a closed and reopened dialog) drop its result.
-let mmKey: object | undefined, mmBytes: Uint8Array | undefined, mmForms = new Map<string, Uint8Array>(), mmSeq = 0;
-const mmView = $("#mmView"), mmBusy = $("#mmBusy"), mmBack = $<HTMLButtonElement>("#mmBack"), mmList = $("#mmList"), mmDialog = $<HTMLDialogElement>("#mmDialog");
+// "Edit menu" turns the list into an editor (mmEditor): each change is written into every selected scope's file (menu.entries) and the dialog is drawn again.
+let mmKey: object | undefined, mmBytes: Uint8Array | undefined, mmForms = new Map<string, Uint8Array>(), mmSeq = 0, mmEdit = false, mmUndo: CountryFile[][] = [];
+const mmView = $("#mmView"), mmBusy = $("#mmBusy"), mmBack = $<HTMLButtonElement>("#mmBack"), mmList = $("#mmList"), mmDialog = $<HTMLDialogElement>("#mmDialog"), mmMsg = $("#mmMsg"), mmEditBtn = $("#mmEditBtn");
 function mmLock(on: boolean) {
   mmBusy.hidden = !on; mmBack.disabled = on;
-  mmList.querySelectorAll("button").forEach(b => (b.disabled = on));
+  mmList.querySelectorAll("button").forEach(b => (b.disabled = on || b.dataset.off === "1")); // (data-off: a button that stays off, like Undo with nothing to undo)
 }
 /** Builds the bytes with `get`, draws the pages (the menu page alone at the pane's width; a form's pages two to a row); an error shows in the view. */
 async function mmShow(get: () => Promise<Uint8Array>, menuPage: boolean) {
@@ -1111,33 +1126,113 @@ async function mmShow(get: () => Promise<Uint8Array>, menuPage: boolean) {
   } finally { if (n === mmSeq) mmLock(false); }
 }
 async function openMainMenu() {
+  mmEdit = false; mmUndo = []; mmMsg.textContent = "";
+  mmDialog.showModal();
+  await mmPaint();
+}
+/** The list (or the editor) and the menu page for the menu as it is now. */
+async function mmPaint() {
   const v = versions();
   if (mmKey !== v) { mmKey = v; mmBytes = undefined; mmForms = new Map(); }
-  mmBack.hidden = true;
+  mmBack.hidden = true; mmEditBtn.setAttribute("aria-pressed", String(mmEdit)); mmDialog.classList.toggle("mm-editing", mmEdit);
   mmList.replaceChildren();
   mmView.replaceChildren();
-  mmDialog.showModal();
   await mmShow(async () => {
-    const { buildMenuPdf, mainMenu } = await import("./pdf");
-    const config = mainMenu(v.forms, v.menu);
+    const seq = mmSeq, gone = () => { if (seq !== mmSeq) throw new Error("closed"); }; // a draw for a dialog closed (or opened again) meanwhile paints nothing
+    const { buildMenuPdf, mainMenu, menuItems } = await import("./pdf");
+    const forms = await menuForms(v);
+    gone();
+    const config = mainMenu(forms, v.menu), items = menuItems(v.menu);
     $("#mmTitle").textContent = config.title;
-    mmList.replaceChildren(...config.groups.flatMap(g => [h("h3", {}, g.group), ...g.forms.map(e => {
-      const file = MENU.flatMap(([, l]) => l).find(([, code]) => code === e.code)![0];
+    if (mmEdit) mmList.replaceChildren(mmEditor(items, config.title, forms));
+    else mmList.replaceChildren(...config.groups.flatMap(g => [h("h3", {}, g.group), ...g.forms.map(e => {
+      const f = forms.find(x => x.file === items.find(i => i.code === e.code)!.file)!;
       return h("button", { type: "button", disabled: true, onclick: () => {
         mmBack.hidden = false;
         void mmShow(async () => {
-          let pdf = mmForms.get(file);
-          if (!pdf) { pdf = await pdfOf(opened(inCountry(file))); mmForms.set(file, pdf); }
+          let pdf = mmForms.get(f.file);
+          if (!pdf) { pdf = await pdfOf(opened(f)); mmForms.set(f.file, pdf); }
           return pdf;
         }, false);
-      } }, `${e.code}  ${e.form.title}`);
+      } }, `${e.code}  ${e.title ?? e.form.title}`);
     })]));
-    mmBack.onclick = () => { mmBack.hidden = true; void mmShow(async () => mmBytes!, true); };
-    return (mmBytes ??= await buildMenuPdf(config));
+    const menuPdf = async () => (mmBytes ??= await buildMenuPdf(config)); // (Back builds it again if the first build failed)
+    mmBack.onclick = () => { mmBack.hidden = true; void mmShow(menuPdf, true); };
+    return menuPdf();
   }, true);
+}
+/** One change of the menu: `f` gets the entries and title now and returns the new ones; written into every selected scope's file (one undo step), then the dialog is drawn again. */
+async function mmChange(f: (items: MenuItem[]) => { items: MenuItem[]; title?: string }) {
+  if (!mmBusy.hidden) return; // a draw is running
+  mmMsg.textContent = "";
+  const { menuItems } = await import("./pdf"), r = f(clone(menuItems(versions().menu))), before = files().map(clone);
+  try {
+    const next = files().map(c => {
+      const { forms: _old, ...menu } = c.menu ?? {}; // (entries take the place of the old form list)
+      if ("title" in r) { if (r.title) menu.title = r.title; else delete menu.title; }
+      return { ...c, menu: { ...menu, entries: r.items } };
+    });
+    for (const c of next) { const { country: _c, name: _n, ...rest } = c; readCountry(c.country ? c : rest, !c.country); } // a change a file cannot hold is refused, nothing written
+    mmUndo.push(before);
+    next.forEach(store);
+  } catch (e) { mmMsg.textContent = (e as Error).message; return; }
+  await mmPaint();
+}
+const mmUndoNow = () => { const was = mmUndo.pop(); if (was) { was.forEach(store); void mmPaint(); } };
+/** The editor in the list's place: the title, each entry with up, down, remove, group and "use form", an Add form row, Undo, Save as default, New blank form (dev server). */
+function mmEditor(items: MenuItem[], title: string, forms: SmartForm[]) {
+  const choices = [...forms.map(f => [f.file, smartFormLabel(f)]), ...LOCAL_FILES.flatMap((file, i) => (!inMenu(LOCAL_FORMS[i]) || forms.some(f => f.file === file) ? [] : [[file, `${LOCAL_FORMS[i].title} (Local)`]]))];
+  const label = (file: string) => choices.find(([f]) => f === file)?.[1] ?? `${file} (not available here)`;
+  const groups = [...new Set([...items.map(i => i.group), ...MENU.map(([g]) => g)])];
+  const pick = (cur: string, options: string[][], on: (v: string) => void, name: string) => {
+    const s = h("select", { "aria-label": name, onchange: () => on(s.value) }, ...options.map(([v, l]) => h("option", { value: v }, l)));
+    s.value = cur;
+    return s;
+  };
+  const btn = (text: string, name: string, on: () => void, disabled = false) => h("button", { type: "button", "aria-label": name, disabled, "data-off": disabled ? "1" : "0", onclick: on }, text);
+  const swap = (i: number, dir: -1 | 1) => mmChange(list => {
+    let j = i + dir;
+    while (list[j] && list[j].group !== list[i].group) j += dir; // the next one in the same group
+    if (list[j]) [list[i], list[j]] = [list[j], list[i]];
+    return { items: list };
+  });
+  const rows = groups.flatMap(g => [h("h3", {}, g), ...items.flatMap((e, i) => (e.group !== g ? [] : [h("div", { className: "mm-row" },
+    h("span", {}, `${e.code}  ${e.title ?? label(e.file)}`),
+    h("div", {},
+      btn("↑", `Move ${e.code} up`, () => void swap(i, -1)), btn("↓", `Move ${e.code} down`, () => void swap(i, 1)),
+      btn("Remove", `Remove ${e.code}`, () => void mmChange(list => ({ items: list.filter(x => x !== list[i]) }))),
+      pick(e.group, groups.map(x => [x, x]), v => void mmChange(list => ({ items: list.map((x, k) => (k === i ? { ...x, group: v } : x)) })), `Group of ${e.code}`),
+      pick(e.file, choices, v => void mmChange(list => ({ items: list.map((x, k) => (k === i ? { ...x, file: v } : x)) })), `Form for ${e.code}`)))]))]);
+  const add = { group: groups[0], file: choices[0]?.[0] ?? "" }, code = h("input", { maxLength: 8, size: 8, "aria-label": "Code for the new entry", placeholder: "Code" }), name = h("input", { maxLength: 120, "aria-label": "Title of the new entry (optional)", placeholder: "Title (optional)" });
+  const blank = h("input", { maxLength: 64, "aria-label": "File name of the new blank form", placeholder: "new-form" });
+  return h("div", { className: "mm-edit" },
+    h("label", {}, "Menu title ", h("input", { value: title, maxLength: MENU_MAX.title, onchange: (ev: Event) => void mmChange(list => ({ items: list, title: (ev.target as HTMLInputElement).value.trim() || undefined })) })),
+    h("div", {}, btn("Undo", "Undo the last menu change", mmUndoNow, !mmUndo.length), import.meta.env.DEV ? btn("Save as default", "Write the menu into countries.json", () => void menuToDisk().then(m => (mmMsg.textContent = m), e => (mmMsg.textContent = `Not written: ${(e as Error).message}`))) : ""),
+    ...rows,
+    h("h3", {}, "Add a form"),
+    h("div", {}, pick(add.group, groups.map(x => [x, x]), v => (add.group = v), "Group of the new entry"), pick(add.file, choices, v => (add.file = v), "Form of the new entry"), code, name,
+      btn("Add form", "Add the form to the menu", () => {
+        const c = code.value.trim().toUpperCase();
+        if (items.some(i => i.code === c)) { mmMsg.textContent = `The code ${c} is already in the menu.`; return; }
+        void mmChange(list => ({ items: [...list, { group: add.group, code: c, file: add.file, ...(name.value.trim() ? { title: name.value.trim() } : {}) }] }));
+      })),
+    import.meta.env.DEV ? h("div", {}, blank, btn("New blank form", "Make a new blank Local form file", () => void newLocalForm(blank.value.trim()))) : "");
+}
+/** Dev server: local/<name>.json with a blank form in it (then "Add form" can use it; the dev server loads the new file). */
+async function newLocalForm(name: string) {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(name) || LOCAL_FILES.includes(`${name}.json`)) { mmMsg.textContent = "Use 1 to 64 letters, digits, - or _, not already a Local form."; return; }
+  try { await postSave({ path: `local/${name}.json`, content: `${JSON.stringify(BLANK_FORM, null, 1)}\n` }); mmMsg.textContent = `Made local/${name}.json. The dev server reloads; then choose it with Add form.`; } catch (e) { mmMsg.textContent = `Not made: ${(e as Error).message}`; }
+}
+/** Dev server: the edited scopes' menus written into countries.json (the same entries Save as default writes). */
+async function menuToDisk() {
+  const edited = files().filter(editedFile);
+  for (const c of edited) { await postSave({ path: "countries.json", country: c.country || "BASE", content: changesText(c) }); downloaded.add(c.country); }
+  paintStatus();
+  return edited.length ? `Wrote countries.json (${edited.map(c => c.country || "BASE").join(", ")}).` : "Nothing was changed here, so nothing was written.";
 }
 mmDialog.addEventListener("close", () => { mmSeq++; mmForms = new Map(); mmLock(false); }); // drop a draw still running and the per-form cache
 $("#mainMenuBtn").onclick = () => void openMainMenu();
+mmEditBtn.onclick = () => { mmEdit = !mmEdit; mmMsg.textContent = ""; void mmPaint(); };
 $("#mmDl").onclick = () => void saveMenuPdf();
 $("#saveBtn").onclick = async () => {
   const gaps = missing(),
@@ -1182,7 +1277,7 @@ $("#templateSel").onchange = async e => {
   if (v && JSON.stringify(t) !== pristine && !SMART_FORMS.some(f => f.file === t.file) && !confirmReplace()) return paintForm(); // only ask when there are edits to lose (a smart form keeps its edits in the Base or country file)
   let next: Template | undefined, vals: Values = {};
   if (v === "guarantee") next = clone(GUARANTEE);
-  if (v === "blank") next = { title: "Untitled form", note: "", issuer: "Demo Bank · Trade Services", sections: [{ title: "Details", fields: [{ id: "name", label: "Name", kind: "text", half: true, max: 35, required: true }] }] };
+  if (v === "blank") next = clone(BLANK_FORM);
   if (v.startsWith("smart:")) {
     const f = inCountry(v.slice(6));
     next = opened(f);

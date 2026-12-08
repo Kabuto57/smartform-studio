@@ -130,9 +130,9 @@
   </dialog>
   <dialog id="mmDialog" class="file-dialog help" aria-labelledby="mmTitle">
     <header><h2 id="mmTitle">Main menu</h2><form method="dialog"><button aria-label="Close">×</button></form></header>
-    <div class="mm-bar"><button type="button" id="mmBack" hidden>Back to menu</button><button type="button" id="mmDl" class="primary">Download main-menu PDF</button>
-      <span class="note">The menu's buttons run in Adobe Reader or Acrobat, not in a browser's PDF viewer.</span><span id="mmBusy" class="note" role="status" hidden>Building...</span></div>
-    <div class="mm-body"><div id="mmList" class="mm-list"></div><div id="mmView" class="mm-view" aria-label="Main menu preview"></div></div>
+    <div class="mm-bar"><button type="button" id="mmBack" hidden>Back to menu</button><button type="button" id="mmEditBtn" aria-pressed="false">Edit menu</button><button type="button" id="mmDl" class="primary">Download main-menu PDF</button>
+      <span class="note">The menu's buttons run in Adobe Reader or Acrobat, not in a browser's PDF viewer.</span><span id="mmBusy" class="note" role="status" hidden>Building...</span><span id="mmMsg" class="note" role="alert"></span></div>
+    <div class="mm-body"><div id="mmList" class="mm-list"></div><div id="mmView" class="mm-view" role="region" aria-label="Main menu preview"></div></div>
   </dialog>
   <dialog id="pickDialog" class="file-dialog">
     <header><p id="pickText"></p><form method="dialog"><button aria-label="Close">×</button></form></header>
