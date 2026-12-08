@@ -2193,13 +2193,16 @@ function pointAt(ev: { clientX: number; clientY: number }) {
 }
 
 /** Where a question would land: before or after the nearest question in reading order, or at a section's end. */
+const GAP = 6; // ponytail: bigger than sectionDropAt's 3 so a click in the 1-5 pt gap between sections or just off an edge counts as that section, not bare page
 function fieldDropAt(ev: PointerEvent, what?: Dragged): Drop {
   const at = pointAt(ev);
   if (!at || !laid) return undefined;
-  if (what?.kind === "new" && isFixed(t()) && !off("section-new") && !laid.sections.some(s => s.page === at.page && at.x >= s.x && at.x <= s.x + s.w && at.y >= s.y && at.y <= s.y + s.h)) {
+  if (what?.kind === "new" && isFixed(t()) && !off("section-new") && !laid.sections.some(s => s.page === at.page && at.x >= s.x - GAP && at.x <= s.x + s.w + GAP && at.y >= s.y - GAP && at.y <= s.y + s.h + GAP)) {
     const q = what.make() as Field; // (a throwaway: only its kind sets the size; ids are made again on drop)
-    const w = widthOf(q.kind) + 8, hh = 20 + heightOf(q);
+    const hh = 20 + heightOf(q);
+    let w = widthOf(q.kind) + 8;
     const x = Math.max(M, Math.min(at.x, W - M - w)), top = Math.max(30 + hh, Math.min(at.y, H - 30));
+    for (const o of laid.sections) if (o.page === at.page && o.x >= x && o.y < top && o.y + o.h > top - hh) w = Math.max(48, Math.min(w, o.x - x - 2)); // stay clear of a section to the right (not under 40 for the question + 8)
     return { si: -1, qi: 0, page: at.page, x, y: top - hh, h: hh, vertical: false, free: { w, h: hh } };
   }
   const qs = laid.questions.filter(q => q.page === at.page);
