@@ -2736,6 +2736,20 @@ function questionPanel(f: Field): Node[] {
   const autoCols = row?.cols[row.ids.indexOf(g.id)], of = row?.of ?? 12, n = autoCols ?? of;
   const page = laid?.questions.find(q => q.id === f.id)?.page;
   const free = !isLocked({ si: at.si, id: f.id });
+  let cleared = false; // the name Check form uses was set by clearing the Wording box (so typing wording again takes it back)
+  const shown = f.label;
+  const showLabel = f.kind === "check" ? "" : tickBox("Show label", !!f.label.trim(), on => edit(() => { // off: no words drawn, the box takes their room, and `ask` keeps the name for Check form and the QR code
+    if (on) { f.label = f.ask || "New question"; delete f.ask; } else { if (f.label.trim() && !f.ask) f.ask = f.label; f.label = ""; }
+  }), "Off: no words above, beside or under the box. Check form still names the question.");
+  const LABEL_AT: [string, string][] = [["Auto", "auto"], ["Above", "above"], ["Left", "left"], ["Right", "right"], ["Below", "below"]];
+  const labelAt = !isFixed(t()) || !["text", "date", "select", "long"].includes(f.kind) || !f.label.trim() ? "" : segmented("Label position", LABEL_AT, f.at?.below ? "below" : f.at?.after ? "right" : f.at?.above ? "above" : f.at?.lab ? "left" : "auto", v => edit(() => {
+    const at = f.at;
+    if (!at) return;
+    delete at.above; delete at.after; delete at.below; delete at.lab;
+    const lab = Math.round(width(safe(f.label), 7) + 3 + (f.required ? 7 : 0)); // the label's own room (layout.ts, FS 7)
+    if (v === "above") at.above = true; else if (v === "below") at.below = true;
+    else if (v === "left") at.lab = lab; else if (v === "right") { at.after = true; at.lab = lab; }
+  }), "Auto puts the words beside the box when they fit, else above it. Below puts them under the box, at its right.", off("beside"));
   const opts = hasOptions(f.kind) ? textBox("Options, one per line", (f.options ?? []).join("\n"), v => { f.options = v.split("\n").map(o => o.trim()).filter(Boolean); }, { long: true }) : "";
   return [
     headCard(glyph(f.kind), f.label || "(no wording)", `${num(f.id)} · ${page === undefined ? "" : `page ${page + 1} · `}${KINDS[f.kind]}`),
@@ -2747,6 +2761,7 @@ function questionPanel(f: Field): Node[] {
       h("button", { type: "button", className: "cv-small", id: "cvLines", ...no("question-lines"), onclick: linesAct(f.id)!.run }, linesAct(f.id)!.label))] : []),
     group("Wording",
       textBox("Wording", f.label, v => {
+        if (!v && shown && !f.ask) { f.ask = shown; cleared = true; } else if (v && cleared) { delete f.ask; cleared = false; }
         f.label = v;
         const name = document.querySelector(".cv-ih .cv-it"); // the header card follows the typing
         if (name) name.textContent = v || "(no wording)";
@@ -2756,6 +2771,8 @@ function questionPanel(f: Field): Node[] {
         const key = document.getElementById("cvKey") as HTMLInputElement | null;
         if (key) key.value = f.id;
       }, { long: f.label.length > 60, id: "cvLabel" }),
+      showLabel,
+      labelAt,
       opts,
       f.kind === "select" ? h("div", { className: "cv-inline" }, h("small", {}, "Fill with:"),
         ...Object.keys(LISTS).map(n => h("button", { type: "button", className: "cv-small", onclick: () => edit(() => { f.options = [...LISTS[n as keyof typeof LISTS]]; }) }, LIST_NAMES[n] ?? n))) : "",

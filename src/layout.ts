@@ -1001,7 +1001,7 @@ function layOnce(form: Template, given: Values): Laid {
           });
           bottom = cy - 11;
         } else {
-          const tall = q.kind === "long", full = tall ? at.h ?? 50 : BOXH, bh = tall || q.line ? full : full - 1.5, beside = (!!lab || !!at.lab) && (!!at.lab || lw + 24 <= aw); // (a pale box is a little lower than its line so it does not cover the words above it; a line with no words of its own may still keep the label room of the first line)
+          const tall = q.kind === "long", full = tall ? at.h ?? 50 : BOXH, bh = tall || q.line ? full : full - 1.5, beside = (!!lab || !!at.lab) && (!!at.lab || (!at.above && lw + 24 <= aw)); // (a pale box is a little lower than its line so it does not cover the words above it; a line with no words of its own may still keep the label room of the first line)
           let bx = ax, bw = aw, by = ay - full;
           if (at.below) { // the words under the box, at its right (the old caption is at the bottom)
             bx = ax; bw = aw; by = ay - full;

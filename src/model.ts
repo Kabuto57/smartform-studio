@@ -75,7 +75,7 @@ export type ButtonName = keyof typeof BUTTONS;
 export interface Frame { page: number; x: number; y: number; w: number; h: number }
 /** Where a question sits inside its section: x from the section's left edge, y down from its top edge. h: paragraph
  *  boxes only (the whole question's height). */
-export interface Spot { x: number; y: number; w: number; h?: number; lab?: number; after?: boolean; below?: boolean } // lab: a fixed copy's label room (points): the box starts after it, on the same line; after: the label room is at the right end and the words sit after the box; below: the words sit under the box, at its right
+export interface Spot { x: number; y: number; w: number; h?: number; lab?: number; after?: boolean; below?: boolean; above?: boolean } // lab: a fixed copy's label room (points): the box starts after it, on the same line; after: the label room is at the right end and the words sit after the box; below: the words sit under the box, at its right; above: the words sit above the box even when they would fit beside it
 
 /**
  * A condition on another answer: "when FIELD is one of VALUES".

@@ -80,6 +80,7 @@ import COUNTRIES_JSON from "../countries.json";
 
 export interface QuestionChange {
   label?: string;
+  ask?: string | null;            // the name Check form and the QR code use when the label is hidden (wording ""); null: none
   required?: boolean;
   max?: number | null;            // null: no limit
   options?: string | string[];    // a named list (CURRENCIES, COUNTRIES, ISO_COUNTRIES) or the choices themselves
@@ -169,12 +170,13 @@ function readQuestion(q: unknown, w: string) {
     throw new Error(`${w} needs "id", "label" and a "kind" (${Object.keys(KINDS).join(", ")})`);
   if (q.max !== undefined && !whole(q.max)) throw new Error(`${w}.max must be a whole number above 0`);
   if (q.half !== undefined && typeof q.half !== "boolean") throw new Error(`${w}.half must be true or false`);
+  if (q.ask !== undefined && typeof q.ask !== "string") throw new Error(`${w}.ask must be text`);
   if (q.required !== undefined && typeof q.required !== "boolean") throw new Error(`${w}.required must be true or false`);
   if (q.options !== undefined && !strings(q.options)) throw new Error(`${w}.options must be a list of choices`);
   if (hasOptions(q.kind as Kind) && !(strings(q.options) && q.options.length)) throw new Error(`${w}: a "${q.kind}" question needs "options", a list of choices`);
 }
 /** The question keys of a Field a new section may hold (anything else is dropped when read). */
-const FIELD_KEYS = ["id", "label", "kind", "options", "half", "required", "requiredIf", "activeIf", "max", "format", "cols", "box", "beside", "words", "lines", "height"] as const;
+const FIELD_KEYS = ["id", "label", "kind", "options", "half", "required", "requiredIf", "activeIf", "max", "format", "cols", "box", "beside", "words", "lines", "height", "ask"] as const;
 const FIELD_CAPS = { id: 200, label: 1000, option: 500, options: 500, format: 40 } as const;
 /** A new section's question as it is kept: the known parts only, rules checked, text capped. */
 function readNewQuestion(q: unknown, w: string): Field {
@@ -275,13 +277,14 @@ export function readCountry(raw: unknown, base = false): CountryFile {
     for (const [id, c] of Object.entries(ch.change ?? {})) {
       const w = `${at}.change[${JSON.stringify(id)}]`;
       if (!obj(c)) throw new Error(`${w} must be an object`);
-      only(w, c, ["label", "required", "max", "options", "cols", "box", "height", "beside", "lines", "requiredIf", "activeIf"]);
+      only(w, c, ["label", "ask", "required", "max", "options", "cols", "box", "height", "beside", "lines", "requiredIf", "activeIf"]);
       for (const k of ["requiredIf", "activeIf"] as const) if (c[k] !== undefined && c[k] !== null) c[k] = readRules(c[k], `${w}.${k}`);
       if (c.lines !== undefined && c.lines !== null && !(strings(c.lines) && c.lines.length < LINES_MAX && c.lines.every(x => x))) throw new Error(`${w}.lines must be a list of up to ${LINES_MAX - 1} question keys, or null`);
       for (const [k, lo, hi] of [["cols", 1, 12], ["box", 1, 12], ["height", 20, 600]] as const)
         if (c[k] !== undefined && c[k] !== null && !(Number.isInteger(c[k]) && (c[k] as number) >= lo && (c[k] as number) <= hi)) throw new Error(`${w}.${k} must be a whole number from ${lo} to ${hi}, or null`);
       if (c.beside !== undefined && c.beside !== null && !(typeof c.beside === "number" && Number.isFinite(c.beside) && c.beside > 0 && c.beside <= 600)) throw new Error(`${w}.beside must be a number of points above 0 and at most 600, or null`);
       if (c.label !== undefined && typeof c.label !== "string") throw new Error(`${w}.label must be text`);
+      if (c.ask !== undefined && c.ask !== null && typeof c.ask !== "string") throw new Error(`${w}.ask must be text, or null`);
       if (c.required !== undefined && typeof c.required !== "boolean") throw new Error(`${w}.required must be true or false`);
       if (c.max !== undefined && c.max !== null && !whole(c.max)) throw new Error(`${w}.max must be a whole number above 0, or null`);
       if (c.options !== undefined && typeof c.options !== "string" && !strings(c.options)) throw new Error(`${w}.options must be a list name or a list of choices`);
@@ -341,6 +344,7 @@ export function applyChanges(base: Template, ch: FormChanges, where = "the form"
   const later: string[] = []; // changes to a question this version adds itself: applied after add and putSections, stale only if still missing then
   const change = (id: string, c: NonNullable<FormChanges["change"]>[string], f: Field) => {
     if (c.label !== undefined) f.label = c.label;
+    if (c.ask !== undefined) { if (c.ask === null) delete f.ask; else f.ask = c.ask; }
     if (c.required !== undefined) { delete f.required; delete f.requiredIf; if (c.required) f.required = true; } // as the canvas's Mandatory: No / Always replaces any condition
     if (c.max !== undefined) { if (c.max === null) delete f.max; else f.max = c.max; }
     if (c.options !== undefined) {
@@ -595,6 +599,7 @@ export function diffForm(base: Template, edited: Template): FormChanges {
     if (!b) continue;
     const c: QuestionChange = {};
     if (f.label !== b.label) c.label = f.label;
+    if (f.ask !== b.ask) c.ask = f.ask ?? null;
     if (mandatory(f) !== mandatory(b) && mandatory(f) !== "when") c.required = mandatory(f) === "always";
     if (mandatory(f) === "when" && canon(f.requiredIf) !== canon(b.requiredIf)) c.requiredIf = structuredClone(f.requiredIf!);
     if (canon(f.activeIf ?? []) !== canon(b.activeIf ?? [])) c.activeIf = f.activeIf?.length ? structuredClone(f.activeIf) : null;
@@ -978,7 +983,7 @@ export const baseText = (c: CountryFile) => { const { country: _none, name: _nam
 // Plain-words differences between a saved version's form and the working copy, for the Versions tab's Compare. Reuses diffForm (countries/merge.ts):
 // what it would record to turn the version into the working copy is read out as a list.
 
-const KEYS: Record<string, string> = { label: "wording", required: "mandatory", max: "most characters", options: "options", cols: "width", box: "answer box length", height: "paragraph height", beside: "label beside the box" };
+const KEYS: Record<string, string> = { label: "wording", ask: "name when the wording is hidden", required: "mandatory", max: "most characters", options: "options", cols: "width", box: "answer box length", height: "paragraph height", beside: "label beside the box" };
 const HEAD: Record<string, string> = { title: "form title", note: "instructions", issuer: "issuer", code: "form code", buttons: "header buttons", rule: "header rule", style: "look (sizes, spacing, colours)" };
 
 /** What differs in the working copy compared with the version's form (empty: nothing). */
