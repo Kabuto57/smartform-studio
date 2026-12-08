@@ -99,7 +99,7 @@ const KEY = PDFName.of("FormTemplate"); // a private entry in the PDF's catalog
  * bigger (~33 KB). Over that limit, Acrobat would not let anyone type in the form.
  */
 export const stamp = (doc: PDFDocument, t: Template) => {
-  const json = JSON.stringify({ ...t, base: undefined, uploaded: !!t.base });
+  const json = JSON.stringify({ ...t, base: undefined, uploaded: !!t.base }, (k, v) => (k === "was" ? undefined : v)); // (`was`: the studio's own note of a hidden label, not for the PDF)
   doc.catalog.set(KEY, doc.context.register(doc.context.flateStream(new TextEncoder().encode(json))));
 };
 

@@ -2032,22 +2032,27 @@ function editLabel(id: string) {
   const lines = first ? shapes.filter(x => x.x === first.x && x.y <= first.y && (first.y - x.y) % 9 === 0 && x.y > q.y).length : 0;
   inlineEdit(ov, { x: first && lines > 1 ? first.x : q.x, top: q.y + q.h, right: q.x + q.w, ...(first && lines > 1 && { fixed: { size: styleOf(t()).label, bold: false, base: H - first.y, lines, lead: 9 } }) }, label, v => setLabel(id, v));
 }
+const labelAtOf = (f: Field) => (f.at?.below ? "below" : f.at?.after ? "right" : f.at?.above ? "above" : f.at?.lab || f.at?.left ? "left" : "auto");
 const SPOT_LABEL = ["lab", "after", "below", "above", "left"] as const;
 /** Show label off: the words go (the exact wording and the spot's label flags are kept in `was`; `ask` keeps the name for Check form and the QR code), and the box takes the room. */
 function hideWords(f: Field) {
-  if (!f.label.trim() || f.was) return;
+  if (!f.label.trim()) return;
+  if (f.was?.on) { delete f.was; if (!f.ask) f.ask = f.label; f.label = ""; return; } // it was on only because of "On": the spot stays as the old form had it
+  if (f.was) return;
   const at = f.at, keep: Partial<Spot> = {};
   for (const k of SPOT_LABEL) if (at && at[k] !== undefined) { (keep as Record<string, unknown>)[k] = at[k]; delete at[k]; }
   f.was = { label: f.label, ...(!f.ask && { made: true }), ...(Object.keys(keep).length && { at: keep }) };
   if (!f.ask) f.ask = f.label;
+  f.label = "";
 }
-/** Show label on (or wording typed again): the hidden wording and the spot's label flags come back; an `ask` the hiding made goes, one that was there stays. */
+/** Show label on (or wording typed again): the hidden wording and the spot's label flags come back; an `ask` the hiding made goes, one that was there stays.
+ *  A question that had no wording of its own (an old form's, with the label room kept) notes that, so Off puts it back as it was. */
 function showWords(f: Field, label?: string) {
-  const w = f.was;
+  const w = f.was && !f.was.on && typeof f.was.label === "string" ? f.was : undefined;
   f.label = label ?? w?.label ?? f.ask ?? "New question";
-  if (!w) return;
+  if (!w) { if (f.at && SPOT_LABEL.some(k => f.at![k] !== undefined)) f.was = { label: "", on: true }; return; }
   if (w.made) delete f.ask;
-  if (w.at && f.at) Object.assign(f.at, w.at);
+  if (w.at && f.at) for (const k of SPOT_LABEL) if (w.at[k] !== undefined) (f.at as unknown as Record<string, unknown>)[k] = w.at[k];
   delete f.was;
 }
 /** A question's new wording (its key follows while it is still the automatic one; its lock goes with it). */
@@ -2464,7 +2469,7 @@ function segmented<V>(label: string, choices: [string, V][], value: V, set: (v: 
   return h("div", { className: "cv-field" }, h("span", {}, label),
     h("div", { className: "cv-seg", role: "radiogroup", "aria-label": label }, ...choices.map(([name, v]) =>
       { const no = typeof off === "function" ? off(v) : off; // a disabled choice says why
-        return h("button", { type: "button", role: "radio", "aria-checked": String(v === value), disabled: no, ...(no ? { title: recorded() ? whyNot() : "Locked: unlock it first." } : {}), onclick: () => v !== value && set(v) }, name); })),
+        return h("button", { type: "button", role: "radio", "aria-checked": String(v === value), disabled: no, ...(no ? { title: recorded() ? whyNot() : "Locked: unlock it first." } : {}), onclick: (e: Event) => (e.currentTarget as HTMLElement).getAttribute("aria-checked") !== "true" && set(v) }, name); })),
     hint ? h("small", {}, hint) : "");
 }
 const tickBox = (label: string, on: boolean, set: (v: boolean) => void, hint?: string, off = false) =>
@@ -2754,17 +2759,17 @@ function questionPanel(f: Field): Node[] {
   const autoCols = row?.cols[row.ids.indexOf(g.id)], of = row?.of ?? 12, n = autoCols ?? of;
   const page = laid?.questions.find(q => q.id === f.id)?.page;
   const free = !isLocked({ si: at.si, id: f.id });
-  const showLabel = f.kind === "check" ? "" : tickBox("Show label", !!f.label.trim(), on => edit(() => { if (on) showWords(f); else hideWords(f); }),
-    "Off: no words above, beside or under the box. Check form still names the question.");
+  const showLabel = f.kind === "check" ? "" : h("div", { id: "cvShowLabel" }, tickBox("Show label", !!f.label.trim(), on => edit(() => { if (on) showWords(f); else hideWords(f); }),
+    "Off: no words above, beside or under the box. Check form still names the question."));
   const LABEL_AT: [string, string][] = [["Auto", "auto"], ["Above", "above"], ["Left", "left"], ["Right", "right"], ["Below", "below"]];
-  const labelAt = !isFixed(t()) || !["text", "date", "select", "long"].includes(f.kind) || !f.label.trim() ? "" : segmented("Label position", LABEL_AT, f.at?.below ? "below" : f.at?.after ? "right" : f.at?.above ? "above" : f.at?.lab || f.at?.left ? "left" : "auto", v => edit(() => {
+  const labelAt = !isFixed(t()) || !["text", "date", "select", "long"].includes(f.kind) ? "" : h("div", { id: "cvLabelAt", hidden: !f.label.trim() }, segmented("Label position", LABEL_AT, labelAtOf(f), v => edit(() => {
     const at = f.at;
     if (!at) return;
     delete at.above; delete at.after; delete at.below; // an imported numeric `lab` (the old form's label room) is kept for Left and Right; Auto drops it
     if (v === "auto" || v === "above" || v === "below") { delete at.lab; delete at.left; }
     if (v === "above") at.above = true; else if (v === "below") at.below = true;
     else if (v === "left" || v === "right") { if (!at.lab) at.left = true; if (v === "right") at.after = true; } // the room is worked out when drawn (layout.ts), so it follows the wording and a * for mandatory
-  }), "Auto puts the words beside the box when they fit, else above it. Below puts them under the box, at its right.", off("beside"));
+  }), "Auto and Left put the words beside the box when they fit, else above it. Below puts them under the box, at its right.", off("beside")));
   const opts = hasOptions(f.kind) ? textBox("Options, one per line", (f.options ?? []).join("\n"), v => { f.options = v.split("\n").map(o => o.trim()).filter(Boolean); }, { long: true }) : "";
   return [
     headCard(glyph(f.kind), f.label || "(no wording)", `${num(f.id)} · ${page === undefined ? "" : `page ${page + 1} · `}${KINDS[f.kind]}`),
@@ -2779,7 +2784,11 @@ function questionPanel(f: Field): Node[] {
         const flip = !v !== !f.label.trim(); // emptied, or typed again: the tick and the position control change with it
         if (!v) hideWords(f); else if (f.was) showWords(f, v);
         f.label = v;
-        if (flip) setTimeout(() => { refreshPanel(); const el = document.getElementById("cvLabel") as HTMLInputElement | null; el?.focus(); el?.setSelectionRange(v.length, v.length); }, 0);
+        if (flip) { // the tick and the position control follow in place (no redraw: the typing, undo step and caret stay)
+          const tick = document.querySelector<HTMLInputElement>("#cvShowLabel input"), pos = document.getElementById("cvLabelAt");
+          if (tick) tick.checked = !!v.trim();
+          if (pos) { pos.hidden = !v.trim(); pos.querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-checked", String(LABEL_AT[i][1] === labelAtOf(f)))); }
+        }
         const name = document.querySelector(".cv-ih .cv-it"); // the header card follows the typing
         if (name) name.textContent = v || "(no wording)";
         if (!autoKey.has(f)) return;

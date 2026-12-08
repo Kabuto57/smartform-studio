@@ -99,7 +99,7 @@ const bytes = (s: string) => new TextEncoder().encode(s).length;
 const tooBig = (w: Write) => bytes(JSON.stringify(w)) > LIMITS.write;
 
 /** The text of one form's file: as Save as default writes it. */
-export const formText = (f: Template) => `${JSON.stringify(f, null, 1)}\n`;
+export const formText = (f: Template) => `${JSON.stringify(f, (k, v) => (k === "was" ? undefined : v), 1)}\n`; // (`was`: the studio's own note of a hidden label)
 export const countryText = (code: string, c: CountryFile) => (code === "BASE" ? baseText(c) : `${JSON.stringify(c, null, 2)}\n`);
 
 /** Reads a pack from text. Throws one plain sentence naming the first thing wrong; nothing is written or shown before this has passed. */

@@ -397,12 +397,20 @@ const MAX_SECTIONS = 200, MAX_FIELDS = 500, MAX_BLOCKS = 500; // far more than a
 function cleanRules(x: unknown): Rule[] | undefined {
   return Array.isArray(x) ? x.filter(isObj).map(r => ({ ...r, field: str(r.field), values: Array.isArray(r.values) ? r.values.map(str) : [] }) as Rule) : undefined;
 }
+/** A question's `was` (what Show label off hid): the wording within its cap and only the label flags of a spot; anything else, none. */
+function cleanWas(x: unknown): Field["was"] {
+  if (!isObj(x) || typeof x.label !== "string" || x.label.length > 1000) return undefined;
+  const at: Record<string, number | true> = {}, a = isObj(x.at) ? x.at : {};
+  if (typeof a.lab === "number" && Number.isFinite(a.lab) && a.lab > 0 && a.lab <= 600) at.lab = a.lab;
+  for (const k of ["after", "below", "above", "left"]) if (a[k] === true) at[k] = true;
+  return { label: x.label, ...(x.made === true && { made: true }), ...(x.on === true && { on: true }), ...(Object.keys(at).length && { at }) };
+}
 export function cleanField(x: Obj): Field {
   const f = { ...x, id: str(x.id), label: str(x.label), kind: typeof x.kind === "string" ? x.kind : "text" } as unknown as Field;
   return put(f, {
     options: Array.isArray(x.options) ? x.options.map(str) : undefined,
     requiredIf: cleanRules(x.requiredIf), activeIf: cleanRules(x.activeIf),
-    cols: optNum(x.cols), max: optNum(x.max), box: optNum(x.box), beside: optNum(x.beside), height: optNum(x.height),
+    cols: optNum(x.cols), max: optNum(x.max), box: optNum(x.box), beside: optNum(x.beside), height: optNum(x.height), was: cleanWas(x.was),
     lines: Array.isArray(x.lines) ? x.lines.filter((i): i is string => typeof i === "string") : undefined,
   });
 }

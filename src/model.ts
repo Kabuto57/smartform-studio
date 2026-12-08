@@ -28,7 +28,7 @@ export interface Field {
   id: string;            // the key: the field's name in the PDF and in the extracted data, e.g. "applicant_name"
   label: string;         // the wording shown on the form
   dateShow?: boolean;    // a date box: shown as DD Mon, YYYY (the answer is still DD/MM/YYYY)
-  was?: { label: string; made?: boolean; at?: Partial<Spot> }; // studio only: what Show label off hid (the exact wording, whether it made `ask`, the spot's label flags), so On brings it back
+  was?: { label: string; made?: boolean; on?: boolean; at?: Partial<Spot> }; // studio only: what Show label off hid (the exact wording, whether it made `ask`, the spot's label flags), so On brings it back
   ask?: string;          // the name used in Check form's messages and the QR code's wording when the label does not say it (no label drawn, or only "Name:")
   kind: Kind;
   options?: string[];    // the choices, for radio / checks / select
@@ -76,7 +76,7 @@ export type ButtonName = keyof typeof BUTTONS;
 export interface Frame { page: number; x: number; y: number; w: number; h: number }
 /** Where a question sits inside its section: x from the section's left edge, y down from its top edge. h: paragraph
  *  boxes only (the whole question's height). */
-export interface Spot { x: number; y: number; w: number; h?: number; lab?: number; after?: boolean; below?: boolean; above?: boolean; left?: boolean } // lab: a fixed copy's label room (points): the box starts after it, on the same line; after: the label room is at the right end and the words sit after the box; below: the words sit under the box, at its right; above: the words sit above the box even when they would fit beside it; left: the label room is the label's own width (capped), worked out when drawn, so it follows the wording
+export interface Spot { x: number; y: number; w: number; h?: number; lab?: number; after?: boolean; below?: boolean; above?: boolean; left?: boolean } // lab: a fixed copy's label room (points): the box starts after it, on the same line; after: the label room is at the right end and the words sit after the box; below: the words sit under the box, at its right; above: the words sit above the box even when they would fit beside it; left: a marker for the editor's Label position (the words sit beside the box when they fit, else above, as automatic)
 
 /**
  * A condition on another answer: "when FIELD is one of VALUES".
