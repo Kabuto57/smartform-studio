@@ -507,8 +507,9 @@ export const LOCAL_FORMS: Template[] = Object.values(LOCAL_GLOB);
 export const LOCAL_FILES: string[] = Object.keys(LOCAL_GLOB).map(k => k.split("/").pop()!);
 export const LOCAL_WARNING = "This form holds bank content: keep it on this computer.";
 /** Designs published with the site (read-only like the smart forms; edits stay in the browser). lc-original.json is a committed copy of local/sg-lc.json, so the build never reads local/. */
+const LC_ORIGINAL_FORM = cleanForm(LC_ORIGINAL); // cleaned once at load, so the menu path and the picker both use the cleaned form
 export const DESIGNS: { file: string; label: string; form: Template }[] = [
-  { file: "design:lc-original", label: `${(LC_ORIGINAL as unknown as Template).title} (Original Design but with QR Code)`, form: LC_ORIGINAL as unknown as Template },
+  { file: "design:lc-original", label: `${LC_ORIGINAL_FORM.title} (Original Design but with QR Code)`, form: LC_ORIGINAL_FORM },
 ];
 /** A Local form carries its pictures inside the file (`src`, base64, on the logo and on image blocks): store each picture and refer to it by its hash, as an uploaded one is.
  *  `kept` (optional) remembers each picture's base64 by hash, so Save as default can write the file's own bytes back. */

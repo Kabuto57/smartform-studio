@@ -5,7 +5,7 @@
 //   src/canvas/version-diff.ts         Plain-words differences between a saved version's form and the working copy, for the Versi
 //   src/canvas/versions-panel.ts       The Versions tab (left panel, beside Pages): this form's saved versions in the selected sc
 
-import { LOCAL_FILES, cleanBlock, cleanButtons, cleanField, cleanLogo, cleanRule, cleanSizes, cleanStyle, readStyle, isHash, LISTS, versionsOf, defaultOf, saveVersion, makeDefault, renameVersion, deleteVersion, NAME_MAX, problem, type SmartForm, type Version } from "./storage";
+import { LOCAL_FILES, DESIGNS, cleanBlock, cleanButtons, cleanField, cleanLogo, cleanRule, cleanSizes, cleanStyle, readStyle, isHash, LISTS, versionsOf, defaultOf, saveVersion, makeDefault, renameVersion, deleteVersion, NAME_MAX, problem, type SmartForm, type Version } from "./storage";
 import {
   KINDS, hasOptions, slug, allFields, locate, removeBlock, removeField, wouldCycle, LINES_MAX, validLines, type Block, type Field, type HeaderButtons, type PageShape, type HeaderSizes, type Kind, type Logo, type Rule, type RuleEdit, type Section, type Style,
   type Template,
@@ -122,7 +122,7 @@ export interface CountryFile {
 }
 
 /** The main menu's own entries (menu.entries): a code goes into field names and JavaScript names in the PDF, so it is capital letters and digits only. */
-export const MENU_GROUP = /^[A-Za-z0-9][A-Za-z0-9 &,.'()/-]{0,39}$/, MENU_FILE = /^[A-Za-z0-9_-]{1,64}\.(?:py|json)$/;
+export const MENU_GROUP = /^[A-Za-z0-9][A-Za-z0-9 &,.'()/-]{0,39}$/, MENU_FILE = /^(?:[A-Za-z0-9_-]{1,64}\.(?:py|json)|design:[a-z0-9-]{1,64})$/; // (a file name, or design:<name> for a design published with the site)
 export const MENU_MAX = { entries: 40, title: 120 } as const;
 /** Checks menu.entries (the first problem is thrown as a sentence); whether a form exists is not checked here (a Local form is not in the built site: menuOf notes it as stale). */
 function readEntries(x: unknown): MenuItem[] {
@@ -134,7 +134,7 @@ function readEntries(x: unknown): MenuItem[] {
     only(at, e, ["group", "code", "file", "title"]);
     if (typeof e.group !== "string" || !MENU_GROUP.test(e.group)) throw new Error(`${at}: "group" must be 1 to 40 letters, digits, spaces and & , . ' ( ) / -`);
     if (typeof e.code !== "string" || !MENU_CODE.test(e.code) || e.code === "ACCEPT" || codes.has(e.code)) throw new Error(`${at}: "code" must be 2 to 8 capital letters or digits, starting with a letter, not ACCEPT, and used once`);
-    if (typeof e.file !== "string" || !MENU_FILE.test(e.file)) throw new Error(`${at}: "file" must be a form file name such as "lc_form.py" or "sg-lc.json"`);
+    if (typeof e.file !== "string" || !MENU_FILE.test(e.file)) throw new Error(`${at}: "file" must be a form file name such as "lc_form.py" or "sg-lc.json", or a design such as "design:lc-original"`);
     if (e.title !== undefined && (typeof e.title !== "string" || e.title.length > MENU_MAX.title || /[\u0000-\u001f\u007f]/.test(e.title))) throw new Error(`${at}: "title" must be text of at most ${MENU_MAX.title} characters`);
     codes.add(e.code);
     return { group: e.group, code: e.code, file: e.file, ...(e.title ? { title: e.title } : {}) };
@@ -591,7 +591,7 @@ export function mergeCountry(base: SmartForm[], c: CountryFile, who = ""): { for
     const ids = new Set(allFields(form).map(q => q.id));
     return { ...f, form, defaults: Object.fromEntries(Object.entries(f.defaults).filter(([k]) => ids.has(k))) };
   });
-  const m = menuOf(c, [], [...base.map(f => f.file), ...LOCAL_FILES]);
+  const m = menuOf(c, [], [...base.map(f => f.file), ...LOCAL_FILES, ...DESIGNS.map(d => d.file)]);
   return { forms, stale: [...stale, ...m.stale.map(say)], menu: m.menu };
 }
 
