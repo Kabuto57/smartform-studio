@@ -50,6 +50,7 @@
       <button type="button" id="helpBtn" class="ib" title="Help: keyboard shortcuts and developer files" aria-label="Help: keyboard shortcuts and developer files"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></svg><i class="todo-dot" hidden></i></button>
       <span class="saved ok" id="lastSaved" role="status" title="Saved automatically in this browser after every change. To keep a copy or share it, use Save &amp; Export."><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span class="svtx"><span class="svl">Last saved · </span><span id="lastSavedAt" class="svt">--:--</span></span></span>
       <button type="button" id="saveBtn" class="primary" hidden title="Save the answers you filled in as a PDF">Save filled PDF</button>
+      <button type="button" id="mainMenuBtn" title="See the main menu page and the forms in it">Main menu</button>
       <button type="button" id="dlMenu" class="cta" aria-label="Save &amp; Export" title="Save &amp; Export: the whole smart form with its main menu, and the product forms, as PDFs"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><span class="t">Save &amp; Export</span></button>
     </div>
   </header>
@@ -126,6 +127,12 @@
       </div>
       <div class="export-foot mkd-foot"><button type="button" id="mkdCancel">Cancel</button><button type="submit" id="mkdGo" class="primary">Save as default</button></div>
     </form>
+  </dialog>
+  <dialog id="menuDialog" class="file-dialog help" aria-labelledby="menuTitle">
+    <header><h2 id="menuTitle">Main menu</h2><form method="dialog"><button aria-label="Close">×</button></form></header>
+    <div class="menu-bar"><button type="button" id="menuBack" hidden>Back to menu</button><button type="button" id="menuDl" class="primary">Download main-menu PDF</button>
+      <span class="note">The menu's buttons run in Adobe Reader or Acrobat, not in a browser's PDF viewer.</span><span id="menuBusy" class="note" hidden>Building...</span></div>
+    <div class="menu-body"><div id="menuList" class="menu-list"></div><div id="menuView" class="menu-view" role="img" aria-label="Main menu preview"></div></div>
   </dialog>
   <dialog id="pickDialog" class="file-dialog">
     <header><p id="pickText"></p><form method="dialog"><button aria-label="Close">×</button></form></header>

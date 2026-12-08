@@ -411,10 +411,10 @@ export function xfaTemplate(x: Xfa, code: string): { template: Template; values:
 
 /** Draws each page onto a canvas. The preview uses this rather than a PDF in a frame: the browser's
  *  PDF viewer counts every rebuilt preview as a file download, which security software then checks. */
-export async function renderPages(bytes: Uint8Array, width: number): Promise<HTMLCanvasElement[]> {
+export async function renderPages(bytes: Uint8Array, width: number, limit = Infinity): Promise<HTMLCanvasElement[]> {
   const doc = await getDocument({ data: bytes.slice(), ...PDFJS }).promise;
   const out: HTMLCanvasElement[] = [];
-  for (let p = 1; p <= doc.numPages; p++) {
+  for (let p = 1; p <= Math.min(doc.numPages, limit); p++) {
     const page = await doc.getPage(p);
     const viewport = page.getViewport({ scale: (width / page.view[2]) * devicePixelRatio });
     const canvas = document.createElement("canvas");

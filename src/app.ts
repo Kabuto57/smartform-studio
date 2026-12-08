@@ -1086,6 +1086,39 @@ async function saveMenuPdf() {
   const { forms, menu } = versions();
   download((await buildMenuPdf(mainMenu(forms, menu))) as BlobPart, nameFor("Trade-Application-Forms.pdf", country), "application/pdf");
 }
+// Main menu view (read-only): the menu page as it prints, the menu's forms by group, a click shows that form's pages. Cached until the forms change (versions() is rebuilt then).
+let menuKey: object | undefined, menuBytes: Uint8Array | undefined, menuForms = new Map<string, Uint8Array>();
+const menuView = $("#menuView"), menuBusy = $("#menuBusy");
+async function drawMenu(bytes: Uint8Array, limit?: number) {
+  menuBusy.hidden = false;
+  try { menuView.replaceChildren(...(await (await text()).renderPages(bytes, Math.max(200, menuView.clientWidth - 24), limit))); } finally { menuBusy.hidden = true; }
+}
+async function openMainMenu() {
+  const v = versions();
+  if (menuKey !== v) { menuKey = v; menuBytes = undefined; menuForms = new Map(); }
+  $("#menuBack").hidden = true;
+  $<HTMLDialogElement>("#menuDialog").showModal();
+  try {
+    const { buildMenuPdf, mainMenu } = await import("./pdf");
+    const config = mainMenu(v.forms, v.menu);
+    $("#menuTitle").textContent = config.title;
+    $("#menuList").replaceChildren(...config.groups.flatMap(g => [h("h3", {}, g.group), ...g.forms.map(e => {
+      const file = MENU.flatMap(([, l]) => l).find(([, code]) => code === e.code)![0];
+      return h("button", { type: "button", onclick: async () => {
+        $("#menuBack").hidden = false;
+        let pdf = menuForms.get(file);
+        if (!pdf) { menuBusy.hidden = false; try { pdf = await pdfOf(opened(inCountry(file))); menuForms.set(file, pdf); } finally { menuBusy.hidden = true; } }
+        await drawMenu(pdf);
+      } }, `${e.code}  ${e.form.title}`);
+    })]));
+    menuBusy.hidden = false;
+    menuBytes ??= await buildMenuPdf(config);
+    $("#menuBack").onclick = () => { $("#menuBack").hidden = true; void drawMenu(menuBytes!, 1); }; // page 1 only: the other pages are hidden templates
+    await drawMenu(menuBytes, 1);
+  } catch (e) { menuBusy.hidden = true; menuView.replaceChildren(h("p", { className: "error" }, `The main menu could not be built: ${(e as Error).message}`)); }
+}
+$("#mainMenuBtn").onclick = () => void openMainMenu();
+$("#menuDl").onclick = () => void saveMenuPdf();
 $("#saveBtn").onclick = async () => {
   const gaps = missing(),
     save = async (suffix: string) => {
