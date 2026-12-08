@@ -8,7 +8,7 @@
 
 import {
   PAD, H, W, headerButtons, PAGE_ROOM, BAND, COLUMN_GAP, M, TEXT, HEADER_SIZE, headerSizes, isFixed, layout, noteLead, ruleY,
-  titleDrop, titleLead, safe, width, wrap, STYLE_DEFAULT, STYLE_RANGE, styleOf, readShape, SHAPE_MAX, SHAPE_SIZE, SHAPE_SW, type Box, type Laid, type RGB, type Widget,
+  titleDrop, titleLead, safe, QR_BLOCK, qrFrame, width, wrap, STYLE_DEFAULT, STYLE_RANGE, styleOf, readShape, SHAPE_MAX, SHAPE_SIZE, SHAPE_SW, type Box, type Laid, type RGB, type Widget,
 } from "./layout";
 import {
   BUTTONS, FORMATS, KINDS, hasOptions, locate, allFields, rulesOf, dependents, wouldCycle, uniqueId, moveField, renameField, removeField, uniqueBlockId, removeBlock,
@@ -320,9 +320,9 @@ export interface CanvasHost {
   notify?(message: string, error?: boolean): void;
 }
 
-type Sel = { si: number; id?: string; block?: string; logo?: boolean; text?: number; shape?: string } | undefined; // shape: a page item (Template.shapes), by its id (si is 0 and unused); // a section (si), a question (id), a design block (block: its id, in section si), the header logo, or a fixed copy's printed words (text: its index in Template.texts; si is 0 and unused)
+type Sel = { si: number; id?: string; block?: string; logo?: boolean; text?: number; shape?: string; qr?: true } | undefined; // shape: a page item (Template.shapes), by its id (si is 0 and unused); // a section (si), a question (id), a design block (block: its id, in section si), the header logo, or a fixed copy's printed words (text: its index in Template.texts; si is 0 and unused)
 type Drop = { si: number; qi: number; page: number; x: number; y: number; h: number; vertical: boolean; free?: { w: number; h: number }; at?: { x: number; y: number; w: number; h?: number } } | undefined; // free: a new question dropped on bare page (a form placed by hand): it gets a section of its own, this size, top-left at x, y+h; at: (a form placed by hand) a new question dropped inside section si: its `at`, top-left at the pointer
-type Dragged = { kind: "field"; id: string } | { kind: "new"; make: () => Field | Section } | { kind: "section"; si: number } | { kind: "text"; ti: number } | { kind: "button" } | { kind: "block"; make: () => Block } | { kind: "shape"; id: string } | { kind: "newshape"; make: () => PageShape };
+type Dragged = { kind: "field"; id: string } | { kind: "new"; make: () => Field | Section } | { kind: "section"; si: number } | { kind: "text"; ti: number } | { kind: "button" } | { kind: "block"; make: () => Block } | { kind: "shape"; id: string } | { kind: "newshape"; make: () => PageShape } | { kind: "qr" } | { kind: "newqr" };
 
 const WIDTHS: [string, number | undefined][] = [["Auto", undefined], ["1/4", 3], ["1/3", 4], ["1/2", 6], ["2/3", 8], ["3/4", 9], ["Full", 12]];
 const FORMAT_NAMES: Record<string, string> = { number: "Whole number", amount: "Amount", phone: "Phone", account: "Account no.", cif: "C.I.F. (7 digits)", ref12: "Reference (12 digits)", fx8: "FX contract (8 digits)", fx2: "FX sequence (2 digits)", swift: "SWIFT address" };
@@ -388,12 +388,12 @@ function edit(change: (f: Template) => void, keepPanel = false) {
   render(keepPanel);
 }
 /** A free spot (page, x, top y) for a box w x hh on a form placed by hand: the free place nearest the selection on its page, else a new page at the end. Bounded: at most (page width / 10) x (page height / 10) tries. */
-function freeSpot(f: Template, w: number, hh: number, fallbackPage: number) {
+function freeSpot(f: Template, w: number, hh: number, fallbackPage: number, pin = false) {
   const STEP = 10, MINX = M, MAXX = W - M, MINY = 30, MAXY = H - 30;
-  const pages = Math.max(f.pages ?? 1, ...f.sections.map(s => (s.frame?.page ?? 0) + 1), ...(f.texts ?? []).map(x => x.frame.page + 1));
-  const near = sel?.id ? laid?.questions.find(q => q.id === sel!.id) : sel && sel.text === undefined && !sel.shape && !sel.block && !sel.logo ? laid?.sections.find(s => s.si === sel!.si) : undefined;
+  const pages = Math.max(f.pages ?? 1, ...f.sections.map(s => (s.frame?.page ?? 0) + 1), ...(f.texts ?? []).map(x => x.frame.page + 1), qrFrame(f.qrBlock) ? f.qrBlock!.page + 1 : 0);
+  const near = pin ? undefined : sel?.id ? laid?.questions.find(q => q.id === sel!.id) : sel && sel.text === undefined && !sel.shape && !sel.block && !sel.logo && !sel.qr ? laid?.sections.find(s => s.si === sel!.si) : undefined;
   const from = near ? { page: near.page, x: near.x, y: near.y } : { page: Math.min(pages - 1, fallbackPage), x: MINX, y: MAXY };
-  const used = [...f.sections.flatMap(o => (o.frame ? [{ ...o.frame, h: o.frame.h || 40 }] : [])), ...(f.texts ?? []).map(o => ({ ...o.frame, h: o.frame.h || 12 }))].filter(o => o.page === from.page);
+  const used = [...f.sections.flatMap(o => (o.frame ? [{ ...o.frame, h: o.frame.h || 40 }] : [])), ...(f.texts ?? []).map(o => ({ ...o.frame, h: o.frame.h || 12 })), ...(qrFrame(f.qrBlock) ? [qrFrame(f.qrBlock)!] : [])].filter(o => o.page === from.page);
   let best: { x: number; y: number; d: number } | undefined;
   for (let y = MAXY; y - hh >= MINY; y -= STEP) for (let x = MINX; x + w <= MAXX; x += STEP) {
     const d = Math.hypot(x - from.x, y - from.y);
@@ -622,6 +622,7 @@ export function render(keepPanel = false) {
   if (sel?.logo && !t().logo) sel = undefined;
   if (sel?.shape && !shapeOf(sel.shape)) sel = undefined; // a page item that is gone (undone, or deleted)
   if (sel?.text !== undefined && !t().texts?.[sel.text]) sel = undefined; // words that are gone (undone, or deleted)
+  if (sel?.qr && !t().qrBlock) sel = undefined; // a QR code section that is gone (undone, or deleted)
   laid = layout(t(), answersShown);
   const issues = review(t(), laid);
   if (!root.firstChild) build();
@@ -689,7 +690,7 @@ function build() {
     h("p", { className: "cv-intro" }, "Add a question to the page."),
     h("div", { className: "cv-kinds" }, ...(Object.keys(KINDS) as Kind[]).map(k => paletteItem(KINDS[k], glyph(k), () => newField(k), f => addField(f as Field), false, k === "text" ? "t" : k === "check" ? "c" : undefined))),
     h("hr", { className: "cv-dvd" }),
-    h("div", { className: "cv-kinds" }, ...NEW_SECTIONS.map(([name, make]) => paletteItem(name, glyph(name), make, s => addSection(s as Section), true, name === "Signature section" ? "s" : undefined)), buttonItem()),
+    h("div", { className: "cv-kinds" }, ...NEW_SECTIONS.map(([name, make]) => paletteItem(name, glyph(name), make, s => addSection(s as Section), true, name === "Signature section" ? "s" : undefined)), buttonItem(), qrTile()),
     h("hr", { className: "cv-dvd" }),
     h("div", { className: "cv-gname", id: "cvDesignName" }, "Design"),
     h("div", { className: "cv-kinds", id: "cvDesign", role: "group", "aria-labelledby": "cvDesignName" },
@@ -965,10 +966,11 @@ function toast(msg: string) {
 }
 /** Pasting a section adds a section, which Base and a country cannot hold; one question is held (it is added with its whole definition). */
 const pasteWhy = () => !clip ? "Nothing copied yet." : clip.kind === "section" && off("section-new") ? whyNot() : undefined;
-const dupWhy = (s: NonNullable<Sel>) => (!s.id && !s.block && !s.logo && !s.shape && s.text === undefined && off("section-new") ? whyNot() : undefined);
+const dupWhy = (s: NonNullable<Sel>) => (!s.id && !s.block && !s.logo && !s.shape && s.text === undefined && !s.qr && off("section-new") ? whyNot() : undefined);
 function copySel() {
   if (!sel) return toast("Select a question or a section to copy.");
   if (sel.logo) return toast("The logo can't be copied: there is one logo.");
+  if (sel.qr) return toast("There is one QR code section: it can't be copied.");
   if (sel.text !== undefined) return toast("Printed text can't be copied.");
   if (sel.shape) {
     const it = shapeOf(sel.shape)!;
@@ -1073,7 +1075,7 @@ function itemsFor(s: NonNullable<Sel>): MenuItem[] {
     { label: shapeOf(s.shape)?.hidden ? "Show" : "Hide", run: () => shapeSet(s.shape!, { hidden: shapeOf(s.shape!)?.hidden ? undefined : true }) },
     { label: "Delete", kbd: "Del", danger: true, run: deleteSelection },
   ];
-  if (s.text !== undefined) return [{ label: "Delete", danger: true, kbd: "Del", run: deleteSelection }];
+  if (s.qr || s.text !== undefined) return [{ label: "Delete", danger: true, kbd: "Del", run: deleteSelection }];
   if (s.logo) return [{ label: "Replace logo", run: () => chooseImages(false, files => void setLogo(files[0])) }, { label: "Remove logo", danger: true, kbd: "Del", run: deleteSelection }];
   if (s.block) return [
     { label: "Copy", kbd: `${MOD}C`, run: copySel },
@@ -1106,6 +1108,7 @@ function menuAt(el: HTMLElement, x: number, y: number) {
   if (head && isMovable(head)) { selectHead(head); return openMenu(x, y, [{ label: "Delete", kbd: "Del", danger: true, run: () => deleteHead(head), off: off("form-header") ? whyNot() : undefined }]); }
   const shp = el.closest<HTMLElement>(".cv-shp");
   if (shp) { select({ si: 0, shape: shp.dataset.shape }); return openMenu(x, y, itemsFor(sel!)); }
+  if (el.closest(".cv-qr")) { select({ si: 0, qr: true }); return openMenu(x, y, itemsFor(sel!)); }
   const design = el.closest<HTMLElement>(".cv-blk, .cv-logo");
   if (design) { select(design.classList.contains("cv-logo") ? { si: 0, logo: true } : { si: +design.dataset.si!, block: design.dataset.id }); return openMenu(x, y, itemsFor(sel!)); }
   const q = el.closest<HTMLElement>(".cv-q"), sec = el.closest<HTMLElement>(".cv-sec, .cv-band");
@@ -1134,6 +1137,21 @@ function buttonItem() {
   return h("div", { className: "cv-ct" }, b);
 }
 
+/** The QR code section tile (a form placed by hand): click adds it on the last page (or a new page), a drop puts it at the pointer. One per form: adding again moves it. */
+function qrTile() {
+  const b = h("button", { type: "button", className: "cv-kind", id: "cvQrBlock", title: "Add the QR code section (the QR code and its Save and Print button), at a standard, large size. Or drag it onto the page. A form has one: adding it again moves it." }, glyph("QR code section"), h("span", { className: "cv-cl" }, "QR code section"));
+  b.onpointerdown = e => startDrag(e, b, { kind: "newqr" }, "QR code section", () => addQrBlock());
+  return h("div", { className: "cv-ct" }, b);
+}
+/** Puts the QR code section at the standard size: top left at `at` (a drop, kept on the page), else a free spot on the last page, else a new page at the end. One edit. */
+function addQrBlock(at?: { page: number; x: number; y: number }) {
+  if (!isFixed(t())) return toast("The QR code section is for forms placed by hand; the other forms have their own QR code page.");
+  const { w, h: hh } = QR_BLOCK;
+  const frame = at
+    ? { page: at.page, x: half(Math.max(0, Math.min(W - w, at.x))), y: half(Math.max(hh, Math.min(H, at.y))) }
+    : freeSpot({ ...t(), qrBlock: undefined }, w, hh, 1e6, true);
+  edit(f => { f.qrBlock = { ...frame, w, h: hh }; sel = { si: 0, qr: true }; });
+}
 function paletteItem(name: string, icon: SVGElement, make: () => Field | Section, add: (x: Field | Section) => void, needsFile = false, key?: string) {
   const b = h("button", { type: "button", className: "cv-kind", title: `Add: ${name}. Or drag it onto the page.`, ...(needsFile ? { "data-needs-file": "section-new" } : {}) }, icon, h("span", { className: "cv-cl" }, name), key ? h("kbd", {}, key.toUpperCase()) : null);
   b.onpointerdown = e => { if (!b.disabled) startDrag(e, b, { kind: "new", make }, name, () => add(make())); };
@@ -1163,6 +1181,7 @@ function glyph(kind: string): SVGElement {
     Ellipse: '<ellipse cx="10" cy="10" rx="7.5" ry="5.5"/>',
     Line: '<path d="M3 16L17 4"/>',
     "Text box": '<rect x="1.5" y="3.5" width="17" height="13" stroke-dasharray="2 1.5"/><path d="M6 7.5h8M10 7.5v6.5"/>',
+    "QR code section": '<rect x="2" y="2" width="6" height="6"/><rect x="12" y="2" width="6" height="6"/><rect x="2" y="12" width="6" height="6"/><path d="M12 12h2v2h-2zM16 12h2v2M12 16h2v2h4v-2"/>',
     Logo: '<rect x="1.5" y="3" width="17" height="14"/><rect x="3.5" y="5" width="5" height="3" fill="currentColor"/><path d="M11 6h5M11 8h3"/>',
     "Signature section": '<path d="M2 14c2-5 3-5 4 0s2 0 3-2 2 2 3 2M2 16.5h9"/><rect x="13" y="9" width="5.5" height="8" stroke-dasharray="1.5 1.2"/>',
   };
@@ -1195,6 +1214,12 @@ function drawPages() {
       const box = hit("cv-sec cv-text", x.x, x.y, x.w, x.h, { "data-ti": String(x.ti), "aria-label": `Printed text ${x.ti + 1}` });
       if (locked.has(`t:${x.ti}`)) box.classList.add("locked");
       box.onpointerdown = e => { if (e.target === box) { e.stopPropagation(); startDrag(e, box, { kind: "text", ti: x.ti }, "Printed text", () => select({ si: 0, text: x.ti })); } };
+      ov.append(box);
+    }
+    if (laid!.qrBox?.page === p) { // the QR code section: click selects, drag moves; it has no handles (its size is the standard one)
+      const q = laid!.qrBox, box = hit("cv-sec cv-qr", q.x, q.y, q.w, q.h, { "aria-label": "QR code section" });
+      if (locked.has("qr")) box.classList.add("locked");
+      box.onpointerdown = e => { if (e.target === box) { e.stopPropagation(); startDrag(e, box, { kind: "qr" }, "QR code section", () => select({ si: 0, qr: true })); } };
       ov.append(box);
     }
     for (const d of laid!.deco.filter(d => d.page === p)) { // page items: click selects, drag moves (a locked one only selects); a hidden one shows as a dashed outline here and nowhere else
@@ -1441,6 +1466,7 @@ function paintSelection() {
   if (sel?.block) document.querySelectorAll(`.cv-blk[data-id="${CSS.escape(sel.block)}"]`).forEach(el => el.classList.add("sel"));
   else if (sel?.logo) document.querySelectorAll(".cv-logo").forEach(el => el.classList.add("sel"));
   else if (sel?.shape) document.querySelectorAll(`.cv-shp[data-shape="${CSS.escape(sel.shape)}"]`).forEach(el => el.classList.add("sel"));
+  else if (sel?.qr) document.querySelectorAll(".cv-qr").forEach(el => el.classList.add("sel"));
   else if (sel?.text !== undefined) document.querySelectorAll(`.cv-text[data-ti="${sel.text}"]`).forEach(el => el.classList.add("sel"));
   else if (sel?.id) {
     document.querySelectorAll(`.cv-q[data-id="${CSS.escape(sel.id)}"]`).forEach(el => {
@@ -1555,7 +1581,7 @@ function drawArrows(links: Set<string>, ifChip: Map<string, DOMRect>) {
 /** The page overlay and box (PDF points) of the selection, on the first page it is on. */
 function selectionBox() {
   if (!laid || !sel) return undefined;
-  const box: Box | undefined = sel.shape ? laid.deco.find(x => x.id === sel!.shape) : sel.block ? laid.blocks.find(b => b.id === sel!.block) : sel.logo ? laid.logo : sel.text !== undefined ? laid.texts.find(x => x.ti === sel!.text) : sel.id ? laid.questions.find(q => q.id === sel!.id) : laid.sections.find(s => s.si === sel!.si);
+  const box: Box | undefined = sel.shape ? laid.deco.find(x => x.id === sel!.shape) : sel.block ? laid.blocks.find(b => b.id === sel!.block) : sel.logo ? laid.logo : sel.qr ? laid.qrBox : sel.text !== undefined ? laid.texts.find(x => x.ti === sel!.text) : sel.id ? laid.questions.find(q => q.id === sel!.id) : laid.sections.find(s => s.si === sel!.si);
   const ov = box && document.querySelector<HTMLElement>(`.cv-page[data-page="${box.page}"] .cv-ov`);
   return box && ov ? { box, ov } : undefined;
 }
@@ -1570,7 +1596,7 @@ const GRID = (cw: number, k: number) => k * cw + (k - 1) * COLUMN_GAP; // width 
 const locked = new Set<string>();
 const qLock = (id: string) => `q:${id}`;
 const sLock = (si: number) => `s:${sectionKey(t(), si) ?? ""}`;
-const lockKey = (s: NonNullable<Sel>) => (s.id ? qLock(s.id) : s.text !== undefined ? `t:${s.text}` : sLock(s.si));
+const lockKey = (s: NonNullable<Sel>) => (s.id ? qLock(s.id) : s.qr ? "qr" : s.text !== undefined ? `t:${s.text}` : sLock(s.si));
 const isLocked = (s: Sel) => !!s && (s.shape ? !!shapeOf(s.shape)?.locked : locked.has(lockKey(s)));
 function toggleLock(s: NonNullable<Sel>) {
   if (s.shape) return shapeSet(s.shape, { locked: shapeOf(s.shape)?.locked ? undefined : true }); // a page item's lock is part of the form (saved with it)
@@ -1608,6 +1634,7 @@ const heightSay = (min: number | undefined) => (min ? `Minimum height ${min} poi
 /** What the selection is now, as numbers in plain words. */
 function statText(): string {
   if (!sel || sel.text !== undefined || sel.shape) return "";
+  if (sel.qr) return "QR code section";
   const s = t().sections[sel.si];
   if (!sel.id) return `${sectionWidthSay(s.width, s.span)} · ${heightSay(s.min_height)}`;
   const f0 = locate(t(), sel.id)?.field, f = f0 && gridOf(f0), row = f && laid?.rows.find(r => r.ids.includes(f.id));
@@ -1627,6 +1654,7 @@ function drawHandles() {
   if (!at || picking || preview) return;
   const { box, ov } = at;
   if (sel!.block || sel!.logo) { dock.replaceChildren(designBar()); over.hidden = false; return; } // a block or the logo has a toolbar, no handles
+  if (sel!.qr) { dock.replaceChildren(toolbar()); over.hidden = false; return; } // the QR code section: no handles, it is not resized
   if (sel!.shape) { shapeHandles(box, ov); dock.replaceChildren(shapeBar()); over.hidden = false; return; } // a page item: 8 handles (2 end points for a line) unless locked
   const f = sel!.id ? locate(t(), sel!.id)?.field : undefined;
   const free = !isLocked(sel); // a locked item shows its box but no handles
@@ -1697,7 +1725,7 @@ function toolbar() {
   const num = (label: string, value: string, placeholder: string, set: (n: number) => void, extra: Record<string, string> = {}, shown = label) =>
     h("label", { className: "cv-tf" }, shown, h("input", { type: "number", value, placeholder, "aria-label": label, ...extra, onchange: (e: Event) => set(parseInt((e.target as HTMLInputElement).value, 10)) }));
   const parts: Node[] = [], fixed = isFixed(t()); // placed by hand: the grid's Width / Box (and a section's Width / Min height) do nothing, so they are not offered
-  if (sel!.text !== undefined) { // printed words: only the lock and delete (the section toolbar below would rename section 1)
+  if (sel!.qr || sel!.text !== undefined) { // printed words, the QR code section: only the lock and delete (the section toolbar below would rename section 1)
     parts.push(lockBtn, btn("Delete", "Delete (Delete key)", deleteSelection, { className: "danger" }));
   } else if (f) {
     const g = gridOf(f), row = laid?.rows.find(r => r.ids.includes(g.id)), of = row?.of ?? 12, n = row?.cols[row.ids.indexOf(g.id)] ?? of;
@@ -1830,14 +1858,14 @@ function resize(e: PointerEvent, el: HTMLElement, edge: Edge) {
 // ---- a form placed by hand (every section has a frame): moving and resizing write the frame / the spot and the page is laid out again.
 const half = (v: number) => Math.round(v * 2) / 2;
 /** Moves a question inside its section, or a section on the page (also onto another page). A click without a drag only selects. */
-function fixedDrag(e: PointerEvent, el: HTMLElement, what: { kind: "field"; id: string } | { kind: "section"; si: number } | { kind: "text"; ti: number } | { kind: "shape"; id: string }, click: () => void) {
+function fixedDrag(e: PointerEvent, el: HTMLElement, what: { kind: "field"; id: string } | { kind: "section"; si: number } | { kind: "text"; ti: number } | { kind: "shape"; id: string } | { kind: "qr" }, click: () => void) {
   e.preventDefault();
   e.stopPropagation();
-  const q = what.kind === "field" ? locate(t(), what.id) : undefined, si = q ? q.si : what.kind === "text" || what.kind === "shape" ? 0 : (what as { si: number }).si;
-  const box: Box | undefined = what.kind === "shape" ? laid!.deco.find(x => x.id === what.id) : what.kind === "field" ? laid!.questions.find(x => x.id === what.id) : what.kind === "text" ? laid!.texts.find(x => x.ti === what.ti) : laid!.sections.find(x => x.si === si);
+  const q = what.kind === "field" ? locate(t(), what.id) : undefined, si = q ? q.si : what.kind === "text" || what.kind === "shape" || what.kind === "qr" ? 0 : (what as { si: number }).si;
+  const box: Box | undefined = what.kind === "qr" ? laid!.qrBox : what.kind === "shape" ? laid!.deco.find(x => x.id === what.id) : what.kind === "field" ? laid!.questions.find(x => x.id === what.id) : what.kind === "text" ? laid!.texts.find(x => x.ti === what.ti) : laid!.sections.find(x => x.si === si);
   const ov = box && document.querySelector<HTMLElement>(`.cv-page[data-page="${box.page}"] .cv-ov`);
   if (!box || !ov) return click();
-  const stuck = what.kind === "shape" ? !!shapeOf(what.id)?.locked : what.kind === "field" ? locked.has(qLock(what.id)) : what.kind === "text" ? locked.has(`t:${what.ti}`) : locked.has(sLock(si));
+  const stuck = what.kind === "qr" ? locked.has("qr") : what.kind === "shape" ? !!shapeOf(what.id)?.locked : what.kind === "field" ? locked.has(qLock(what.id)) : what.kind === "text" ? locked.has(`t:${what.ti}`) : locked.has(sLock(si));
   const start = pointAt(e) ?? { page: box.page, x: box.x, y: box.y + box.h }, gx = start.x - box.x, gy = box.y + box.h - start.y; // where inside the box it was grabbed
   let ghost: HTMLElement | undefined, end = start, moved = false;
   track(e, el, ev => {
@@ -1856,6 +1884,7 @@ function fixedDrag(e: PointerEvent, el: HTMLElement, what: { kind: "field"; id: 
     if (stuck) return;
     edit(f => {
       if (what.kind === "shape") { const it = f.shapes!.find(x => x.id === what.id)!; Object.assign(it.frame, { page: end.page, x: half(Math.max(0, Math.min(W - it.frame.w, end.x - gx))), y: half(Math.max(it.frame.h, Math.min(H, end.y + gy))) }); fixShape(f, it.id); return; }
+      if (what.kind === "qr") { const fr = f.qrBlock!; Object.assign(fr, { ...QR_BLOCK, page: end.page, x: half(Math.max(0, Math.min(W - QR_BLOCK.w, end.x - gx))), y: half(Math.max(QR_BLOCK.h, Math.min(H, end.y + gy))) }); return; }
       if (what.kind === "text") { Object.assign(f.texts![what.ti].frame, { page: end.page, x: half(end.x - gx), y: half(end.y + gy) }); return; }
       if (what.kind === "section") { const fr = f.sections[si].frame!; Object.assign(fr, { page: end.page, x: half(end.x - gx), y: half(end.y + gy) }); return; }
       const fr = f.sections[si].frame!, at = locate(f, what.id)!.field.at!;
@@ -1868,6 +1897,7 @@ function fixedDrag(e: PointerEvent, el: HTMLElement, what: { kind: "field"; id: 
 function placed(f: Template, s: NonNullable<Sel>): { o: { x: number; y: number; w: number; h?: number }; rel: boolean } | undefined {
   if (s.block || s.logo) return undefined;
   if (s.shape) { const fr = f.shapes?.find(x => x.id === s.shape)?.frame; return fr && { o: fr, rel: false }; }
+  if (s.qr) return f.qrBlock && { o: f.qrBlock, rel: false };
   if (s.text !== undefined) { const fr = f.texts?.[s.text]?.frame; return fr && { o: fr, rel: false }; }
   if (s.id) { const at = locate(f, s.id)?.field.at; return at && { o: at, rel: true }; }
   const fr = f.sections[s.si]?.frame;
@@ -1937,8 +1967,8 @@ function placeGroup(): Node {
     ...(!free ? [h("p", { className: "cv-locknote" }, "Locked: unlock it (outline or toolbar) to change its width, height or place.")] : []),
     num("X (points)", "x", p.o.x, `Across, ${where}. Arrow keys move the selection 1 point (Shift: 10).`),
     num("Y (points)", "y", p.rel ? p.o.y : H - p.o.y, `Down, ${where}.`),
-    num("Width (points)", "w", p.o.w),
-    ...(!q || q.kind === "long" ? [num("Height (points)", "h", p.o.h && p.o.h > 0 ? p.o.h : box?.h)] : []));
+    ...(s.qr ? [] : [num("Width (points)", "w", p.o.w)]), // (the QR code section has the standard size)
+    ...(!s.qr && (!q || q.kind === "long") ? [num("Height (points)", "h", p.o.h && p.o.h > 0 ? p.o.h : box?.h)] : []));
 }
 
 /** One drag, from its pointerdown to exactly one end. It ends on a release anywhere (the window listens, not the element: a re-render can replace the element),
@@ -2168,7 +2198,7 @@ function pickTrigger(triggerId: string) {
 // ---- dragging (questions, sections, and new things from the palette)
 function startDrag(e: PointerEvent, el: HTMLElement, what: Dragged, name: string, click: () => void) {
   if (e.button !== 0) return;
-  if (what.kind === "shape" || (isFixed(t()) && (what.kind === "field" || what.kind === "section" || what.kind === "text"))) return fixedDrag(e, el, what, click);
+  if (what.kind === "shape" || (isFixed(t()) && (what.kind === "field" || what.kind === "section" || what.kind === "text" || what.kind === "qr"))) return fixedDrag(e, el, what, click);
   e.preventDefault();
   e.stopPropagation();
   const x0 = e.clientX, y0 = e.clientY;
@@ -2179,7 +2209,7 @@ function startDrag(e: PointerEvent, el: HTMLElement, what: Dragged, name: string
     if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
     ghost ??= document.body.appendChild(h("div", { className: "cv-ghost" }, name.length > 40 ? `${name.slice(0, 38)}…` : name));
     Object.assign(ghost.style, { left: `${ev.clientX + 12}px`, top: `${ev.clientY + 10}px` });
-    if (what.kind === "newshape") { over = pointAt(ev); autoScroll(ev); return; } // a new page item: dropped where the pointer is
+    if (what.kind === "newshape" || what.kind === "newqr") { over = pointAt(ev); autoScroll(ev); return; } // a new page item: dropped where the pointer is
     if (what.kind === "button") { // onto a section: outline the section it would go to
       const at = pointAt(ev), s = at && laid!.sections.find(x => x.page === at.page && at.x >= x.x && at.x <= x.x + x.w && at.y >= x.y && at.y <= x.y + x.h);
       document.querySelectorAll(".cv-sec.target").forEach(x => x.classList.remove("target"));
@@ -2201,6 +2231,7 @@ function startDrag(e: PointerEvent, el: HTMLElement, what: Dragged, name: string
     if (!ok) return;
     if (!ghost) return click();
     if (what.kind === "newshape") { if (over) addShape(what.make(), over); return; }
+    if (what.kind === "newqr") { if (over) addQrBlock(over); return; }
     if (drop === undefined) return;
     finishDrop(what, drop);
   });
@@ -2369,7 +2400,7 @@ function outlineSection(si: number, hit: (...x: string[]) => boolean) {
   const items = seqOf(s).map((it): { b: Block } | { f: Field; qi: number } => ("field" in it ? { f: it.field, qi: s.fields.indexOf(it.field) } : { b: it.block })).filter(it => "b" in it ? !ifq && (whole || hit(blockName(it.b), "block")) : ifq ? rulesOf(it.f).length > 0 && word(`${si + 1}.${it.qi + 1}`, it.f.label, it.f.id) : whole || hit(`${si + 1}.${it.qi + 1}`, it.f.label, it.f.id));
   if (!items.length && !whole) return undefined;
   return h("li", { className: "cv-sec-li" },
-    outlineRow("sec", sel?.si === si && !sel.id && !sel.block && !sel.logo && !sel.shape && sel.text === undefined, { "data-si": String(si) },
+    outlineRow("sec", sel?.si === si && !sel.id && !sel.block && !sel.logo && !sel.shape && !sel.qr && sel.text === undefined, { "data-si": String(si) },
       [h("span", { className: "cv-no" }, String(si + 1)), glyph(s.bankOnly ? "Bank use section" : s.signoff ? "Signature section" : "Section"), h("span", { className: "cv-name" }, s.title || "Untitled"), h("span", { className: "cv-n" }, String(s.fields.length))],
       { kind: "section", si }, s.title || "Untitled", { si }, () => scrollTo(si)),
     h("ol", {}, ...items.map(it => "b" in it ? h("li", {}, h("div", { className: `cv-row item blk${sel?.block === it.b.id ? " on" : ""}`, "data-si": String(si), "data-block": it.b.id },
@@ -2476,7 +2507,7 @@ function drawPanel(issues: Issue[]) {
   const scrollTop = panel.scrollTop;
   const f = sel?.id ? locate(t(), sel.id)?.field : undefined;
   const blk = sel?.block ? blockAt(sel.block) : undefined;
-  panel.replaceChildren(...(tab === "review" ? reviewPanel(issues) : sel?.logo ? logoPanel() : sel?.shape ? shapePanel(sel.shape) : sel?.text !== undefined ? textPanel(sel.text) : blk ? blockPanel(blk.block, blk.si) : f ? questionPanel(f) : sel ? sectionPanel(t().sections[sel.si], sel.si) : headSel ? headPanel(headSel) : formPanel()));
+  panel.replaceChildren(...(tab === "review" ? reviewPanel(issues) : sel?.logo ? logoPanel() : sel?.shape ? shapePanel(sel.shape) : sel?.qr ? qrPanel() : sel?.text !== undefined ? textPanel(sel.text) : blk ? blockPanel(blk.block, blk.si) : f ? questionPanel(f) : sel ? sectionPanel(t().sections[sel.si], sel.si) : headSel ? headPanel(headSel) : formPanel()));
   panel.scrollTop = scrollTop;
 }
 
@@ -2695,6 +2726,10 @@ const deleteLogo = () => edit(f => { delete f.logo; sel = undefined; });
 function textPanel(ti: number): Node[] {
   const it = t().texts![ti];
   return [headCard(glyph("Heading"), `Printed text ${ti + 1}`, `page ${it.frame.page + 1}`), group("Text", textBox("Words", it.text, v => { it.text = v; }, { long: true, hint: "Printed on the page; it is not a question and does not appear in the Fill step." })), placeGroup()];
+}
+function qrPanel(): Node[] {
+  const b = t().qrBlock!;
+  return [headCard(glyph("QR code section"), "QR code section", `page ${b.page + 1} · ${QR_BLOCK.w} × ${QR_BLOCK.h} points, the standard size`), group("QR code section", h("p", { className: "cv-lead" }, "The QR code and its Save and Print button. Its size is the same on every form, so it can be moved but not resized. Delete it and the form gets a QR code page of its own.")), placeGroup()];
 }
 function logoPanel(): Node[] {
   return [headCard(glyph("Logo"), "Header logo", "page 1 · every page"), ...designCountry("logo", "logo"), group("Header logo", ...logoControls())];
@@ -3179,6 +3214,7 @@ const backButton = (id: string, label = host.country?.()?.base ? "Back to lc-for
 function deleteSelection() {
   if (sel?.logo) return deleteLogo();
   if (sel?.shape) { const id = sel.shape; return edit(f => { f.shapes = f.shapes!.filter(x => x.id !== id); if (!f.shapes.length) delete f.shapes; sel = undefined; }); }
+  if (sel?.qr) return edit(f => { delete f.qrBlock; sel = undefined; }); // the form falls back to its own QR code page
   if (sel?.text !== undefined) { const i = sel.text; return edit(f => { f.texts!.splice(i, 1); if (!f.texts!.length) delete f.texts; sel = undefined; }); }
   if (sel?.block) {
     const id = sel.block, si = sel.si;
@@ -3199,6 +3235,7 @@ function duplicate() {
   const s = sel;
   if (s.logo) return toast("There is one logo: replace it instead.");
   if (s.shape) { const it = shapeOf(s.shape)!; return addShape({ ...structuredClone(it), id: "" }, { page: it.frame.page, x: it.frame.x + it.frame.w / 2 + 10, y: it.frame.y - it.frame.h / 2 - 10 }); }
+  if (s.qr) return toast("There is one QR code section: it can't be duplicated.");
   if (s.text !== undefined) return toast("Printed text can't be duplicated.");
   if (s.block) {
     const id = s.block;
@@ -3221,7 +3258,7 @@ function duplicate() {
 /** Moves the selection one place up or down (a question can move into the next section). */
 function nudge(by: 1 | -1) {
   if (sel?.shape) return shapeOrder(sel.shape, by > 0 ? "back" : "forward"); // Alt+Up brings it forward, Alt+Down sends it back (order is not a move, so a lock does not stop it)
-  if (!sel || isLocked(sel) || sel.logo || sel.text !== undefined) return;
+  if (!sel || isLocked(sel) || sel.logo || sel.qr || sel.text !== undefined) return;
   if (sel.block) { // one place earlier or later among the section's questions and blocks; past the end, into the next (or previous) section
     const id = sel.block, cur = blockAt(id)!, seq = seqOf(t().sections[cur.si]), i = seq.findIndex(x => "block" in x && x.block.id === id), j = i + by;
     if ((j < 0 || j >= seq.length) && !t().sections[cur.si + by]) return;
@@ -3261,7 +3298,7 @@ function arrow(e: KeyboardEvent) {
   if (!sel || isLocked(sel)) return;
   if (sel.shape || (isFixed(t()) && !sel.block && !sel.logo)) return fixedNudge(e); // placed by hand: a nudge of 1 point (Shift: 10)
   if (e.key === "ArrowUp" || e.key === "ArrowDown") return nudge(e.key === "ArrowUp" ? -1 : 1);
-  if (sel.block || sel.logo || sel.text !== undefined) return;
+  if (sel.block || sel.logo || sel.qr || sel.text !== undefined) return;
   const by = e.key === "ArrowRight" ? 1 : -1;
   if (!sel.id) {
     const s = t().sections[sel.si];

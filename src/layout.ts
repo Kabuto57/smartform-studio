@@ -84,6 +84,7 @@ export interface Laid {
   headerShift: number;                         // how far the Check form / Reset form buttons moved left to make room for the application date in the header
   lastQuestionPage: number;
   spare: number;                               // room left at the end of the last page of questions
+  qrBox?: Box;                                 // a fixed copy's QR code section (Template.qrBlock), for hit-testing
   qr: { page: number; slots: [number, number, number][]; button: [number, number]; extra?: [number, number, number][]; single?: boolean }; // extra: where the two codes of an extra page sit, when they are not where the QR page's are; single: one button, Save and Print
 }
 
@@ -91,6 +92,10 @@ export interface Laid {
 const clamp = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 /** A page number or count from a form file: not a number -> 0, never more than MAX_PAGES. */
 const MAX_PAGES = 49, pageNo = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? Math.min(MAX_PAGES, Math.max(0, Math.floor(n))) : 0);
+/** The one size of a QR code section, for every form: the code is QR_SIDE points square (big, so it scans from paper); the block holds its heading, note, button and a margin. */
+export const QR_SIDE = 340, QR_BLOCK = { w: 400, h: 445 };
+/** A form's qrBlock at the standard size (its top left kept), or undefined when its page, x or y is not a finite number. */
+export const qrFrame = (b?: Frame): Frame | undefined => (b && [b.page, b.x, b.y].every(n => typeof n === "number" && Number.isFinite(n)) ? { page: pageNo(b.page), x: b.x, y: b.y, ...QR_BLOCK } : undefined);
 const sizeOk = (pw: unknown, ph: unknown) => typeof pw === "number" && typeof ph === "number" && pw > 0 && ph > 0 && Number.isFinite(pw) && Number.isFinite(ph);
 
 // ---- 3. The compact design (compact-design-spec.md, rules 1-16). Everything below is measured with Helvetica metrics.
@@ -875,7 +880,7 @@ function layOnce(form: Template, given: Values): Laid {
   /** A fixed copy's QR codes in a block of its own page (where the old form has its paper barcodes): the two codes side by side, the two buttons above them. The extra codes still go on pages after the last page. */
   function drawQrBlock(b: Frame) {
     page = pageNo(b.page); curSi = 0;
-    const label = 12, SZ = QR, sx = b.x + (b.w - SZ) / 2; // one code, 300 pt (version 40: smaller does not scan from paper); a second code is made on a new page
+    const label = 12, SZ = QR_SIDE, sx = b.x + (b.w - SZ) / 2; // one code, QR_SIDE pt (version 40: smaller does not scan from paper); a second code is made on a new page
     const words = "Please do not write on or cover this section", note = wrap("When you have finished, press Save and Print. The QR code takes a few seconds to appear, then printing opens. A long application gets a second code on an extra page. Do not write on or fold the codes.", 7, b.w - 2 * PAD);
     rc(b.x, b.y - b.h, b.w, b.h, { border: INK, bw: 0.75 });
     txt(words, b.x + b.w - 10 - width(words, 8, true), b.y - 15, 8, true); // the words on their own line at the right
@@ -883,8 +888,9 @@ function layOnce(form: Template, given: Values): Laid {
     for (const l of note) { txt(l, b.x + PAD, y - 7, 7, false, GREY); y -= 9; }
     const buttonTop = y - 6, y0 = buttonTop - 22 - 8 - label - SZ;
     rc(sx, y0, SZ, SZ, { border: RULE, bw: 0.5 });
-    const ex = (W - SZ) / 2, y1 = H - 100 - label - SZ; // the extra page (a hidden template, copied after the last page when more codes are needed): two codes one under the other
-    out.qr = { page, slots: [[sx, y0, SZ]], button: [b.x + (b.w - 300) / 2, buttonTop - 22], extra: [[ex, y1, SZ], [ex, y1 - 24 - SZ, SZ]], single: true };
+    const ex = (W - QR) / 2, y1 = H - 100 - label - QR; // the extra page (a hidden template, copied after the last page when more codes are needed): two codes one under the other
+    out.qr = { page, slots: [[sx, y0, SZ]], button: [b.x + (b.w - 300) / 2, buttonTop - 22], extra: [[ex, y1, QR], [ex, y1 - 24 - QR, QR]], single: true };
+    out.qrBox = { page, x: b.x, y: b.y - b.h, w: b.w, h: b.h };
   }
 
   /** The extra QR code page: a hidden page template (not one of the pages), copied after the QR code page when more than 2 codes are needed. */
@@ -917,7 +923,7 @@ function layOnce(form: Template, given: Values): Laid {
     const starFor = (q: Field) => (form.quiet ? !!q.required && need(q) : need(q)); // a quiet copy draws the * only where the old form's words have it: always-mandatory questions
     const capLines = (q: Field, i: number) => { const c = q.captions?.[i] ?? (q.options ?? [])[i]; return c ? [safe(c)] : []; }; // the words beside a choice (a copy may draw none: its words are drawn elsewhere)
     const FS = 7, BOXH = 10, texts = (f: FixedFrame | undefined) => ({ size: f?.size ?? FS, bold: !!f?.bold });
-    const pages = Math.max(pageNo(form.pages ?? 1), ...form.sections.map(s => pageNo(s.frame?.page) + 1), ...(form.texts ?? []).map(x => pageNo(x.frame.page) + 1));
+    const pages = Math.max(pageNo(form.pages ?? 1), ...form.sections.map(s => pageNo(s.frame?.page) + 1), ...(form.texts ?? []).map(x => pageNo(x.frame.page) + 1), qrFrame(form.qrBlock) ? pageNo(form.qrBlock!.page) + 1 : 0); // (the QR code section's page too)
     for (let i = 0; i < pages; i++) out.pages.push([]);
     const lg = form.logo as FixedLogo | undefined;
     if (lg && sizeOk(lg.pw, lg.ph) && lg.w > 0) { // the logo is on every page of a copy (the old form repeats its header)
@@ -1037,7 +1043,7 @@ function layOnce(form: Template, given: Values): Laid {
   }
 
   if (form.buttons) out.buttons = form.buttons;
-  if (isFixed(form)) { drawFixed(); putShapes(); if (form.qrBlock) drawQrBlock(form.qrBlock); else drawQrPage(); drawQrExtra(); return out; } // the copied pages, then the QR code page (the answers as JSON: Generate QR Code, Print Form) and its extra-codes template
+  if (isFixed(form)) { drawFixed(); putShapes(); const qb = qrFrame(form.qrBlock); if (qb) drawQrBlock(qb); else drawQrPage(); drawQrExtra(); return out; } // the copied pages, then the QR code page (the answers as JSON: Generate QR Code, Print Form) and its extra-codes template
   drawTitle();
   drawSections();
   out.lastQuestionPage = page;
