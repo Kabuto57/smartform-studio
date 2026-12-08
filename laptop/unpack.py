@@ -2,10 +2,10 @@
 
 Standard library only, Python 3.8+.  Usage (Windows):   py unpack.py            then follow the printed steps
     py unpack.py --out some-folder      choose the folder (default: smartform-studio next to this file)
-    py unpack.py --checksum <value>     files only: write everything (incl. local/sg-lc.json), install nothing
+    py unpack.py --checksum <value>     files only: write everything, install nothing
     py unpack.py --update               update a folder this script made earlier (it has a .sfs-studio file): overwrite the
                                         project files and remove project files the new parts no longer have
-                                        (never anything in local/; only local/sg-lc.json is overwritten there;
+                                        (never anything in local/;
                                         an edited countries.json is first copied to local/backup/)
     py unpack.py --run                  unpack, then npm ci, npm run build, and start the Studio on port 8080
 
@@ -67,7 +67,7 @@ def path_ok(path):
         return False
     if len(segs) == 1:
         return bool(MANAGED_ROOT.match(path))
-    if segs[0] == "local":  # the user's own folder: only a .json file directly in it (the bundled local/sg-lc.json), never deeper
+    if segs[0] == "local":  # the user's own folder: only a .json file directly in it, never deeper
         return len(segs) == 2 and segs[1].endswith(".json")
     return segs[0] in MANAGED_DIRS
 

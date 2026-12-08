@@ -2,6 +2,5 @@ node_modules
 dist
 public/standard_fonts/
 /local/*
-!/local/sg-lc.json
 .DS_Store
 *.log

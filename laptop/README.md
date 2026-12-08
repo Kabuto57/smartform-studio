@@ -25,7 +25,7 @@ PDFs you download from it are made on your laptop, so the download works.
    - Each part is long (about 800 KB). That is normal. Wait until the page has fully loaded before Ctrl+A.
 4. Open a **Command Prompt** (Start menu, type `cmd`, Enter).
 
-   **Files only (no install).** If you just want all the project files, including `local/sg-lc.json` (the Local LC form), and no `npm` step, run (the value is the checksum from step 3):
+   **Files only (no install).** If you just want all the project files, and no `npm` step, run (the value is the checksum from step 3):
 
    ```
    cd /d C:\studio-setup
@@ -78,7 +78,7 @@ type nul > .sfs-studio
 
 Then run `py unpack.py --update --run` as above.
 
-On such a folder `--update` replaces the project files and **removes project files that the new version no longer has** (it lists each one it removed). It only removes files inside the project's own folders (`src`, `public`, `pdfbuild`, `scripts`) and the top-level config and page files (`package.json`, `package-lock.json`, `countries.json`, `vite.config.ts`, `tsconfig.json`, `README.md`, `.gitignore`, `*.html`). `node_modules`, `dist`, `public/standard_fonts` (made by the build), shortcuts/links and any other file you put there are left alone. `local/` is yours: `--update` never removes anything in it and only overwrites `local/sg-lc.json` (the Local LC form) with the bundled version, saying so in its output. Your downloaded PDFs are elsewhere and are not touched. If `--update` replaces a `countries.json` that you had changed (for example with Save as default), it first copies yours to `local/backup/countries.<date>-<time>.json` and tells you. An old `countries/` folder (from before country versions moved into `countries.json`) is no longer used; `--update` says so and leaves its files where they are.
+On such a folder `--update` replaces the project files and **removes project files that the new version no longer has** (it lists each one it removed). It only removes files inside the project's own folders (`src`, `public`, `pdfbuild`, `scripts`) and the top-level config and page files (`package.json`, `package-lock.json`, `countries.json`, `vite.config.ts`, `tsconfig.json`, `README.md`, `.gitignore`, `*.html`). `node_modules`, `dist`, `public/standard_fonts` (made by the build), shortcuts/links and any other file you put there are left alone. `local/` is yours: `--update` never removes anything in it and never overwrites anything there. Your downloaded PDFs are elsewhere and are not touched. If `--update` replaces a `countries.json` that you had changed (for example with Save as default), it first copies yours to `local/backup/countries.<date>-<time>.json` and tells you. An old `countries/` folder (from before country versions moved into `countries.json`) is no longer used; `--update` says so and leaves its files where they are.
 
 If the page does not load, or shows something that is not the Studio, another program may already be using port 8080: close it (or the other Command Prompt window that still runs the Studio) and start again.
 

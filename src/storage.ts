@@ -503,10 +503,10 @@ const LOCAL_RAW = import.meta.env.DEV ? import.meta.glob<string>(["../local/*.js
 export const LOCAL_TEXT: Record<string, string> = Object.fromEntries(Object.entries(LOCAL_RAW).map(([k, v]) => [k.split("/").pop()!.slice(0, -5), v]));
 export const PACK_TEXT: string | undefined = Object.values(import.meta.env.DEV ? import.meta.glob<string>("../local/pack.json", { eager: true, query: "?raw", import: "default" }) : {})[0];
 export const LOCAL_FORMS: Template[] = Object.values(LOCAL_GLOB);
-/** The file name (sg-lc.json) of each Local form, in the same order: where Save as default writes it back. */
+/** The file name (for example my-form.json) of each Local form, in the same order: where Save as default writes it back. */
 export const LOCAL_FILES: string[] = Object.keys(LOCAL_GLOB).map(k => k.split("/").pop()!);
 export const LOCAL_WARNING = "This form holds bank content: keep it on this computer.";
-/** Designs published with the site (read-only like the smart forms; edits stay in the browser). lc-original.json is a committed copy of local/sg-lc.json, so the build never reads local/. */
+/** Designs published with the site (read-only like the smart forms; edits stay in the browser). lc-original.json is a committed file, so the build never reads local/. */
 const LC_ORIGINAL_FORM = cleanForm(LC_ORIGINAL); // cleaned once at load, so the menu path and the picker both use the cleaned form
 export const DESIGNS: { file: string; label: string; form: Template }[] = [
   { file: "design:lc-original", label: `${LC_ORIGINAL_FORM.title} (Original Design but with QR Code)`, form: LC_ORIGINAL_FORM },

@@ -78,8 +78,8 @@ Notes on the diagram, checked against the code:
 - `countries.json`: country versions of the forms, one entry per country. The `BASE` entry holds changes for every country. A country's entry lists only what differs.
   When Base adds or removes questions, raise the form version (Save as default offers it).
 - `src/smartforms.json`: the built-in smart forms (14 forms and the shared lists).
-- `src/designs/lc-original.json`: the published design "Original Design but with QR Code" (a committed copy of `local/sg-lc.json`; offered under Designs in the form menu, built site included).
-- `local/`: forms for the dev server only (and `local/pack.json`, the note of which team pack is installed: not a form). `local/sg-lc.json` (the Local LC form) is tracked and included; any other file you put in `local/` stays private (git-ignored). See the last section.
+- `src/designs/lc-original.json`: the published design "Original Design but with QR Code" (committed with the project; offered under Designs in the form menu, built site included).
+- `local/`: forms for the dev server only (and `local/pack.json`, the note of which team pack is installed: not a form). Every file you put in `local/` stays private (git-ignored). See the last section.
 
 ### Look: sizes, spacing and colours
 The form's `style` (Properties, nothing selected: the Style group) holds section heading, label and answer text sizes (6 to 36 pt), the space between sections, between questions and inside a section (0 to 60 pt), and the text, heading band, heading text and border colours (`#RRGGBB` only). A section's own `style` overrides only its heading colours and spacing. One source: `styleOf()` in `src/layout.ts`, so the canvas, the Fill preview and the PDF agree; no style set means the same output as before. The mandatory red is not a style: a text, border or heading band colour near it is refused. Values are checked by `readStyle()` in `src/storage.ts` wherever they come in (the Style controls, form files via `cleanForm`, country files in `src/countries.ts`); a bad one is ignored and listed in Review. The form title size is the existing header font size. Not styled yet: the colour of the answer boxes (border and fill) and of answers, because lc-form's Acrobat scripts repaint every box black and white as the rules run (changing that means changing those scripts). The lc-form Python file does not carry the look (it is saved in the changes files and in this browser).
@@ -114,21 +114,20 @@ Totals by folder:
 | Root | 8 | 84.9 |
 | .github/workflows | 1 | 0.6 |
 | laptop | 4 | 1066.5 |
-| local | 1 | 134.1 |
 | pdfbuild | 1 | 16.2 |
 | scripts | 3 | 12.8 |
 | src | 19 | 1122.7 |
 | src/fill/gen | 16 | 1348.9 |
 | src/smartform | 3 | 113.2 |
-| **All** | **56** | **3899.7** |
+| **All** | **55** | **3765.6** |
 
-Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_modules/`, `dist/` and any file in `local/` other than `sg-lc.json` are not in git.
+Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_modules/`, `dist/` and any file in `local/` are not in git.
 
 ### Root
 
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
-| `.gitignore` | <0.1 | Keeps node_modules, dist, public/standard_fonts, logs and everything in local/ except local/sg-lc.json out of git. | Optional |
+| `.gitignore` | <0.1 | Keeps node_modules, dist, public/standard_fonts, logs and everything in local/ out of git. | Optional |
 | `countries.json` | 0.3 | The country versions of the forms: one entry per country (`BASE`, `SG`, `CN`, `HK`, `ID`, `TW`); each lists only what differs. Save as default writes one entry. | Optional |
 | `index.html` | 11.9 | The page: toolbar, steps, panels, help text. Loads src/app.ts. | Yes |
 | `package-lock.json` | 51.5 | Exact dependency versions. Recommended. `npm install` recreates it if missing (CI uses `npm ci`, which needs it). | Optional |
@@ -157,10 +156,7 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 
 ### local/
 
-| File | KB | What it does | Needed to run? |
-|---|---:|---|---|
-| `sg-lc.json` | 134.1 | The Local LC form (a copy of a bank's LC application form). Offered in the form menu by the dev server only (`npm run dev`), never in the built site. `unpack.py --update` overwrites it with this version and never removes other files in `local/`. | Optional |
-| **local: 1 file** | **134.1** | | |
+No files are tracked here any more: `local/` is only for your own forms (dev server only, git-ignored; see the last section).
 
 ### pdfbuild/
 
@@ -250,7 +246,7 @@ The manual route, file by file. (The bundle above does all of this for you.) Cop
 4. `src/smartform/` (`acrobat-js.ts`, `labels-patch.js`, `labels-patch.d.ts`).
 5. `src/fill/gen/`.
 
-Folders you must create: `pdfbuild`, `src/fill/gen`, `src/smartform`. Also create `local/` and copy `local/sg-lc.json` into it (optional: the Local LC form, dev server only). Do not create `public/`, `node_modules/` or `dist/`; they are made when needed. (`.github/workflows/pages.yml` is only for publishing on GitHub Pages.)
+Folders you must create: `pdfbuild`, `src/fill/gen`, `src/smartform`. Also create `local/` if you want your own forms (optional, dev server only). Do not create `public/`, `node_modules/` or `dist/`; they are made when needed. (`.github/workflows/pages.yml` is only for publishing on GitHub Pages.)
 
 The 10 biggest files (the long pastes):
 
@@ -277,9 +273,9 @@ It must finish with no errors. If it prints a type error naming a file, that fil
 
 ## Your own forms
 
-The published design "Original Design but with QR Code" is `src/designs/lc-original.json`, a committed copy of `local/sg-lc.json`; it is in the built site's form menu under Designs (read-only: edits stay in the browser, and it never reads `local/`).
+The published design "Original Design but with QR Code" is `src/designs/lc-original.json`, committed with the project; it is in the built site's form menu under Designs (read-only: edits stay in the browser, and it never reads `local/`).
 
-Put your own forms as JSON files in `local/` (for example `local/my-form.json`). They show up in the form picker in the dev server (`npm run dev`) only. Only `local/sg-lc.json` (the Local LC form) is committed and included in the laptop bundle; every other file you put in `local/` is git-ignored, so it stays private. None of it is in the built site (`npm run build`). On the laptop, `unpack.py --update` never removes your own files in `local/`; it only overwrites `local/sg-lc.json` with the bundled version.
+Put your own forms as JSON files in `local/` (for example `local/my-form.json`). They show up in the form picker in the dev server (`npm run dev`) only. Every file you put in `local/` is git-ignored, so it stays private and is not in the laptop bundle. None of it is in the built site (`npm run build`). On the laptop, `unpack.py --update` never removes your own files in `local/`; it never overwrites anything there.
 
 **Save as default writes the file.** When you run `npm run dev`, Save as default also writes the form to disk: a Local form goes back to its own `local/<name>.json` (the old copy is kept in `local/backup/`, which is git-ignored; logo and pictures are stored inside the file, so it is complete on another computer), and a smart form's changes go to that country's entry in `countries.json` (`BASE` for All). Next time you start the Studio, picking the form from the menu opens that file. A smart form's copy kept in this browser still wins over the file until you clear it. The built site (`npm run build`, GitHub Pages) has no such endpoint and never writes files.
 

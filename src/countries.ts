@@ -134,7 +134,7 @@ function readEntries(x: unknown): MenuItem[] {
     only(at, e, ["group", "code", "file", "title"]);
     if (typeof e.group !== "string" || !MENU_GROUP.test(e.group)) throw new Error(`${at}: "group" must be 1 to 40 letters, digits, spaces and & , . ' ( ) / -`);
     if (typeof e.code !== "string" || !MENU_CODE.test(e.code) || e.code === "ACCEPT" || codes.has(e.code)) throw new Error(`${at}: "code" must be 2 to 8 capital letters or digits, starting with a letter, not ACCEPT, and used once`);
-    if (typeof e.file !== "string" || !MENU_FILE.test(e.file)) throw new Error(`${at}: "file" must be a form file name such as "lc_form.py" or "sg-lc.json", or a design such as "design:lc-original"`);
+    if (typeof e.file !== "string" || !MENU_FILE.test(e.file)) throw new Error(`${at}: "file" must be a form file name such as "lc_form.py" or "my-form.json", or a design such as "design:lc-original"`);
     if (e.title !== undefined && (typeof e.title !== "string" || e.title.length > MENU_MAX.title || /[\u0000-\u001f\u007f]/.test(e.title))) throw new Error(`${at}: "title" must be text of at most ${MENU_MAX.title} characters`);
     codes.add(e.code);
     return { group: e.group, code: e.code, file: e.file, ...(e.title ? { title: e.title } : {}) };

@@ -231,7 +231,7 @@ const $ = <T extends HTMLElement>(s: string) => document.querySelector(s) as T;
 
 /** True while a form copied into local/ is open (set where the form picker opens one): every download then says it holds bank content. */
 let localOpen = false;
-let localFile: string | undefined, localSrcs = new Map<string, string>(); // the Local form's file (sg-lc.json) and its pictures (hash -> base64) as the file held them (Save as default writes it back)
+let localFile: string | undefined, localSrcs = new Map<string, string>(); // the Local form's file (for example my-form.json) and its pictures (hash -> base64) as the file held them (Save as default writes it back)
 const LINK = `${NS}studio-local-file`; // localStorage: which local/ file the stored form came from, so a reload keeps Save as default pointed at it
 function linkLocal() { try { if (localFile) localStorage.setItem(LINK, localFile); else localStorage.removeItem(LINK); } catch { /* not remembered */ } }
 const download: typeof saveFile = (...a) => { if (localOpen) infoBox(LOCAL_WARNING); saveFile(...a); };
@@ -1086,7 +1086,7 @@ $("#exportGo").onclick = async () => {
   }
   if (pics) infoBox(PICTURES.pdf);
 };
-/** Can a Local form be in the menu? Not one over an uploaded PDF, and not one whose QR code is in a block on a page that is not the last (a placed-by-hand copy such as sg-lc.json):
+/** Can a Local form be in the menu? Not one over an uploaded PDF, and not one whose QR code is in a block on a page that is not the last (a placed-by-hand copy):
  *  the menu's scripts count the QR code page as the form's last page (print range, extra QR pages), and those scripts are lc-form's, not changed here. */
 const inMenu = (t: Template) => { if (t.base) return false; const l = layout(t); return l.qr.page === l.pages.length - 1; };
 // The menu's forms: the smart forms as this version has them, and the Local forms its entries use (dev server), pictures stored.
