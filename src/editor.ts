@@ -321,7 +321,7 @@ export interface CanvasHost {
 }
 
 type Sel = { si: number; id?: string; block?: string; logo?: boolean; text?: number; shape?: string } | undefined; // shape: a page item (Template.shapes), by its id (si is 0 and unused); // a section (si), a question (id), a design block (block: its id, in section si), the header logo, or a fixed copy's printed words (text: its index in Template.texts; si is 0 and unused)
-type Drop = { si: number; qi: number; page: number; x: number; y: number; h: number; vertical: boolean } | undefined;
+type Drop = { si: number; qi: number; page: number; x: number; y: number; h: number; vertical: boolean; free?: { w: number; h: number } } | undefined; // free: a new question dropped on bare page (a form placed by hand): it gets a section of its own, this size, top-left at x, y+h
 type Dragged = { kind: "field"; id: string } | { kind: "new"; make: () => Field | Section } | { kind: "section"; si: number } | { kind: "text"; ti: number } | { kind: "button" } | { kind: "block"; make: () => Block } | { kind: "shape"; id: string } | { kind: "newshape"; make: () => PageShape };
 
 const WIDTHS: [string, number | undefined][] = [["Auto", undefined], ["1/4", 3], ["1/3", 4], ["1/2", 6], ["2/3", 8], ["3/4", 9], ["Full", 12]];
@@ -404,9 +404,9 @@ function freeSpot(f: Template, w: number, hh: number, fallbackPage: number) {
 }
 /** On a form placed by hand every section has a `frame` and every question an `at`; without them the form would flow (and lose its look). A new section gets a frame in free space on the
  *  selected question's page, else a new page; a new question gets an `at` under the lowest one of its section. */
+const widthOf = (k: Kind) => ({ text: 180, long: 260, date: 110, select: 160, radio: 220, checks: 240, check: 170 }[k]);
+const heightOf = (q: Field) => (q.kind === "long" ? 50 : q.kind === "radio" || q.kind === "checks" ? 22 : 12);
 function placeNew(f: Template) {
-  const widthOf = (k: Kind) => ({ text: 180, long: 260, date: 110, select: 160, radio: 220, checks: 240, check: 170 }[k]);
-  const heightOf = (q: Field) => (q.kind === "long" ? 50 : q.kind === "radio" || q.kind === "checks" ? 22 : 12);
   f.sections.forEach((s, si) => {
     if (s.frame) return;
     const w = Math.min(280, W - 2 * M), hh = 18 + s.fields.reduce((a, q) => a + heightOf(q) + 8, 0);
@@ -2166,7 +2166,7 @@ function startDrag(e: PointerEvent, el: HTMLElement, what: Dragged, name: string
       return;
     }
     const section = what.kind === "section" || (what.kind === "new" && isSectionMaker(what.make));
-    drop = section ? sectionDropAt(ev) : fieldDropAt(ev);
+    drop = section ? sectionDropAt(ev) : fieldDropAt(ev, what);
     showDrop(drop);
     dragGuides(drop, what.kind === "field" ? what.id : undefined);
     autoScroll(ev);
@@ -2193,9 +2193,15 @@ function pointAt(ev: { clientX: number; clientY: number }) {
 }
 
 /** Where a question would land: before or after the nearest question in reading order, or at a section's end. */
-function fieldDropAt(ev: PointerEvent): Drop {
+function fieldDropAt(ev: PointerEvent, what?: Dragged): Drop {
   const at = pointAt(ev);
   if (!at || !laid) return undefined;
+  if (what?.kind === "new" && isFixed(t()) && !off("section-new") && !laid.sections.some(s => s.page === at.page && at.x >= s.x && at.x <= s.x + s.w && at.y >= s.y && at.y <= s.y + s.h)) {
+    const q = what.make() as Field; // (a throwaway: only its kind sets the size; ids are made again on drop)
+    const w = widthOf(q.kind) + 8, hh = 20 + heightOf(q);
+    const x = Math.max(M, Math.min(at.x, W - M - w)), top = Math.max(30 + hh, Math.min(at.y, H - 30));
+    return { si: -1, qi: 0, page: at.page, x, y: top - hh, h: hh, vertical: false, free: { w, h: hh } };
+  }
   const qs = laid.questions.filter(q => q.page === at.page);
   const inRow = qs.filter(q => at.y >= q.y - 2 && at.y <= q.y + q.h + 2);
   const near = (inRow.length ? inRow : qs).reduce<(typeof qs)[number] | undefined>((best, q) => {
@@ -2240,11 +2246,14 @@ function showDrop(drop: Drop | number | undefined) {
     if (!s) return;
     page = s.page; x = s.x; w = s.w; hh = 2.5;
     y = s.si === drop ? s.y + s.h + 1.5 : s.y - 4;
+  } else if (drop.free) { page = drop.page; [x, y, w, hh] = [drop.x, drop.y, drop.free.w, drop.free.h];
   } else {
     page = drop.page;
     [x, y, w, hh] = drop.vertical ? [drop.x - 1, drop.y, 2.5, drop.h] : [drop.x, drop.y, drop.h, 2.5];
   }
-  document.querySelector(`.cv-page[data-page="${page}"] .cv-ov`)?.append(hit("cv-drop", x, y, w, hh, {}));
+  const box = hit("cv-drop", x, y, w, hh, {});
+  if (typeof drop === "object" && drop.free) Object.assign(box.style, { background: "transparent", outline: "1.5px dashed var(--proof)" }); // an outline: the page stays readable under it
+  document.querySelector(`.cv-page[data-page="${page}"] .cv-ov`)?.append(box);
 }
 
 function finishDrop(what: Dragged, drop: Drop | number) {
@@ -2258,7 +2267,10 @@ function finishDrop(what: Dragged, drop: Drop | number) {
     if (what.kind === "field") edit(f => { moveField(f, what.id, drop.si, drop.qi); sel = { si: locate(f, what.id)!.si, id: what.id }; });
     else if (what.kind === "new") {
       const f = what.make() as Field;
-      edit(form => { form.sections[drop.si].fields.splice(drop.qi, 0, f); sel = { si: drop.si, id: f.id }; });
+      if (drop.free) { // bare page: a section of its own, its frame's top-left at the drop point
+        const fr = drop.free, si = t().sections.length;
+        edit(form => { form.sections.push({ title: "", fields: [f], frame: { page: drop.page, x: drop.x, y: drop.y + fr.h, w: fr.w, h: fr.h } }); sel = { si, id: f.id }; });
+      } else edit(form => { form.sections[drop.si].fields.splice(drop.qi, 0, f); sel = { si: drop.si, id: f.id }; });
       focusLabel();
     }
   }
