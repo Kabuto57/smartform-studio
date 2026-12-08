@@ -976,7 +976,7 @@ function layOnce(form: Template, given: Values): Laid {
         const at = q.at;
         if (!at) continue;
         const ax = x + at.x, ay = top - at.y + moved(q.move), aw = at.w;
-        const lab = safe(q.label), own = lab ? width(lab, FS) + 3 + (starFor(q) ? 7 : 0) : 0, lw = at.lab ? at.lab : own && own + 24 <= aw ? Math.min(aw - 24, Math.max(own, column.get(Math.round(at.x)) ?? 0)) : own;
+        const lab = safe(q.label), own = lab ? width(lab, FS) + 3 + (starFor(q) ? 7 : 0) : 0, lw = at.lab ? at.lab : at.left ? Math.max(0, Math.min(aw - 24, Math.max(own, column.get(Math.round(at.x)) ?? 0))) : own && own + 24 <= aw ? Math.min(aw - 24, Math.max(own, column.get(Math.round(at.x)) ?? 0)) : own;
         const drawLab = (lx: number, base: number) => { if (lab) { if (q.showIf?.length) labBox(q, 0, lab, lx, base, FS); else txt(lab, lx, base, FS); } if (lab && starFor(q)) txt("*", lx + width(lab, FS) + 1.5, base, 7.5, true, RED); };
         let bottom = ay - BOXH;
         if (q.kind === "check") {
@@ -1001,7 +1001,7 @@ function layOnce(form: Template, given: Values): Laid {
           });
           bottom = cy - 11;
         } else {
-          const tall = q.kind === "long", full = tall ? at.h ?? 50 : BOXH, bh = tall || q.line ? full : full - 1.5, beside = (!!lab || !!at.lab) && (!!at.lab || (!at.above && lw + 24 <= aw)); // (a pale box is a little lower than its line so it does not cover the words above it; a line with no words of its own may still keep the label room of the first line)
+          const tall = q.kind === "long", full = tall ? at.h ?? 50 : BOXH, bh = tall || q.line ? full : full - 1.5, beside = (!!lab || !!at.lab || !!at.left) && (!!at.lab || !!at.left || (!at.above && lw + 24 <= aw)); // (a pale box is a little lower than its line so it does not cover the words above it; a line with no words of its own may still keep the label room of the first line)
           let bx = ax, bw = aw, by = ay - full;
           if (at.below) { // the words under the box, at its right (the old caption is at the bottom)
             bx = ax; bw = aw; by = ay - full;

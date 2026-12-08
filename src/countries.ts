@@ -170,7 +170,7 @@ function readQuestion(q: unknown, w: string) {
     throw new Error(`${w} needs "id", "label" and a "kind" (${Object.keys(KINDS).join(", ")})`);
   if (q.max !== undefined && !whole(q.max)) throw new Error(`${w}.max must be a whole number above 0`);
   if (q.half !== undefined && typeof q.half !== "boolean") throw new Error(`${w}.half must be true or false`);
-  if (q.ask !== undefined && typeof q.ask !== "string") throw new Error(`${w}.ask must be text`);
+  if (q.ask !== undefined && (typeof q.ask !== "string" || q.ask.length > FIELD_CAPS.label)) throw new Error(`${w}.ask must be text of up to ${FIELD_CAPS.label} characters`);
   if (q.required !== undefined && typeof q.required !== "boolean") throw new Error(`${w}.required must be true or false`);
   if (q.options !== undefined && !strings(q.options)) throw new Error(`${w}.options must be a list of choices`);
   if (hasOptions(q.kind as Kind) && !(strings(q.options) && q.options.length)) throw new Error(`${w}: a "${q.kind}" question needs "options", a list of choices`);
@@ -284,7 +284,7 @@ export function readCountry(raw: unknown, base = false): CountryFile {
         if (c[k] !== undefined && c[k] !== null && !(Number.isInteger(c[k]) && (c[k] as number) >= lo && (c[k] as number) <= hi)) throw new Error(`${w}.${k} must be a whole number from ${lo} to ${hi}, or null`);
       if (c.beside !== undefined && c.beside !== null && !(typeof c.beside === "number" && Number.isFinite(c.beside) && c.beside > 0 && c.beside <= 600)) throw new Error(`${w}.beside must be a number of points above 0 and at most 600, or null`);
       if (c.label !== undefined && typeof c.label !== "string") throw new Error(`${w}.label must be text`);
-      if (c.ask !== undefined && c.ask !== null && typeof c.ask !== "string") throw new Error(`${w}.ask must be text, or null`);
+      if (c.ask !== undefined && c.ask !== null && (typeof c.ask !== "string" || c.ask.length > FIELD_CAPS.label)) throw new Error(`${w}.ask must be text of up to ${FIELD_CAPS.label} characters, or null`);
       if (c.required !== undefined && typeof c.required !== "boolean") throw new Error(`${w}.required must be true or false`);
       if (c.max !== undefined && c.max !== null && !whole(c.max)) throw new Error(`${w}.max must be a whole number above 0, or null`);
       if (c.options !== undefined && typeof c.options !== "string" && !strings(c.options)) throw new Error(`${w}.options must be a list name or a list of choices`);
