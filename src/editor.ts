@@ -634,6 +634,8 @@ export function render(keepPanel = false) {
     b.disabled = off((b.dataset.needsFile || "section-new") as Control);
     b.title = b.disabled ? whyNot() : b.dataset.was;
   });
+  const qrBtn = document.getElementById("cvQrBlock") as HTMLButtonElement | null; // (a form that flows has its own QR code page)
+  if (qrBtn) { qrBtn.dataset.was ??= qrBtn.title; qrBtn.disabled = !isFixed(t()); qrBtn.title = qrBtn.disabled ? "The QR code section is for forms placed by hand; this form has its own QR code page." : qrBtn.dataset.was; }
   if (!keepPanel) drawPanel(issues);
   else updateReviewCount(issues);
   if (codeOpen) { showCode(codeText()); markSelection(); }
@@ -1150,7 +1152,12 @@ function addQrBlock(at?: { page: number; x: number; y: number }) {
   const frame = at
     ? { page: at.page, x: half(Math.max(0, Math.min(W - w, at.x))), y: half(Math.max(hh, Math.min(H, at.y))) }
     : freeSpot({ ...t(), qrBlock: undefined }, w, hh, 1e6, true);
+  warnQrOver(frame);
   edit(f => { f.qrBlock = { ...frame, w, h: hh }; sel = { si: 0, qr: true }; });
+}
+/** A toast when the QR code section at `fr` (top left) covers part of a section: allowed, but its box would sit over it. */
+function warnQrOver(fr: { page: number; x: number; y: number }) {
+  if (laid?.sections.some(s => s.page === fr.page && fr.x < s.x + s.w && fr.x + QR_BLOCK.w > s.x && fr.y > s.y && fr.y - QR_BLOCK.h < s.y + s.h)) toast("The QR code section covers part of a section: move it to free space.");
 }
 function paletteItem(name: string, icon: SVGElement, make: () => Field | Section, add: (x: Field | Section) => void, needsFile = false, key?: string) {
   const b = h("button", { type: "button", className: "cv-kind", title: `Add: ${name}. Or drag it onto the page.`, ...(needsFile ? { "data-needs-file": "section-new" } : {}) }, icon, h("span", { className: "cv-cl" }, name), key ? h("kbd", {}, key.toUpperCase()) : null);
@@ -1884,7 +1891,7 @@ function fixedDrag(e: PointerEvent, el: HTMLElement, what: { kind: "field"; id: 
     if (stuck) return;
     edit(f => {
       if (what.kind === "shape") { const it = f.shapes!.find(x => x.id === what.id)!; Object.assign(it.frame, { page: end.page, x: half(Math.max(0, Math.min(W - it.frame.w, end.x - gx))), y: half(Math.max(it.frame.h, Math.min(H, end.y + gy))) }); fixShape(f, it.id); return; }
-      if (what.kind === "qr") { const fr = f.qrBlock!; Object.assign(fr, { ...QR_BLOCK, page: end.page, x: half(Math.max(0, Math.min(W - QR_BLOCK.w, end.x - gx))), y: half(Math.max(QR_BLOCK.h, Math.min(H, end.y + gy))) }); return; }
+      if (what.kind === "qr") { const fr = f.qrBlock!, to = { page: end.page, x: half(Math.max(0, Math.min(W - QR_BLOCK.w, end.x - gx))), y: half(Math.max(QR_BLOCK.h, Math.min(H, end.y + gy))) }; warnQrOver(to); Object.assign(fr, { ...QR_BLOCK, ...to }); return; }
       if (what.kind === "text") { Object.assign(f.texts![what.ti].frame, { page: end.page, x: half(end.x - gx), y: half(end.y + gy) }); return; }
       if (what.kind === "section") { const fr = f.sections[si].frame!; Object.assign(fr, { page: end.page, x: half(end.x - gx), y: half(end.y + gy) }); return; }
       const fr = f.sections[si].frame!, at = locate(f, what.id)!.field.at!;

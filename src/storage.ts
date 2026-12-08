@@ -456,7 +456,7 @@ export function cleanForm(raw: unknown): Template {
   }
   if ("qrBlock" in raw) { // a fixed copy's QR code section: finite numbers (layout.ts sets its size), else dropped (the form gets its own QR page)
     const b = raw.qrBlock;
-    if (isObj(b) && ["page", "x", "y", "w", "h"].every(k => optNum(b[k]) !== undefined)) out.qrBlock = { page: b.page as number, x: b.x as number, y: b.y as number, w: b.w as number, h: b.h as number }; else delete out.qrBlock;
+    if (isObj(b) && ["page", "x", "y", "w", "h"].every(k => optNum(b[k]) !== undefined) && (b.page as number) >= 0 && (b.page as number) <= 49 && [b.x, b.y].every(v => Math.abs(v as number) <= 10000)) out.qrBlock = { page: b.page as number, x: b.x as number, y: b.y as number, w: b.w as number, h: b.h as number }; else delete out.qrBlock;
   }
   return migrateCopy(out);
 }
