@@ -1459,7 +1459,7 @@ type BField = Omit<PdfField, "widgets"> & { widgets: BWidget[]; events?: Record<
 
 export interface FormParts {
   pages: FormPage[];       // the form's pages, in order
-  template: FormPage;      // the extra QR code page ("qrx"): a hidden template, not one of the pages
+  template?: FormPage;     // the extra QR code page ("qrx"): a hidden template, not one of the pages (absent when embedded)
   fields: PDFRef[];        // every field, in the order made
   checks: PDFRef;          // the hidden field that re-runs the rules
   fonts: PDFDict;          // Helvetica, Helv, ZaDb: the AcroForm's default resources
@@ -1478,6 +1478,8 @@ export interface AddOptions {
   image?: (s: Extract<Shape, { t: "image" }>) => string;
   /** The form carries an attached form (Template.attach): its Add / Remove buttons and checks are built. Only buildFormPdf says so; the main-menu PDF does not carry attachments. */
   attach?: boolean;
+  /** Embedded inside another form (Template.attach): no QR page, no extra-QR template, and no Check/Reset/QR/Print buttons of its own. */
+  embedded?: boolean;
 }
 
 /** The date list's choices: every date from the 1st of this month a year ago to the end of this month two years ahead ("15 Mar 2026"). */
@@ -1492,7 +1494,7 @@ export function formDateOptions(today = new Date()): string[] {
 // The Format script of a date box shown as DD Mon, YYYY: it changes only what is shown, never the answer (event.value is the answer; it is read back as DD/MM/YYYY).
 const DATE_WORDS = 'var p = /^(\\d\\d)\\/(\\d\\d)\\/(\\d{4})$/.exec(event.value); var m = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]; if (p && m[p[2] - 1]) event.value = p[1] + " " + m[p[2] - 1] + ", " + p[3];';
 /** Step 2: the layout's fields with their typing rules, and the helper fields, QR code rows and buttons added. */
-function addScripts(form: Template, answers: Values, laid: ReturnType<typeof layout>, js: (s: string) => string, attach?: Attach) {
+function addScripts(form: Template, answers: Values, laid: ReturnType<typeof layout>, js: (s: string) => string, attach?: Attach, embedded = false) {
   const questions = form.sections.flatMap(s => s.fields), byId = new Map(questions.map(q => [q.id, q]));
   const fields: BField[] = laid.fields.map(f => ({ ...f, widgets: f.widgets.map(w => ({ ...w })) }));
   const byName = new Map<string, BField>();
@@ -1581,38 +1583,42 @@ function addScripts(form: Template, answers: Values, laid: ReturnType<typeof lay
   // boxes, one per row of the code. Each dark square is the letter "n" in ZapfDingbats. Codes 1 and 2 sit on the QR code page; codes 3 and
   // up go on the hidden page template "qrx" (two codes), which Generate QR Code copies after the QR code page.
   const qr = laid.qr;
-  addWidget(addField("__qr", "text", { size: 3 }), qr.page, -20, -20, 1, 1, hidden);
-  const qrSlot = (tag: string, page: number, [x, y0, size]: [number, number, number], frame: boolean) => {
-    addWidget(addField(`__${tag}_label`, "text", { readOnly: true, size: 8 }), page, x, y0 + size + 1, size, 10);
-    if (frame) addWidget(addField(`__${tag}_frame`, "text", { readOnly: true }), page, x, y0, size, size, { hidden: true, border: lay.RULE, bw: 0.5 });
-    const module = size / 185; // 177 squares + 4 squares of white margin on each side
-    const appearance = `/ZaDb ${fmt(Math.round((module / 0.692) * 1000) / 1000)} Tf 0 g`; // the square is 0.692 of the font size
-    for (let y = 0; y < 177; y++)
-      addWidget(addField(`__${tag}_${y}`, "text", { max: 177, comb: true, appearance }), page, x + 4 * module, y0 + size - (5 + y) * module, 177 * module, module);
-  };
-  qr.slots.forEach((slot, k) => qrSlot(`qr${k + 1}`, qr.page, slot, k > 0));
-  (qr.extra ?? qr.slots).forEach((slot, k) => qrSlot(`qrx_${k + 1}`, nPages, slot, true)); // page nPages = the template, "the page after the last"
+  if (!embedded) {
+    addWidget(addField("__qr", "text", { size: 3 }), qr.page, -20, -20, 1, 1, hidden);
+    const qrSlot = (tag: string, page: number, [x, y0, size]: [number, number, number], frame: boolean) => {
+      addWidget(addField(`__${tag}_label`, "text", { readOnly: true, size: 8 }), page, x, y0 + size + 1, size, 10);
+      if (frame) addWidget(addField(`__${tag}_frame`, "text", { readOnly: true }), page, x, y0, size, size, { hidden: true, border: lay.RULE, bw: 0.5 });
+      const module = size / 185; // 177 squares + 4 squares of white margin on each side
+      const appearance = `/ZaDb ${fmt(Math.round((module / 0.692) * 1000) / 1000)} Tf 0 g`; // the square is 0.692 of the font size
+      for (let y = 0; y < 177; y++)
+        addWidget(addField(`__${tag}_${y}`, "text", { max: 177, comb: true, appearance }), page, x + 4 * module, y0 + size - (5 + y) * module, 177 * module, module);
+    };
+    qr.slots.forEach((slot, k) => qrSlot(`qr${k + 1}`, qr.page, slot, k > 0));
+    (qr.extra ?? qr.slots).forEach((slot, k) => qrSlot(`qrx_${k + 1}`, nPages, slot, true)); // page nPages = the template, "the page after the last"
+  }
 
   // Buttons a section adds (buttons=[...] in the form file): what each does.
   for (const f of fields) if (f.script) for (const w of f.widgets) w.action = js(script(f.script));
 
   // "Check form" and "Reset form" at the top right of every page (on screen only, never printed).
   // (where they sit, their captions and whether they show come from the form's edits, as the canvas draws them; a hidden one has no field)
-  const edited = headerButtons(nPages, form.buttons, laid.headerShift);
-  ([["check", "__check_form", "check-form"], ["reset", "__reset_form", "reset-form"]] as const).forEach(([which, name, file]) => {
-    const boxes = edited.filter(b => b.which === which && !b.hidden);
-    if (!boxes.length) return;
-    const button = addField(name, "button", { size: 8 });
-    for (const b of boxes) addWidget(button, b.page, b.x, b.y, b.w, b.h, { caption: b.caption, border: lay.ACCENT, bg: lay.ACCENT, bw: 0, action: js(forAttach(file, script(file), attach)), flags: 0 });
-  });
+  if (!embedded) {
+    const edited = headerButtons(nPages, form.buttons, laid.headerShift);
+    ([["check", "__check_form", "check-form"], ["reset", "__reset_form", "reset-form"]] as const).forEach(([which, name, file]) => {
+      const boxes = edited.filter(b => b.which === which && !b.hidden);
+      if (!boxes.length) return;
+      const button = addField(name, "button", { size: 8 });
+      for (const b of boxes) addWidget(button, b.page, b.x, b.y, b.w, b.h, { caption: b.caption, border: lay.ACCENT, bg: lay.ACCENT, bw: 0, action: js(forAttach(file, script(file), attach)), flags: 0 });
+    });
+  }
   // "Generate QR Code" and "Print Form", under the QR code.
   const pipe = form.qrFormat === "pipe" ? "-pipe" : "";
   if (qr.slots.length && qr.single) { // a copied form: one button, 300 pt wide (checks, makes the QR code, opens printing)
     const [bx, by] = qr.button;
-    addWidget(addField("__save_print", "button", { size: 10 }), qr.page, bx, by, 300, 22, { caption: "Save and Print", border: lay.ACCENT, bg: lay.ACCENT, bw: 0, action: js(script("save-and-print")), flags: 0 });
+    addWidget(addField("__save_print", "button", { size: 10 }), qr.page, bx, by, 300, 22, { caption: "Save and Print", border: lay.ACCENT, bg: lay.ACCENT, bw: 0, action: js(forAttach("save-and-print", script("save-and-print"), attach)), flags: 0 });
   } else if (qr.slots.length) [["__generate_qr", "Generate QR Code", "generate-qr"], ["__print_form", "Print Form", "print-form"]].forEach(([name, caption, file], i) => {
     const [bx, by] = qr.button;
-    addWidget(addField(name, "button", { size: 10 }), qr.page, bx + i * 162, by, 150, 22, { caption, border: lay.ACCENT, bg: lay.ACCENT, bw: 0, action: js(script(file + pipe)), flags: 0 });
+    addWidget(addField(name, "button", { size: 10 }), qr.page, bx + i * 162, by, 150, 22, { caption, border: lay.ACCENT, bg: lay.ACCENT, bw: 0, action: js(forAttach(file + pipe, script(file + pipe), attach)), flags: 0 });
   });
   // The Add / Remove buttons of an attached form, in the same place (one shows at a time), under the form's last page of questions.
   if (attach && qr.slots.length) {
@@ -1666,9 +1672,9 @@ export function sealPage(doc: PDFDocument, page: FormPage, f: { helvetica: PDFRe
 /** Step 3 for one form: the pages, fields, links and appearances, added to `doc`. The caller adds the scripts to the catalog (see buildFormPdf). */
 export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: AddOptions): FormParts {
   const ctx = doc.context;
-  const laid = layout(form, answers);
+  const laid = layout(form, answers, { noQr: opt.embedded });
   const js = opt.js ? opt.js(laid.pages.length) : (s: string) => s;
-  const { fields, docScript } = addScripts(form, answers, laid, js, opt.attach ? form.attach : undefined);
+  const { fields, docScript } = addScripts(form, answers, laid, js, opt.attach ? form.attach : undefined, opt.embedded);
   const fonts = pageFonts(doc);
   const zapf = ctx.register(ctx.obj({ Type: "Font", Subtype: "Type1", BaseFont: "ZapfDingbats" }));
   const helv = fonts.helvetica;
@@ -1677,8 +1683,8 @@ export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: 
   // 1. The pages (the extra QR code page last: widgets refer to it as the page after the last)
   const page = (kind: "page" | "template", shapes: Shape[]): FormPage => ({ ...opt.makePage(kind), ops: opsOf(shapes, opt.image), annots: [] });
   const pages = laid.pages.map(shapes => page("page", shapes));
-  const template = page("template", laid.qrExtra);
-  const all = [...pages, template];
+  const template = opt.embedded ? undefined : page("template", laid.qrExtra);
+  const all = template ? [...pages, template] : pages;
 
   // 3. Page links ("< Previous page" / "Next page >")
   for (const l of laid.links) {
@@ -1837,21 +1843,57 @@ async function embedPictures(doc: PDFDocument, form: Template, answers: Values) 
 // ---- An attached form (Template.attach): its pages ride in this form's PDF as hidden templates (see pdfbuild/attach.js)
 /** A button script of a form with an attached form: Check form and the save / print warning also check the attached pages (while they are in the PDF); Reset form removes them. */
 export function forAttach(name: string, code: string, attach?: Attach): string {
-  const swap = attach && ({
+  if (!attach) return code;
+  const swap = ({
     "check-form": ["var missing = lcRules(this);", "var missing = lcAttachCheck(this, lcRules(this));"],
     "before-save": ["var missing = lcRules(this);", "var missing = lcAttachCheck(this, lcRules(this));"],
+    "generate-qr": ["var missing = lcRules(this);", "var missing = lcAttachCheck(this, lcRules(this));"],
+    "save-and-print": ["var missing = lcRules(this);", "var missing = lcAttachCheck(this, lcRules(this));"],
     "reset-form": ["this.resetForm();", "this.resetForm();\n  try { lcAttachDrop(this); } catch (e) {}"],
+    "print-form": [
+      "try { sameAnswers = JSON.stringify(JSON.parse(qrBox.value).data) == JSON.stringify(JSON.parse(textNow).data); } catch (e) {}",
+      `try { var _a = JSON.parse(qrBox.value), _b = JSON.parse(textNow); sameAnswers = JSON.stringify(_a.data) == JSON.stringify(_b.data) && JSON.stringify(_a["${attach.code}"] || null) == JSON.stringify(_b["${attach.code}"] || null); } catch (e) {}`,
+    ],
   } as Record<string, [string, string]>)[name];
   if (!swap) return code;
   if (!code.includes(swap[0])) throw new Error(`forAttach(): the ${name} script changed`);
   return replaceAll(code, swap[0], swap[1]);
 }
 
-/** The main form's scripts when the attached form's boxes ("BE.currency") share the PDF: the QR code ignores them, and the extra QR pages go right after the main form's QR code page (before the attached pages). */
+/** The main form's scripts when the attached form's boxes ("BE.currency") share the PDF:
+ *  - When the attached pages exist (lcAttachFirst >= 1), lcPayload puts their non-empty answers under "<code >" (e.g. "BE"),
+ *    and complete reflects lcAttachCheck. When absent, the payload is byte-identical to an unattached form.
+ *  - Extra QR pages go right after the main form's QR code page (before the attached pages).
+ *  - lcLastPage returns d.numPages - 1 when attached pages exist so Print Form prints both together in one job. */
 const apartFrom = (code: string) => (js: string) => {
   const call = 'lcSpawnExtra(d, "qrx", d.numPages)';
   if (!js.includes(call) && js.includes("lcSpawnExtra")) throw new Error("apartFrom(): the extra QR page call changed");
-  js = replaceAll(js, "n = d.getNthFieldName(i);", `n = d.getNthFieldName(i); if (n.indexOf("${code}.") == 0) continue;`);
+  const dataDecl = "var data = {};";
+  const fieldLine = "n = d.getNthFieldName(i);";
+  const rulesCall = "check = lcRules(d);";
+  const outDecl = 'var out = {"form": __FORM__, "version": __VERSION__, "saved": saved, "complete": complete, "data": data};';
+  const lastPageRet = 'return d.getField("__qr").page + lcPagesFor(lcCodes(text), lcFirst(d));';
+  for (const anchor of [dataDecl, fieldLine, rulesCall, outDecl, lastPageRet]) {
+    if (!js.includes(anchor)) throw new Error(`apartFrom(): expected anchor not found: ${anchor}`);
+  }
+  js = replaceAll(js, dataDecl, "var data = {}, beData = {}, beHere = typeof lcAttachFirst == \"function\" && lcAttachFirst(d) >= 1;");
+  js = replaceAll(js, fieldLine,
+    `n = d.getNthFieldName(i);\n` +
+    `    if (n.indexOf("${code}.") == 0) {\n` +
+    `      if (!beHere) continue;\n` +
+    `      var _bk = n.slice(${code.length + 1});\n` +
+    `      if (/^__/.test(_bk) || /__list$/.test(_bk) || /__qrx_/.test(_bk) || /__lab\\d*$/.test(_bk) || /^s\\d+__note$/.test(_bk)) continue;\n` +
+    `      field = d.getField(n);\n` +
+    `      if (!field || field.type == "button" || field.type == "signature") continue;\n` +
+    `      if (field.type == "checkbox") { if (field.value != "Off") beData[_bk] = true; continue; }\n` +
+    `      answer = field.type == "radiobutton" ? (field.value == "Off" ? "" : String(field.value)) : String(field.valueAsString).replace(/^\\s+|\\s+$/g, "");\n` +
+    `      if (answer !== "") beData[_bk] = answer;\n` +
+    `      continue;\n` +
+    `    }`
+  );
+  js = replaceAll(js, rulesCall, "check = typeof lcAttachCheck == \"function\" ? lcAttachCheck(d, lcRules(d)) : lcRules(d);");
+  js = replaceAll(js, outDecl, `${outDecl} if (beHere) out["${code}"] = beData;`);
+  js = replaceAll(js, lastPageRet, 'return typeof lcAttachFirst == "function" && lcAttachFirst(d) >= 1 ? d.numPages - 1 : d.getField("__qr").page + lcPagesFor(lcCodes(text), lcFirst(d));');
   return replaceAll(js, call, 'lcSpawnExtra(d, "qrx", lcPageOf(d.getField("__qr")) + pages.length + 1)');
 };
 
@@ -1903,25 +1945,24 @@ export async function buildFormPdf(form: Template, answers: Values = {}): Promis
     ...(attached && { attach: true, js: () => apartFrom(attached.attach.code) }),
   });
   const fonts = pageFonts(doc);
-  for (const p of [...parts.pages, parts.template]) sealPage(doc, p, fonts, pictures);
+  for (const p of [...parts.pages, parts.template!]) sealPage(doc, p, fonts, pictures);
   doc.setTitle(lay.safe(form.title));
   doc.setCreator("PDF Template Studio");
   stamp(doc, form); // the form's own description, for the bank's workbench
   const script = (code: string) => ctx.register(ctx.obj({ S: "JavaScript", JS: ctx.register(ctx.flateStream(cp1252(code))) }));
   const scripts: [string, PDFRef][] = [["lcRules", script(parts.docScript)]];
-  const templates: [string, PDFRef][] = [["qrx", parts.template.ref]], fieldRefs = [...parts.fields], recalcs = [parts.checks];
-  if (attached) { // the attached form is built the way the main-menu PDF builds a form: its boxes "BE.x", its scripts renamed, its pages hidden templates
+  const templates: [string, PDFRef][] = [["qrx", parts.template!.ref]], fieldRefs = [...parts.fields], recalcs = [parts.checks];
+  if (attached) { // the attached form is built as hidden pages inside the same PDF: its boxes "BE.x", its scripts renamed, no separate QR page or buttons
     const { attach: a, other } = attached, pics = await embedPictures(doc, other.form, other.defaults);
-    const be = addForm(doc, other.form, other.defaults, { makePage: () => hiddenPage(doc), scriptLinks: true, image: pics.image, js: pages => text => scoped(text, a.code, pages - 1) });
-    if (be.laid.qr.page !== be.pages.length - 1) throw new Error(`${a.code}: the QR code page is not the last page`);
+    const firstField = other.form.sections.flatMap(s => s.fields)[0]?.id ?? "";
+    const be = addForm(doc, other.form, other.defaults, { makePage: () => hiddenPage(doc), scriptLinks: true, embedded: true, image: pics.image, js: pages => text => scoped(text, a.code, pages - 1, firstField) });
     const parent = ctx.register(ctx.obj({ T: lit(a.code), Kids: be.fields }));
     for (const f of be.fields) ctx.lookup(f, PDFDict).set(PDFName.of("Parent"), parent);
-    for (const p of [...be.pages, be.template]) sealPage(doc, p, fonts, pics.pictures);
+    for (const p of be.pages) sealPage(doc, p, fonts, pics.pictures);
     be.pages.forEach((p, k) => templates.push([`${a.code}_${k}`, p.ref]));
-    templates.push([`${a.code}_qrx`, be.template.ref]);
     fieldRefs.push(parent);
     recalcs.push(be.checks);
-    const table = { code: a.code, label: a.label, pages: be.pages.length, before: be.pages.length - 1, map: a.map };
+    const table = { code: a.code, label: a.label, pages: be.pages.length, first: firstField, map: a.map };
     scripts.push([a.code, script(be.docScript)], ["lcAttach", script(fill(ATTACH_JS, { TABLE: asciiJson(table), CODE: a.code }))]);
   }
   const byName = (x: [string, PDFRef], y: [string, PDFRef]) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0);
@@ -1974,7 +2015,7 @@ export function mainMenu(forms: { file: string; form: Template; defaults: Values
 /** A form's JavaScript, rewritten for the joined PDF: its fields are "CODE.name", its functions "lcRules_CODE" ..., Reset form clears only
  *  this form, and Print Form prints only this form's pages (its first page is found when the button is pressed, as the form's QR code page
  *  minus beforeQr, the number of pages in front of it in the form). */
-export function scoped(js: string, code: string, beforeQr: number): string {
+export function scoped(js: string, code: string, beforeQr: number, firstField?: string): string {
   // a box with widgets on a template and on a spawned page may give an array (or -1) for .page: lcPageOf gives the spawned page number
   js = js.replace(/\b((?:d|this)\.getField\("__qr"\))\.page\b/g, (_, g: string) => `lcPageOf(${g})`);
   js = js.replace(/\b(qrBox|field)\.page\b/g, (_, g: string) => `lcPageOf(${g})`);
@@ -1988,8 +2029,10 @@ export function scoped(js: string, code: string, beforeQr: number): string {
   js = replaceAll(js, call, `lcSpawnExtra(d, "${code}_qrx", lcPageOf(d.getField("${code}.__qr")) + pages.length + 1)`);
   js = replaceAll(js, "this.resetForm();", `this.resetForm(["${code}"]);`);
   // the hidden __checks calculation runs only for this form: its own box changed, or, with no box named, only while one of its pages is on screen
-  const here = `(function (d) { var q = lcPageOf(d.getField("${code}.__qr")), p = d.pageNum; return q >= 1 && p >= q - ${beforeQr} && ` +
-    `(p <= q || (p <= q + 7 && p <= q + lcExtra_${code}(d).length)); })(this)`;
+  const here = firstField
+    ? `(function (d) { var f = lcPageOf(d.getField("${code}.${firstField}")), p = d.pageNum; return f >= 1 && p >= f && p < f + ${beforeQr + 1}; })(this)`
+    : `(function (d) { var q = lcPageOf(d.getField("${code}.__qr")), p = d.pageNum; return q >= 1 && p >= q - ${beforeQr} && ` +
+      `(p <= q || (p <= q + 7 && p <= q + lcExtra_${code}(d).length)); })(this)`;
   return replaceAll(js, "/*calc*/", `if (event.source ? String(event.source.name).indexOf("${code}.") == 0 : ${here}) `);
 }
 
@@ -2038,9 +2081,9 @@ export async function buildMenuPdf(config: MenuConfig): Promise<Uint8Array> {
         p.ops.push(`q ${lay.ACCENT.map(fmt).join(" ")} rg ${fmt(x)} ${fmt(lay.H - 25)} 64 13 re f Q ` + textOp("Main menu", x + (64 - lay.width("Main menu", 8)) / 2, lay.H - 21.5, 8, false, [1, 1, 1]));
         p.annots.push(ctx.register(ctx.obj({ Type: "Annot", Subtype: "Link", Rect: [x, lay.H - 25, x + 64, lay.H - 12].map(num), Border: [0, 0, 0], A: action(`menuBack(this, "${code}");`) })));
       });
-      for (const p of [...parts.pages, parts.template]) sealPage(doc, p, fonts, pictures);
+      for (const p of [...parts.pages, parts.template!]) sealPage(doc, p, fonts, pictures);
       parts.pages.forEach((p, k) => templates.push([`${code}_${k}`, p.ref]));
-      templates.push([`${code}_qrx`, parts.template.ref]);
+      templates.push([`${code}_qrx`, parts.template!.ref]);
       entries.push({ group, title: title ?? form.title, formCode: /[A-Z]+-\d+/.exec(form.formCode ?? "")?.[0] ?? "", code });
       pagesOf[code] = before + 1;
     }

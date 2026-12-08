@@ -3,7 +3,8 @@
 // the main form's answers, "Remove" deletes them again. ONE script for every attachment: all that differs is lcAttachTable, the
 // attach data of the form (model.ts, Attach), filled in when the PDF is built:
 //   code    the attached form's name in field names ("BE" -> "BE.currency"); its pages are the templates BE_0, BE_1 ...
-//   pages   how many pages it has (the last one is its QR code page); before = pages - 1
+//   pages   how many pages it has
+//   first   the id of a box on its first page (used to find where the spawned pages sit in the PDF)
 //   label   what to call it in messages
 //   map     the table, one row per copy:  to (its boxes)  <-  from (this form's box), need (other boxes that must be answered),
 //           lock (read-only while it has a value), cases (the answer of "from" picks a text; {box} is that box's answer),
@@ -22,8 +23,8 @@ function lcPageOf(f) {   // a box with widgets on a template and on a spawned pa
 }
 function lcAttachRun(d) { lcRules___CODE__(d); }   // the attached form's own rules: colours, amount in words
 function lcAttachFirst(d) {   // the number of the attached form's first page, -1 when it is not in the PDF
-  var p = lcPageOf(d.getField(lcAttachTable.code + ".__qr"));
-  return p >= 1 ? p - lcAttachTable.before : -1;
+  var p = lcPageOf(d.getField(lcAttachTable.code + "." + lcAttachTable.first));
+  return p >= 1 ? p : -1;
 }
 function lcAttachSpawn(d, name, nPage) {   // Template.spawn (Reader too), else the older Doc.spawnPageFromTemplate; the boxes keep their names
   var template = null, firstError = null;
@@ -112,6 +113,7 @@ function lcAttachAdd(d) {   // the Add button: copy the pages in (once), fill th
         step = "add page " + (i + 1);
         lcAttachSpawn(d, lcAttachTable.code + "_" + i, d.numPages);
       }
+      if (typeof lcDates___CODE__ == "function") lcDates___CODE__(d);
     }
     step = "fill in";
     lcAttachFill(d, true);

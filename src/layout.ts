@@ -121,7 +121,7 @@ const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct
 /** "07/12/2026" as "07 Dec, 2026" (anything else as it is). */
 export const dateWords = (d: string) => { const p = d.split("/"); return p.length === 3 && MON[+p[1] - 1] ? `${p[0]} ${MON[+p[1] - 1]}, ${p[2]}` : d; };
 const todayText = () => { const t = new Date(); return `${String(t.getDate()).padStart(2, "0")}/${String(t.getMonth() + 1).padStart(2, "0")}/${t.getFullYear()}`; };
-function layOnce(form: Template, given: Values): Laid {
+function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): Laid {
   // a fixed copy's starting answers: `default` (the word "today" on a date is the day the form is made), unless the answers already say
   const answers: Values = { ...Object.fromEntries(form.sections.flatMap(s => s.fields).filter(q => q.default !== undefined && !(q.id in given)).map(q => [q.id, q.default === "today" ? todayText() : q.default!])), ...given };
   const ST = styleOf(form), SECTION_GAP = ST.gap, LABEL = ST.label, TEXT = ST.text, BOX = Math.max(13, TEXT + 4.5), LH = Math.round(LABEL * 12) / 10, LB = LABEL === 6.5 ? 6.2 : LABEL * 0.95; // the form's look (the module's constants when nothing is set); a taller answer text makes the boxes taller
@@ -1043,14 +1043,13 @@ function layOnce(form: Template, given: Values): Laid {
   }
 
   if (form.buttons) out.buttons = form.buttons;
-  if (isFixed(form)) { drawFixed(); putShapes(); const qb = qrFrame(form.qrBlock); if (qb) drawQrBlock(qb); else drawQrPage(); drawQrExtra(); return out; } // the copied pages, then the QR code page (the answers as JSON: Generate QR Code, Print Form) and its extra-codes template
+  if (isFixed(form)) { drawFixed(); putShapes(); if (!opt.noQr) { const qb = qrFrame(form.qrBlock); if (qb) drawQrBlock(qb); else drawQrPage(); drawQrExtra(); } return out; } // the copied pages, then the QR code page (the answers as JSON: Generate QR Code, Print Form) and its extra-codes template
   drawTitle();
   drawSections();
   out.lastQuestionPage = page;
   out.spare = top - BOTTOM;
   putShapes();
-  drawQrPage();
-  drawQrExtra();
+  if (!opt.noQr) { drawQrPage(); drawQrExtra(); }
   drawFooters();
   return out;
 }
@@ -1067,7 +1066,7 @@ export function noteLines(f: FixedFrame, note: string): string[] {
 export const isFixed = (form: Template) => form.sections.length > 0 && form.sections.every(s => !!s.frame);
 
 /** The form laid out in the compact design (every smart form; see compact-design-spec.md). */
-export function layout(form: Template, answers: Values = {}): Laid { return layOnce(form, answers); }
+export function layout(form: Template, answers: Values = {}, opt: { noQr?: boolean } = {}): Laid { return layOnce(form, answers, opt); }
 
 /** Where the rule under the header row is (PDF points, y up): H - 29 unless the form moved it, and never off the page. */
 /** The page-1 header texts' sizes (pt): the default each is drawn at, and the range an edit is kept in. */
