@@ -19,15 +19,16 @@ import {
 } from "pdf-lib";
 import {
   safe, activeRules, subId, BAD_CHARS, FORMATS, isRequired, hasOptions, slug, type Template, type Field, type Rule, type Values, type Kind, type Frame,
-  type Section, type Value, type Extracted, type Row, type Check,
+  type Section, type Value, type Extracted, type Row, type Check, type Attach,
   MENU_CODE,
 } from "./model";
 import { isFixed, noteLines, headerButtons, layout, type RGB, type FixedFrame, type Look, type PdfField, type Shape, type Widget } from "./layout";
 import { BUTTON_JS, DOCUMENT_JS, PIPE_JS, RULES_ON_CALC, RULES_ON_EVENT, FUNCTIONS, MENU, MENU_JS, TERMS_TEXT } from "./smartform/acrobat-js";
 import { LC } from "./samples";
 import { withLabels } from "./smartform/labels-patch.js";
-import { stockForm, MAX_PIXELS, claimedSize, imageBytes } from "./storage";
+import { stockForm, SMART_FORMS, MAX_PIXELS, claimedSize, imageBytes } from "./storage";
 import SCRIPTS_JS from "../pdfbuild/scripts.js?raw";
+import ATTACH_JS from "../pdfbuild/attach.js?raw";
 import * as lay from "./layout";
 import * as acrobatJs from "./smartform/acrobat-js";
 
@@ -1475,6 +1476,8 @@ export interface AddOptions {
   scriptLinks?: boolean;
   /** The drawing commands for a picture (a logo or image block); without it a picture is not drawn (lc-form's forms have none). */
   image?: (s: Extract<Shape, { t: "image" }>) => string;
+  /** The form carries an attached form (Template.attach): its Add / Remove buttons and checks are built. Only buildFormPdf says so; the main-menu PDF does not carry attachments. */
+  attach?: boolean;
 }
 
 /** The date list's choices: every date from the 1st of this month a year ago to the end of this month two years ahead ("15 Mar 2026"). */
@@ -1489,7 +1492,7 @@ export function formDateOptions(today = new Date()): string[] {
 // The Format script of a date box shown as DD Mon, YYYY: it changes only what is shown, never the answer (event.value is the answer; it is read back as DD/MM/YYYY).
 const DATE_WORDS = 'var p = /^(\\d\\d)\\/(\\d\\d)\\/(\\d{4})$/.exec(event.value); var m = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]; if (p && m[p[2] - 1]) event.value = p[1] + " " + m[p[2] - 1] + ", " + p[3];';
 /** Step 2: the layout's fields with their typing rules, and the helper fields, QR code rows and buttons added. */
-function addScripts(form: Template, answers: Values, laid: ReturnType<typeof layout>, js: (s: string) => string) {
+function addScripts(form: Template, answers: Values, laid: ReturnType<typeof layout>, js: (s: string) => string, attach?: Attach) {
   const questions = form.sections.flatMap(s => s.fields), byId = new Map(questions.map(q => [q.id, q]));
   const fields: BField[] = laid.fields.map(f => ({ ...f, widgets: f.widgets.map(w => ({ ...w })) }));
   const byName = new Map<string, BField>();
@@ -1563,6 +1566,13 @@ function addScripts(form: Template, answers: Values, laid: ReturnType<typeof lay
         w.events = { ...w.events, [clicked ? "U" : "Bl"]: RULES_ON_EVENT };
       }
   }
+  // An attached form (Add / Remove Bill of Exchange): the boxes its table reads refresh its pages when they change (only while they are in the PDF).
+  if (attach) for (const key of new Set(attach.map.flatMap(r => [r.from, ...(r.need ?? []), ...(r.decimals ? [r.decimals.of] : []), ...Object.values(r.cases ?? {}).flatMap(t => [...t.matchAll(/\{([^}]*)\}/g)].map(m => m[1]))])))
+    for (const name of table[key]?.kind === "date" && byName.has(`${key}__list`) ? [`${key}__list`, key] : [key])
+      for (const w of byName.get(name)?.widgets ?? []) {
+        const ev = ["check", "checks", "radio"].includes(table[key]?.kind) || name !== key ? "U" : "Bl";
+        w.events = { ...w.events, [ev]: `${w.events?.[ev] ?? ""} try { lcAttachRefresh(this); } catch (e) {}` };
+      }
   // ... and after any value changes (Acrobat's "calculate" event), as a safety net: a hidden field off the page.
   const hidden = { hidden: true, border: lay.INK, bg: lay.WHITE };
   addWidget(addField("__checks", "text", { size: 3, events: { C: RULES_ON_CALC } }), 0, -20, -20, 1, 1, hidden);
@@ -1593,7 +1603,7 @@ function addScripts(form: Template, answers: Values, laid: ReturnType<typeof lay
     const boxes = edited.filter(b => b.which === which && !b.hidden);
     if (!boxes.length) return;
     const button = addField(name, "button", { size: 8 });
-    for (const b of boxes) addWidget(button, b.page, b.x, b.y, b.w, b.h, { caption: b.caption, border: lay.ACCENT, bg: lay.ACCENT, bw: 0, action: js(script(file)), flags: 0 });
+    for (const b of boxes) addWidget(button, b.page, b.x, b.y, b.w, b.h, { caption: b.caption, border: lay.ACCENT, bg: lay.ACCENT, bw: 0, action: js(forAttach(file, script(file), attach)), flags: 0 });
   });
   // "Generate QR Code" and "Print Form", under the QR code.
   const pipe = form.qrFormat === "pipe" ? "-pipe" : "";
@@ -1604,6 +1614,13 @@ function addScripts(form: Template, answers: Values, laid: ReturnType<typeof lay
     const [bx, by] = qr.button;
     addWidget(addField(name, "button", { size: 10 }), qr.page, bx + i * 162, by, 150, 22, { caption, border: lay.ACCENT, bg: lay.ACCENT, bw: 0, action: js(script(file + pipe)), flags: 0 });
   });
+  // The Add / Remove buttons of an attached form, in the same place (one shows at a time), under the form's last page of questions.
+  if (attach && qr.slots.length) {
+    const page = Math.max(0, qr.page - 1), low = Math.min(...laid.pages[page].map(s => (s.t === "text" ? s.y : s.t === "line" ? Math.min(s.y1, s.y2) : s.y)).filter(y => y > 20));
+    const y = Math.max(24, (Number.isFinite(low) ? low : 120) - 40); // ponytail: 40 pt under the lowest drawing on the page; a page with no room keeps the 24 pt floor (may overlap the footer)
+    ([["__attach_add", attach.button ?? `Add ${attach.label}`, "lcAttachAdd(this);", false], ["__attach_remove", attach.removeButton ?? `Remove ${attach.label}`, "lcAttachRemove(this);", true]] as const).forEach(([name, caption, action, hidden]) =>
+      addWidget(addField(name, "button", { size: 10 }), page, qr.button[0], y, 312, 24, { caption, border: lay.ACCENT, bg: lay.ACCENT, bw: 0, action: js(action), flags: hidden ? 2 : 0 }));
+  }
   return { fields, docScript };
 }
 
@@ -1651,7 +1668,7 @@ export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: 
   const ctx = doc.context;
   const laid = layout(form, answers);
   const js = opt.js ? opt.js(laid.pages.length) : (s: string) => s;
-  const { fields, docScript } = addScripts(form, answers, laid, js);
+  const { fields, docScript } = addScripts(form, answers, laid, js, opt.attach ? form.attach : undefined);
   const fonts = pageFonts(doc);
   const zapf = ctx.register(ctx.obj({ Type: "Font", Subtype: "Type1", BaseFont: "ZapfDingbats" }));
   const helv = fonts.helvetica;
@@ -1788,7 +1805,7 @@ export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: 
     dict.set(PDFName.of("Kids"), ctx.obj(kids));
     fieldRefs.push(ref);
   }
-  return { pages, template, fonts: fontDict, fields: fieldRefs, checks: byName.get("__checks")!, docScript, beforeSave: js(script("before-save")), laid };
+  return { pages, template, fonts: fontDict, fields: fieldRefs, checks: byName.get("__checks")!, docScript, beforeSave: js(forAttach("before-save", script("before-save"), opt.attach ? form.attach : undefined)), laid };
 }
 
 /** A hidden page template: a page that is not in the page tree (spawned by a script when needed). */
@@ -1817,10 +1834,65 @@ async function embedPictures(doc: PDFDocument, form: Template, answers: Values) 
   return { image, pictures };
 }
 
-/** The finished PDF of one form: what `python build.py <form file>` makes. */
+// ---- An attached form (Template.attach): its pages ride in this form's PDF as hidden templates (see pdfbuild/attach.js)
+/** A button script of a form with an attached form: Check form and the save / print warning also check the attached pages (while they are in the PDF); Reset form removes them. */
+export function forAttach(name: string, code: string, attach?: Attach): string {
+  const swap = attach && ({
+    "check-form": ["var missing = lcRules(this);", "var missing = lcAttachCheck(this, lcRules(this));"],
+    "before-save": ["var missing = lcRules(this);", "var missing = lcAttachCheck(this, lcRules(this));"],
+    "reset-form": ["this.resetForm();", "this.resetForm();\n  try { lcAttachDrop(this); } catch (e) {}"],
+  } as Record<string, [string, string]>)[name];
+  if (!swap) return code;
+  if (!code.includes(swap[0])) throw new Error(`forAttach(): the ${name} script changed`);
+  return replaceAll(code, swap[0], swap[1]);
+}
+
+/** The main form's scripts when the attached form's boxes ("BE.currency") share the PDF: the QR code ignores them, and the extra QR pages go right after the main form's QR code page (before the attached pages). */
+const apartFrom = (code: string) => (js: string) => {
+  const call = 'lcSpawnExtra(d, "qrx", d.numPages)';
+  if (!js.includes(call) && js.includes("lcSpawnExtra")) throw new Error("apartFrom(): the extra QR page call changed");
+  js = replaceAll(js, "n = d.getNthFieldName(i);", `n = d.getNthFieldName(i); if (n.indexOf("${code}.") == 0) continue;`);
+  return replaceAll(js, call, 'lcSpawnExtra(d, "qrx", lcPageOf(d.getField("__qr")) + pages.length + 1)');
+};
+
+/** The attach data as it goes into the script, checked: it may come from a form file or a team pack, so every key must be a real question of the two forms and every text plain. */
+export function readAttach(form: Template) {
+  const a = form.attach as Attach | undefined, bad = (why: string) => new Error(`${form.title}: the attached form's table is not usable (${why})`);
+  if (!a || typeof a !== "object") throw bad("none");
+  const other = SMART_FORMS.find(f => f.file === a.form);
+  if (!other || other.file === form.file) throw bad(`there is no other smart form "${String(a.form).slice(0, 60)}"`);
+  if (typeof a.code !== "string" || !/^[A-Z]{2,6}$/.test(a.code)) throw bad("its code must be 2 to 6 capital letters");
+  if (typeof a.label !== "string" || !/^[A-Za-z0-9 ()-]{1,40}$/.test(a.label)) throw bad("its name must be plain words");
+  for (const c of [a.button, a.removeButton]) if (c !== undefined && (typeof c !== "string" || !/^[A-Za-z0-9 ()-]{1,40}$/.test(c))) throw bad("a button caption must be plain words");
+  if (!Array.isArray(a.map) || !a.map.length || a.map.length > 50) throw bad("it has no rows or too many");
+  const mine = new Set(form.sections.flatMap(s => s.fields.map(q => q.id))), theirs = new Set(other.form.sections.flatMap(s => s.fields.map(q => q.id)));
+  const keys = (list: unknown, among: Set<string>, what: string) => {
+    if (!Array.isArray(list) || !list.length || list.some(k => typeof k !== "string" || !among.has(k))) throw bad(`${what} is not a question of the form`);
+  };
+  for (const r of a.map) {
+    keys(r.to, theirs, `"to" ${JSON.stringify(r.to)}`);
+    keys([r.from], mine, `"from" ${JSON.stringify(r.from)}`);
+    if (r.need) keys(r.need, mine, `"need" ${JSON.stringify(r.need)}`);
+    if (r.decimals) {
+      keys([r.decimals.of], mine, `"decimals.of"`);
+      if (!Array.isArray(r.decimals.zero) || r.decimals.zero.some(c => !/^[A-Z]{3}$/.test(c))) throw bad("decimals.zero must be currency codes");
+    }
+    for (const [pick, text] of Object.entries(r.cases ?? {})) {
+      if (typeof text !== "string" || text.length > 100) throw bad(`the text for "${pick}" is too long`);
+      for (const m of text.matchAll(/\{([^}]*)\}/g)) keys([m[1]], mine, `"{${m[1]}}"`);
+    }
+  }
+  return { attach: a, other };
+}
+
+/** JSON for a script with every character outside plain ASCII written as a \uXXXX escape (Acrobat stops reading a script at the first character it does not expect). */
+const asciiJson = (v: unknown) => JSON.stringify(v).replace(/[^\x20-\x7e]/g, c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+
+/** The finished PDF of one form: what `python build.py <form file>` makes. A form with an attached form also carries that form's pages as hidden templates. */
 export async function buildFormPdf(form: Template, answers: Values = {}): Promise<Uint8Array> {
   const doc = await PDFDocument.create({ updateMetadata: false });
   const ctx = doc.context;
+  const attached = form.attach ? readAttach(form) : undefined;
   const { image, pictures } = await embedPictures(doc, form, answers);
   const parts = addForm(doc, form, answers, {
     makePage: kind => {
@@ -1828,18 +1900,35 @@ export async function buildFormPdf(form: Template, answers: Values = {}): Promis
       return hiddenPage(doc);
     },
     image,
+    ...(attached && { attach: true, js: () => apartFrom(attached.attach.code) }),
   });
   const fonts = pageFonts(doc);
   for (const p of [...parts.pages, parts.template]) sealPage(doc, p, fonts, pictures);
   doc.setTitle(lay.safe(form.title));
   doc.setCreator("PDF Template Studio");
   stamp(doc, form); // the form's own description, for the bank's workbench
-  const fieldList = ctx.obj(parts.fields);
-  const acro = ctx.obj({ Fields: fieldList, DR: { Font: parts.fonts }, DA: lit("/Helv 0 Tf 0 g"), CO: [parts.checks] });
-  doc.catalog.set(PDFName.of("AcroForm"), ctx.register(acro));
+  const script = (code: string) => ctx.register(ctx.obj({ S: "JavaScript", JS: ctx.register(ctx.flateStream(cp1252(code))) }));
+  const scripts: [string, PDFRef][] = [["lcRules", script(parts.docScript)]];
+  const templates: [string, PDFRef][] = [["qrx", parts.template.ref]], fieldRefs = [...parts.fields], recalcs = [parts.checks];
+  if (attached) { // the attached form is built the way the main-menu PDF builds a form: its boxes "BE.x", its scripts renamed, its pages hidden templates
+    const { attach: a, other } = attached, pics = await embedPictures(doc, other.form, other.defaults);
+    const be = addForm(doc, other.form, other.defaults, { makePage: () => hiddenPage(doc), scriptLinks: true, image: pics.image, js: pages => text => scoped(text, a.code, pages - 1) });
+    if (be.laid.qr.page !== be.pages.length - 1) throw new Error(`${a.code}: the QR code page is not the last page`);
+    const parent = ctx.register(ctx.obj({ T: lit(a.code), Kids: be.fields }));
+    for (const f of be.fields) ctx.lookup(f, PDFDict).set(PDFName.of("Parent"), parent);
+    for (const p of [...be.pages, be.template]) sealPage(doc, p, fonts, pics.pictures);
+    be.pages.forEach((p, k) => templates.push([`${a.code}_${k}`, p.ref]));
+    templates.push([`${a.code}_qrx`, be.template.ref]);
+    fieldRefs.push(parent);
+    recalcs.push(be.checks);
+    const table = { code: a.code, label: a.label, pages: be.pages.length, before: be.pages.length - 1, map: a.map };
+    scripts.push([a.code, script(be.docScript)], ["lcAttach", script(fill(ATTACH_JS, { TABLE: asciiJson(table), CODE: a.code }))]);
+  }
+  const byName = (x: [string, PDFRef], y: [string, PDFRef]) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0);
+  doc.catalog.set(PDFName.of("AcroForm"), ctx.register(ctx.obj({ Fields: fieldRefs, DR: { Font: parts.fonts }, DA: lit("/Helv 0 Tf 0 g"), CO: recalcs })));
   doc.catalog.set(PDFName.of("Names"), ctx.obj({
-    JavaScript: { Names: [lit("lcRules"), { S: "JavaScript", JS: ctx.register(ctx.flateStream(cp1252(parts.docScript))) }] },
-    Templates: { Names: [lit("qrx"), parts.template.ref] },
+    JavaScript: { Names: scripts.sort(byName).flatMap(([n, r]) => [lit(n), r]) },
+    Templates: { Names: templates.sort(byName).flatMap(([n, r]) => [lit(n), r]) },
   }));
   doc.catalog.set(PDFName.of("AA"), ctx.obj({ WS: javascript(doc, parts.beforeSave), WP: javascript(doc, parts.beforeSave) }));
   return doc.save({ useObjectStreams: false });

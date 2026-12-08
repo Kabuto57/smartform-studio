@@ -155,7 +155,27 @@ export interface Style {
   textColor?: string; bandColor?: string; bandText?: string; borderColor?: string;
 }
 /** A whole form. */
+/** One row of an attached form's table: its boxes `to` are filled from this form's box `from` (pdfbuild/attach.js reads the table; no row is code). */
+export interface AttachRow {
+  to: string[];          // the attached form's question keys
+  from: string;          // this form's question key the answer is read from
+  need?: string[];       // other keys of this form that must be answered too, else the row is blank and open
+  lock?: boolean;        // the boxes are read-only while they have a value
+  cases?: Record<string, string>; // the answer of `from` picks a text ("{key}" = that key's answer); no match: blank and open
+  decimals?: { of: string; zero: string[] }; // an amount: `zero` currencies (answer of key `of`) have no decimals, others 2
+}
+/** A second form carried in this form's PDF as hidden pages, added and removed by two buttons and filled from this form's answers by `map`. */
+export interface Attach {
+  form: string;          // the attached smart form's file name ("bill_of_exchange_obc_form.py")
+  code: string;          // its name in field names ("BE" -> "BE.currency")
+  label: string;         // what messages call it ("Bill of Exchange")
+  button?: string;       // the Add button's caption (default "Add <label>")
+  removeButton?: string; // the Remove button's caption (default "Remove <label>")
+  map: AttachRow[];
+}
+
 export interface Template {
+  attach?: Attach;       // smart forms: an attached form (see Attach); the lc-form Python file does not carry it
   title: string;
   note: string;          // the instructions under the title
   sections: Section[];

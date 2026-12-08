@@ -89,10 +89,15 @@ Any page of any form (flowing or placed by hand) can carry free items: a rectang
 Layers: each item draws "Behind the form" or "In front of the form", and the list is the stacking order (Bring forward, Send backward, To front, To back; Alt+Up / Alt+Down). **Lock** stops dragging and resizing in the Studio; **Hide** keeps the item in the list but draws it nowhere (not in Preview, the Fill step or the PDF; in Design it shows as a dashed outline). The Layout tab's "Page items (front first)" list selects any item, hidden or locked, and has Hide and Lock on each row. An item in front of the form covers the questions' clicks where they overlap; an item behind it sits under them (select it in the list).
 One source: `shapeDraw()` in `src/layout.ts` turns an item into the same drawing shapes the layout uses (`ellipse` and a rounded `rect` are new kinds); the canvas (`pagesSvg`), the Fill preview and the PDF (`opsOf`, content-stream drawing, no form fields) all draw from `Laid.pages`. A form with no items is laid out and written exactly as before. Items are checked by `readShape()` / `readShapes()` in `src/layout.ts` wherever they come in (the panel, form files via `cleanForm`, country files via `applyChanges`): numbers must be finite and are kept on the page, colours are `#RRGGBB` only and never near the mandatory red (outline, fill and text colour), words are cut at 500 characters, at most 200 items a page (49 pages), at most 50 notes (listed in Review for country files). In a country version the whole list is recorded as `shapes` in the changes file (an empty list removes the base's items). The lc-form Python file does not carry page items (it says so in a comment); lc-form does not draw them.
 
+### Attached form: Add / Remove Bill of Exchange inside the OBC form
+A form can carry a second form in its own PDF (`Template.attach`, type `Attach` in `src/model.ts`; built-in: the OBC application carries `bill_of_exchange_obc_form.py`, the EBLC application `bill_of_exchange_eblc_form.py`). The attached form's pages are hidden templates (`/Type /Template`) named `BE_0`, `BE_1` (its last page is its own QR code page) and `BE_qrx`; its boxes are `BE.currency` and so on, its scripts are renamed with `scoped()` exactly as in the main-menu PDF. Two buttons sit under the last page of questions of the OBC form, in the same place, one showing at a time: **Add Bill of Exchange** copies the pages in after the OBC pages and fills them; **Remove Bill of Exchange** (asks first) deletes them and clears and unlocks their boxes. Both are on the OBC form, never on the Bill of Exchange pages: a page cannot be deleted while a button on it is running. Pressing Add again only refreshes the mapped values (never a second copy). Reset form removes the pages too. Check form (and the warning before saving or printing) also lists the Bill of Exchange's blank and wrong answers, only while its pages are in the PDF. The OBC QR code is unchanged: the OBC's payload skips the `BE.` boxes, and the OBC's extra QR pages go right after its own QR page, before the Bill of Exchange pages.
+Besides `map`, the table names the attached form (`form`, `code`), its messages (`label`) and the two button captions (`button`, `removeButton`). The mapping is ONE table, the form's `attach.map` in `src/smartforms.json` (one row per copy), read by ONE script (`pdfbuild/attach.js`). A row: `to` (the attached form's questions) <- `from` (this form's question); `need` (other questions that must be answered, else the row is blank and open); `lock` (read-only while it has a value); `cases` (the answer of `from` picks a text, `{key}` is that question's answer: Sight -> "Sight", Term -> "{term_days} days {term_days_after}"); `decimals` (an amount: no decimals for the listed currencies, else 2). The EBLC form has its own table for `bill_of_exchange_eblc_form.py` (currency and amount, tenor with Sight / Term / Date, credit issue date -> Dated, credit no., beneficiary name -> both "For" lines, draft / invoice no. -> No.). OBC rows today: currency and amount (locked, both needed; JPY, THB and TRY have no decimals), tenor (locked), drawer name -> both "For" lines, drawee -> "To" line 1, application date -> the bill's date (locked). A new attachment is a new `attach` table on that form, not new script code. Where the table comes from outside, `readAttach()` in `src/pdf.ts` refuses any key that is not a real question of the two forms.
+While a mapped box is open the person may type over it; it is written again only when the answer it comes from changes. The main-menu PDF does not carry attachments: in it the OBC entry has no Add button, and the Bill of Exchange is its own menu entry. The lc-form Python file does not carry `attach`.
+
 ## File map
 
 
-Every tracked file: 55 files, 3863.8 KB in total (sizes are the real file sizes divided by 1024; a folder total is added from exact bytes, so it can differ by 0.1 from the sum of the rounded rows). "Needed to run?" means:
+Every tracked file: 56 files, 3871.5 KB in total (sizes are the real file sizes divided by 1024; a folder total is added from exact bytes, so it can differ by 0.1 from the sum of the rounded rows). "Needed to run?" means:
 
 
 - **Yes**: the app will not build or run without it.
@@ -114,12 +119,12 @@ Totals by folder:
 | Root | 8 | 84.9 |
 | .github/workflows | 1 | 0.6 |
 | laptop | 4 | 1066.5 |
-| pdfbuild | 1 | 16.2 |
+| pdfbuild | 2 | 23.9 |
 | scripts | 3 | 12.8 |
-| src | 19 | 1122.7 |
+| src | 19 | 1138.6 |
 | src/fill/gen | 16 | 1348.9 |
 | src/smartform | 3 | 113.2 |
-| **All** | **55** | **3765.6** |
+| **All** | **56** | **3789.2** |
 
 Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_modules/`, `dist/` and any file in `local/` are not in git.
 
@@ -163,7 +168,8 @@ No files are tracked here any more: `local/` is only for your own forms (dev ser
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
 | `scripts.js` | 16.2 | The eight Acrobat scripts written into every PDF (rules, payload, qr, check-form, before-save, reset-form, generate-qr, print-form), one section each, starting at a `// ==== <name> ====` line. Read by name in src/pdf.ts. | Yes |
-| **pdfbuild: 1 file** | **16.2** | | |
+| `attach.js` | 7.7 | ONE script for every attached form (a second form carried in a form's PDF as hidden pages): Add copies the pages in and fills them from the table, Remove deletes them, a change in a box the table reads refreshes them, Check form also checks them. All that differs between forms is the table (`attach` in the form, see below); filled in by `buildFormPdf` in src/pdf.ts. | Optional (without it the Add / Remove buttons do nothing) |
+| **pdfbuild: 2 files** | **23.9** | | |
 
 ### scripts/
 
@@ -188,16 +194,16 @@ No files are tracked here any more: `local/` is only for your own forms (dev ser
 | `layout.ts` | 80.5 | The layout engine: where every section, question and box goes on the pages, the form's look (sizes, spacing, colours), and the page items (rectangles, ellipses, lines, text boxes): their checks (`readShapes`) and drawing (`shapeDraw`). | Yes |
 | `lists.ts` | 4.5 | Standard drop-down lists: currency codes and country names. | Yes |
 | `metrics.json` | 25.9 | Helvetica/Arial character widths, used by layout.ts to measure text. | Yes |
-| `model.ts` | 25.8 | The form model: question, rule, section, template, page items (`PageShape`), answer formats, text helpers, "is this question required / does it apply right now?", and the in-place edits to a form (find, move, rename, remove, copy) with the one-box-with-lines helpers. No PDF code, no drawing. | Yes |
+| `model.ts` | 30.2 | The form model: question, rule, section, template, page items (`PageShape`), answer formats, text helpers, "is this question required / does it apply right now?", and the in-place edits to a form (find, move, rename, remove, copy) with the one-box-with-lines helpers. No PDF code, no drawing. | Yes |
 | `pack.ts` | 35.9 | The team pack: exports the Local forms and the country files as one `smartform-pack-v<N>.json`, reads a teammate's pack as untrusted (size, depth, names, every form, country and picture checked before anything is shown), shows what would change, and installs it through the dev save endpoint (or browser storage only in the built site). Restore previous pack. | Yes |
 | `pdf-read.ts` | 15.9 | Reads PDFs with no form fields (pdf.js): text, label/value pairs, blanks. Loaded only when needed. | Yes |
-| `pdf.ts` | 128.0 | Every PDF the studio writes or reads (pdf-lib): the design PDF, the smart forms' PDFs with their Acrobat scripts, the main-menu PDF, the page look, dates, red frames, reading a filled PDF back, uploads. | Yes |
+| `pdf.ts` | 138.9 | Every PDF the studio writes or reads (pdf-lib): the design PDF, the smart forms' PDFs with their Acrobat scripts, the main-menu PDF, the page look, dates, red frames, reading a filled PDF back, uploads. | Yes |
 | `rules-ui.ts` | 53.8 | Rules in plain words (Optional / Always required / Only if, the IF / THEN cards), grouping rules by the deciding question, and the design review. | Yes |
 | `samples.ts` | 28.2 | The hand-built Documentary Credit application form and the guarantee sample, with believable sample answers ("Fill with sample"). | Yes |
-| `smartforms.json` | 204.5 | DATA. The 14 built-in smart forms and the shared lists (currencies, countries). Paste whole. | Yes |
+| `smartforms.json` | 205.1 | DATA. The 14 built-in smart forms and the shared lists (currencies, countries). Paste whole. | Yes |
 | `storage.ts` | 32.9 | What the studio keeps: saved versions (the list), uploaded pictures (by hash, in memory and IndexedDB), the built-in smart forms (and whether a form is still one of them) and the dev-only Local forms, and making a form from outside safe to open (page items included). | Yes |
 | `styles.css` | 23.9 | Styles for the page, toolbar, panels and Fill step. | Yes |
-| **src: 19 files** | **1123.2** | | |
+| **src: 19 files** | **1138.6** | | |
 
 ### src/fill/gen/
 
@@ -241,7 +247,7 @@ After you change any tracked file, run `npm run laptop` and commit the new `lapt
 The manual route, file by file. (The bundle above does all of this for you.) Copy in this order.
 
 1. Root files: `package.json`, `package-lock.json` (optional), `tsconfig.json`, `vite.config.ts`, `index.html`, `.gitignore`.
-2. `pdfbuild/scripts.js` (one file) and `countries.json` (optional).
+2. `pdfbuild/scripts.js`, `pdfbuild/attach.js` and `countries.json` (optional).
 3. `src/` top-level files: `app.ts`, `editor.ts`, `layout.ts`, `rules-ui.ts`, `storage.ts`, `countries.ts`, `form-file.ts`, `model.ts`, `pdf.ts`, `pdf-read.ts`, `fill.ts`, `samples.ts`, `dom.ts`, `lists.ts`, `styles.css`, `editor.css`, and the two data files `smartforms.json` and `metrics.json`.
 4. `src/smartform/` (`acrobat-js.ts`, `labels-patch.js`, `labels-patch.d.ts`).
 5. `src/fill/gen/`.
