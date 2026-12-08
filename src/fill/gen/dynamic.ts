@@ -1,5 +1,5 @@
 // @ts-nocheck: lc-form's Acrobat JavaScript as a function of the form's data, written by scripts/dynamic-engine.mjs (do not edit; rerun it)
-export const document = function (app, color, display, console, __MODEL__, __DEPS__, __CHECKS__, __DATES__, __GROUPS__, __LONG__, __FORM__, __VERSION__, __LABELS__, __PIPE__) {
+export const document = function (app, color, display, console, __MODEL__, __DEPS__, __CHECKS__, __DATES__, __GROUPS__, __LONG__, __FORM__, __VERSION__, __PIPE__) {
 // =====================================================================================================================
 // THE RULES ENGINE (runs inside Acrobat). Built into the PDF as the document script "lcRules".
 //
@@ -774,9 +774,6 @@ function lcPayload(d) {
   var saved = now.getFullYear() + "-" + twoDigits(now.getMonth() + 1) + "-" + twoDigits(now.getDate()) +
               "T" + twoDigits(now.getHours()) + ":" + twoDigits(now.getMinutes());
   var out = {"form": __FORM__, "version": __VERSION__, "saved": saved, "complete": complete, "data": data};
-  var LABELS = __LABELS__, shown = {}, labelKey;
-  for (labelKey in data) if (LABELS[labelKey]) shown[labelKey] = LABELS[labelKey];
-  out.labels = shown;
 
   // 4. 16 codes hold 36,800 bytes. Only if the answers are longer still: shorten the long paragraphs, one after the
   // other, until it fits, and say which ones in "truncated".

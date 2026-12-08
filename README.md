@@ -51,7 +51,7 @@ app.ts        -> editor, rules-ui, storage, layout, model, dom, samples, form-fi
                  pdf (dynamic), fill (dynamic, type), pdf-read (dynamic, type)
 editor.ts     -> layout, model, storage, dom, form-file, rules-ui, countries
 rules-ui.ts   -> dom, model, layout, storage
-pdf.ts        -> model, layout, storage, samples, smartform/acrobat-js, smartform/labels-patch.js
+pdf.ts        -> model, layout, storage, samples, smartform/acrobat-js, smartform/payload-keys
 fill.ts       -> layout, storage, pdf, model (type), fill/gen/buttons, fill/gen/dynamic
 countries.ts  -> storage, model, layout, dom, smartform/acrobat-js, pdf (type)
 storage.ts    -> layout, model, dom
@@ -232,9 +232,8 @@ No files are tracked here any more: `local/` is only for your own forms (dev ser
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
 | `acrobat-js.ts` | 112.0 | GENERATED. Acrobat script texts and the menu script used when writing smart-form PDFs. Paste whole. | Yes |
-| `labels-patch.d.ts` | <0.1 | Type declaration for labels-patch.js. | Build only |
-| `labels-patch.js` | 1.1 | Adds the questions' wording to the QR payload script for edited forms. | Yes |
-| **src/smartform: 3 files** | **113.2** | | |
+| `payload-keys.ts` | 1.4 | Applies a form's `payloadKeys` table (the payload's own key names, e.g. the LC original design's four MT700 place keys) to the QR payload script. The payload carries no question wording (`labels`) for any form. | Yes |
+| **src/smartform: 2 files** | **113.4** | | |
 
 ## Copy to a laptop by hand
 
@@ -249,7 +248,7 @@ The manual route, file by file. (The bundle above does all of this for you.) Cop
 1. Root files: `package.json`, `package-lock.json` (optional), `tsconfig.json`, `vite.config.ts`, `index.html`, `.gitignore`.
 2. `pdfbuild/scripts.js`, `pdfbuild/attach.js` and `countries.json` (optional).
 3. `src/` top-level files: `app.ts`, `editor.ts`, `layout.ts`, `rules-ui.ts`, `storage.ts`, `countries.ts`, `form-file.ts`, `model.ts`, `pdf.ts`, `pdf-read.ts`, `fill.ts`, `samples.ts`, `dom.ts`, `lists.ts`, `styles.css`, `editor.css`, and the two data files `smartforms.json` and `metrics.json`.
-4. `src/smartform/` (`acrobat-js.ts`, `labels-patch.js`, `labels-patch.d.ts`).
+4. `src/smartform/` (`acrobat-js.ts`, `payload-keys.ts`).
 5. `src/fill/gen/`.
 
 Folders you must create: `pdfbuild`, `src/fill/gen`, `src/smartform`. Also create `local/` if you want your own forms (optional, dev server only). Do not create `public/`, `node_modules/` or `dist/`; they are made when needed. (`.github/workflows/pages.yml` is only for publishing on GitHub Pages.)
@@ -279,7 +278,7 @@ It must finish with no errors. If it prints a type error naming a file, that fil
 
 ## Your own forms
 
-The published design "Original Design but with QR Code" is `src/designs/lc-original.json`, committed with the project; it is in the built site's form menu under Designs (read-only: edits stay in the browser, and it never reads `local/`).
+The published design "Original Design but with QR Code" is `src/designs/lc-original.json`, committed with the project; it is in the built site's form menu under Designs (read-only: edits stay in the browser, and it never reads `local/`). Its QR payload names the shipment places by the MT700 tags through the form's `payloadKeys` table (`place_of_receipt` 44A, `port_of_loading` 44E, `port_of_discharge` 44F, `place_of_dest` 44B; each the two line boxes joined with a space), not as `shipment_from*` / `shipment_to*`. Its Airport of Departure / Airport of Destination boxes can never show (their conditions name words the dropdowns do not offer), so they are not in the table. Fill with sample fills every box that can show together.
 
 Put your own forms as JSON files in `local/` (for example `local/my-form.json`). They show up in the form picker in the dev server (`npm run dev`) only. Every file you put in `local/` is git-ignored, so it stays private and is not in the laptop bundle. None of it is in the built site (`npm run build`). On the laptop, `unpack.py --update` never removes your own files in `local/`; it never overwrites anything there.
 

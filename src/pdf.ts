@@ -24,9 +24,8 @@ import {
 } from "./model";
 import { isFixed, noteLines, headerButtons, layout, type RGB, type FixedFrame, type Look, type PdfField, type Shape, type Widget } from "./layout";
 import { BUTTON_JS, DOCUMENT_JS, PIPE_JS, RULES_ON_CALC, RULES_ON_EVENT, FUNCTIONS, MENU, MENU_JS, TERMS_TEXT } from "./smartform/acrobat-js";
-import { LC } from "./samples";
-import { withLabels } from "./smartform/labels-patch.js";
-import { stockForm, SMART_FORMS, MAX_PIXELS, claimedSize, imageBytes } from "./storage";
+import { withPayloadKeys } from "./smartform/payload-keys";
+import { SMART_FORMS, MAX_PIXELS, claimedSize, imageBytes } from "./storage";
 import SCRIPTS_JS from "../pdfbuild/scripts.js?raw";
 import ATTACH_JS from "../pdfbuild/attach.js?raw";
 import * as lay from "./layout";
@@ -1408,20 +1407,16 @@ export function dependencyIndex(table: RulesTable, checks: Check[]): Record<stri
 /** What the document script is filled in with, as values (documentScript writes them as text; the studio's own copy, fill/edited.ts, takes them as they are). */
 export function scriptData(form: Template, table: RulesTable) {
   const questions = form.sections.flatMap(s => s.fields);
-  // a fixed copy that names the form the Trade Ops reader has built in (its form code and version): the code carries wording only for questions that form does not have; the reader shows the rest from its own description
-  const baseIds = new Set(isFixed(form) && form.formCode === LC.template.formCode ? LC.template.sections.flatMap(sec => sec.fields.map(q => q.id)) : []);
   const code = /[A-Z]+-\d+/.exec(form.formCode ?? ""), version = /v([\d.]+(?:-[A-Z]{2})?)/.exec(form.formCode ?? "");
   return {
     model: table, deps: dependencyIndex(table, form.checks ?? []), dates: questions.filter(q => q.kind === "date").map(q => q.id),
     groups: questions.filter(q => q.kind === "checks").map(q => [q.id, q.options ?? []] as [string, string[]]), long: questions.filter(q => q.kind === "long").map(q => q.id),
     form: code ? code[0] : lay.safe(form.title), version: version ? version[1] : "1",
     checks: (form.checks ?? []).map(c => Object.fromEntries(Object.entries(c).map(([k, v]) => [k, k === "m" ? lay.safe(v as string) : v]))),
-    /** every question's wording: carried in the QR code (answered ones only) by an edited form, so a reader needs no copy of the form */
-    labels: Object.fromEntries(questions.filter(q => !baseIds.has(q.id)).map(q => [q.id, lay.safe(q.ask ?? q.label)])),
   };
 }
 
-/** The one document-level script (DOCUMENT_JS), filled in for this form. An edited form's QR code also carries its questions' wording (labels-patch.js). */
+/** The one document-level script (DOCUMENT_JS), filled in for this form. A form with a `payloadKeys` table names its answers in the QR code by it (smartform/payload-keys.ts). */
 export function documentScript(form: Template, table: RulesTable, rewrite: (s: string) => string = s => s): string {
   const d = scriptData(form, table), tickAny = d.groups.map(([id, options]) => `${JSON.stringify(id)}: ${jsJson(options)}`).join(", ");
   // `rewrite` (scoped, for the joined menu PDF) is applied to the script templates BEFORE the form's own text is filled in, so a label or option is never rewritten
@@ -1429,7 +1424,7 @@ export function documentScript(form: Template, table: RulesTable, rewrite: (s: s
     MODEL: jsJson(d.model), DEPS: jsJson(d.deps), DATES: jsJson(d.dates), GROUPS: tickAny, LONG: jsJson(d.long),
     FORM: JSON.stringify(d.form), VERSION: JSON.stringify(d.version), CHECKS: jsJson(d.checks),
   });
-  if (!stockForm(form)) text = withLabels(text, jsJson(d.labels));
+  if (form.payloadKeys?.length) text = withPayloadKeys(text, form.payloadKeys);
   if (form.qrFormat === "pipe") text += "\n" + fill(rewrite(PIPE_JS), { PIPE: jsJson(form.pipe), GROUPS: tickAny });
   return text;
 }

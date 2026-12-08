@@ -206,24 +206,46 @@ export const LC: { code: string; template: Template; defaults: Values } = {
 /** A realistic import LC: steel coils from Shanghai, FOB, 90 days after bill of lading date. */
 export const LC_SAMPLE: Values = {
   application_date: "02/11/2026", mode_of_advising: "Full Swift",
-  applicant_name: "TAN ENGINEERING PTE LTD", applicant_address_1: "12 Marina Boulevard", applicant_address_2: "#20-01 Tower 3", applicant_address_3: "Singapore 018982",
+  applicant_name: "TAN ENGINEERING PTE LTD", applicant_name_2: "STEEL IMPORTS DIVISION", applicant_name_3: "TRADE FINANCE DEPARTMENT", applicant_name_4: "GROUP PURCHASING",
+  applicant_address_1: "12 Marina Boulevard", applicant_address_2: "#20-01 Tower 3", applicant_address_3: "Marina Bay Financial Centre", applicant_address_4: "Singapore",
+  applicant_postal_code: "018982", applicant_town: "SINGAPORE", applicant_country: "SG",
   contact_name: "TAN WEI MING", contact_tel: "+65 6123 4567", contact_fax: "+65 6123 4568",
-  beneficiary_name: "SHANGHAI EASTERN STEEL CO LTD", beneficiary_address_1: "88 Pudong Avenue", beneficiary_address_2: "Pudong New District", beneficiary_address_3: "Shanghai 200120, China",
-  beneficiary_contact: "LI MING", beneficiary_tel: "+86 21 58881234",
-  currency: "USD", amount: "480,000.00", tolerance: true, tolerance_plus: "5", tolerance_minus: "5",
+  dc_no: "DC2026-0457", bank_code: "BK-1042",
+  advising_bank_name: "BANK OF SHANGHAI", advising_bank_address_1: "100 Century Avenue", advising_bank_address_2: "Pudong New District", advising_bank_address_3: "Shanghai, China",
+  third_party_name: "GLOBAL TRADE AGENCY LTD", third_party_name_2: "HONG KONG BRANCH", third_party_name_3: "EXPORT SERVICES UNIT", third_party_name_4: "ATTN OPERATIONS",
+  third_party_address_1: "5 Queens Road Central", third_party_address_2: "Central", third_party_address_3: "Level 12", third_party_address_4: "Hong Kong",
+  third_party_postal_code: "999077", third_party_town: "HONG KONG", third_party_country: "HK",
+  beneficiary_name: "SHANGHAI EASTERN STEEL CO LTD", beneficiary_name_2: "EXPORT DIVISION", beneficiary_name_3: "SALES DEPARTMENT", beneficiary_name_4: "ATTN MR LI",
+  beneficiary_address_1: "88 Pudong Avenue", beneficiary_address_2: "Pudong New District", beneficiary_address_3: "Shanghai 200120", beneficiary_address_4: "China",
+  beneficiary_postal_code: "200120", beneficiary_town: "SHANGHAI", beneficiary_country: "CN",
+  beneficiary_contact: "LI MING", beneficiary_tel: "+86 21 58881234", beneficiary_fax: "+86 21 58881235",
+  currency: "USD", amount: "480,000.00", gst: "No GST", tolerance: true, tolerance_plus: "5", tolerance_minus: "5",
   price_basis: "FOB", partial_shipment: "not allowed", transhipment: "allowed",
-  shipment_from: "Port of Loading / Airport of Departure", shipment_from_place: "Shanghai, China",
-  shipment_to: "Port of Discharge / Airport of Destination", shipment_to_place: "Singapore",
+  // the options that show the most boxes: a place AND a port on each side
+  shipment_from: "Place of Taking in charge", shipment_from_place: "Shanghai Warehouse", shipment_from_place_2: "Baoshan District",
+  shipment_from_port: "Shanghai Port", shipment_from_port_2: "Yangshan Terminal",
+  shipment_to: "Place of Final Destination", shipment_to_place: "Jurong Warehouse", shipment_to_place_2: "Tuas Industrial Estate",
+  shipment_to_port: "Singapore Port", shipment_to_port_2: "PSA Pasir Panjang",
   latest_shipment_date: "15/12/2026", expiry_date: "31/12/2026", presentation_days: "21",
   drafts: true, drafts_percent: "100", drafts_at: "Term", term_days: "90", term_after: "bill of lading date", term_prepay: "You may not prepay the acceptance of this term LC",
-  doc_bill_of_lading: true, bl_made_out_to: "order of the Bank", bl_freight: "Collect", bl_notify_party: "TAN ENGINEERING PTE LTD, 12 Marina Boulevard, Singapore 018982",
+  back_to_back: true, master_dc_no: "MDC-2026-0091", master_dc_issued_by: "ABC BANK LTD",
+  doc_bill_of_lading: true, bl_made_out_to: "other (specify)", bl_made_out_to_other: "SHANGHAI EASTERN STEEL CO LTD", bl_freight: "Collect", bl_notify_party: "TAN ENGINEERING PTE LTD, 12 Marina Boulevard, Singapore 018982",
+  doc_air_waybill: true, awb_freight: "Collect", awb_notify_party: "TAN ENGINEERING PTE LTD, 12 Marina Boulevard, Singapore 018982",
+  doc_delivery_order: true, do_originals: "3", do_copies: "2", do_countersigned_by: "One", do_signature_verified: "need",
   doc_insurance: true, insurance_arrangement: "Insurance covered by applicant under open Cover No.", insurance_cover_no: "OC-2026-0457", insurance_cover_with: "Example Insurance Pte Ltd",
+  doc_beneficiary_certificate: true, bencert_couriered: true, bencert_days: "7",
   doc_commercial_invoice: true, invoice_originals: "3", invoice_copies: "3",
   doc_packing_list: true, packing_list_originals: "3", packing_list_copies: "3",
+  doc_weight_note: true, weight_note_originals: "2", weight_note_copies: "2",
   doc_certificate_of_origin: true, origin_originals: "1", origin_copies: "2", origin_country: "China",
+  doc_other: true, other_documents_1: "QUALITY CERTIFICATE ISSUED BY SGS", other_documents_2: "INSPECTION CERTIFICATE BEFORE SHIPMENT",
+  hs_code: "7208.39",
   goods_description: "500 MT hot-rolled steel coils, grade SAE1006, 2.0mm x 1250mm, as per proforma invoice PI-2026-118 dated 20/10/2026. FOB Shanghai (Incoterms 2020).",
+  additional_conditions: "All documents must show the credit number. Third party documents are acceptable except the invoice.",
   bank_charges: true, bank_charges_for: "Beneficiary, except charges at DC Issuing Bank's counter",
-  post_shipment_financing: true, financing_type: "Foreign Currency Financing", financing_currency: "USD",
+  confirmation: true, confirmation_charges: "Beneficiary",
+  post_shipment_financing: true, financing_type: "Foreign Currency Financing", financing_currency_text: "USD",
+  advance_payment: true, advance_payment_account: "072-123456-7",
   debit_issuance_charges: true, issuance_charges_account: "072-123456-7", authorised_person: "TAN WEI MING, Director",
 };
 
@@ -389,14 +411,9 @@ const STORY = "Steel fittings for Pier 3 refurbishment, contract HDA/2026/114";
 /** Plausible answers for any form, so every bank form can be tried end to end. The simple guarantee keeps its own. */
 export function sampleFor(t: Template): Values {
   if (t.title === LC.template.title) {
-    const out: Values = { ...LC_SAMPLE };
-    // lc-form's LC has a Port box for the "Port of ..." choices the sample uses (src/lc.ts has one place box): the place goes there
+    // only the boxes this form has (the basic LC has one place box per side and no Town / Country / name lines)
     const ids = new Set(t.sections.flatMap(s => s.fields.map(f => f.id)));
-    for (const side of ["shipment_from", "shipment_to"])
-      if (ids.has(`${side}_port`)) { out[`${side}_port`] = out[`${side}_place`]; delete out[`${side}_place`]; }
-    // the applicant now has a Town and a 2-letter ISO Country (both mandatory)
-    if (ids.has("applicant_town")) Object.assign(out, { applicant_town: "SINGAPORE", applicant_country: "SG" });
-    return out;
+    return Object.fromEntries(Object.entries(LC_SAMPLE).filter(([id]) => ids.has(id)));
   }
   const out: Values = {};
   for (const f of t.sections.flatMap(s => s.fields)) {

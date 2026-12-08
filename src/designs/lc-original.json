@@ -5638,5 +5638,49 @@
    },
    "layer": 48
   }
+ ],
+ "payloadKeys": [
+  {
+   "key": "place_of_receipt",
+   "from": [
+    "shipment_from_receipt",
+    "shipment_from_receipt_2",
+    "shipment_from_place",
+    "shipment_from_place_2",
+    "shipment_from_dispatch",
+    "shipment_from_dispatch_2"
+   ]
+  },
+  {
+   "key": "port_of_loading",
+   "from": [
+    "shipment_from_port",
+    "shipment_from_port_2"
+   ]
+  },
+  {
+   "key": "port_of_discharge",
+   "from": [
+    "shipment_to_port",
+    "shipment_to_port_2"
+   ]
+  },
+  {
+   "key": "place_of_dest",
+   "from": [
+    "shipment_to_transport",
+    "shipment_to_transport_2",
+    "shipment_to_place",
+    "shipment_to_place_2",
+    "shipment_to_delivery",
+    "shipment_to_delivery_2"
+   ]
+  },
+  {
+   "from": [
+    "shipment_from",
+    "shipment_to"
+   ]
+  }
  ]
 }

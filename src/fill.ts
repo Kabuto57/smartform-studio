@@ -323,7 +323,7 @@ export function openEdited(t: Template, values: Values): Engine {
   const d = scriptData(t, rulesTable(t));
   const scripts: FormScripts = {
     document(this: unknown, app, color, display, console) {
-      return run.call(this, app, color, display, console, d.model, d.deps, d.checks, d.dates, Object.fromEntries(d.groups), d.long, d.form, d.version, d.labels, t.pipe);
+      return run.call(this, app, color, display, console, d.model, d.deps, d.checks, d.dates, Object.fromEntries(d.groups), d.long, d.form, d.version, t.pipe);
     },
     keys: {}, ruleEvents: {}, sectionButtons: {}, // keystroke / blur scripts are the Fill page's own; the QR path needs only the document script
   };

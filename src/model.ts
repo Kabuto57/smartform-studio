@@ -155,6 +155,9 @@ export interface Style {
   textColor?: string; bandColor?: string; bandText?: string; borderColor?: string;
 }
 /** A whole form. */
+/** One row of the `payloadKeys` table: the payload key `key` takes the answers of the boxes `from` (joined with a space, blank ones skipped); those boxes leave the payload. A row with no `key` only removes its boxes. */
+export interface PayloadKey { key?: string; from: string[] }
+
 /** One row of an attached form's table: its boxes `to` are filled from this form's box `from` (pdfbuild/attach.js reads the table; no row is code). */
 export interface AttachRow {
   to: string[];          // the attached form's question keys
@@ -188,6 +191,7 @@ export interface Template {
   pages?: number;        // at least this many pages (the layout editor's empty pages to draw on)
   checks?: Check[];      // smart forms: checks across answers
   qrFormat?: string;     // smart forms: "pipe" = the QR codes hold the old smart form's pipe-delimited records (lc-form's lc_pipe_form.py)
+  payloadKeys?: PayloadKey[]; // the QR payload's own key names: one table, applied by one generic piece of the payload script (smartform/payload-keys.ts)
   pipe?: unknown;        // ... and this is its table of positions, carried as lc-form has it (the studio does not read it)
   file?: string;         // smart forms: the form file's name in lc-form/forms (e.g. "lc_form.py"), for the export
   pdfName?: string;      // smart forms: the PDF's file name when built (the form file's PDF_NAME)
