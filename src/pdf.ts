@@ -1454,7 +1454,7 @@ export const javascript = (doc: PDFDocument, code: string) => doc.context.obj({ 
 /** One page being built: its dictionary (a page of the page tree, or a hidden template), what it draws, and the things clickable on it. */
 export interface FormPage { dict: PDFDict; ref: PDFRef; ops: string[]; annots: PDFRef[] }
 type BWidget = Widget & { action?: string; events?: Record<string, string> };
-type BField = Omit<PdfField, "widgets"> & { widgets: BWidget[]; events?: Record<string, string>; comb?: boolean; appearance?: string };
+type BField = Omit<PdfField, "widgets"> & { widgets: BWidget[]; events?: Record<string, string>; scoped?: boolean; comb?: boolean; appearance?: string };
 
 export interface FormParts {
   pages: FormPage[];       // the form's pages, in order
@@ -1510,8 +1510,10 @@ function addScripts(form: Template, answers: Values, laid: ReturnType<typeof lay
       if (q?.dateShow) f.events.F = DATE_WORDS; // shown as 07 Dec, 2026; the answer stays 07/12/2026
     } else if (f.type === "text" && q && (q.kind === "text" || q.kind === "long")) {
       // K: every key press (refuse or change it); V: when leaving the box (refuse the whole answer, or tidy it)
+      // the form's own text (ids, the label) goes in as @@n@@ marks and is put back AFTER js(), so scoped() never rewrites it
       let k = "", v = "";
-      const box = (id: string) => `this.getField(${JSON.stringify(id)})`;
+      const data: string[] = [], slot = (text: string) => `@@${data.push(text) - 1}@@`, put = (code: string) => js(code).replace(/@@(\d+)@@/g, (_, i: string) => data[+i]);
+      const box = (id: string) => `this.getField(${slot(JSON.stringify(id))})`;
       if (q.needs) { // nothing can be typed until that question is answered; an answer left behind is cleared
         k += ` var n = ${box(q.needs)}; if (n && n.valueAsString === "") { event.rc = false; app.beep(0); }`;
         v += ` var n = ${box(q.needs)}; if (n && n.valueAsString === "") event.value = "";`;
@@ -1521,15 +1523,18 @@ function addScripts(form: Template, answers: Values, laid: ReturnType<typeof lay
       if (q.decimals !== undefined) // always this many decimals, with thousands separators
         v += ` var num = Number(String(event.value).replace(/,/g, "")); if (event.value !== "" && !isNaN(num)) { var parts = num.toFixed(${q.decimals}).split("."); parts[0] = parts[0].replace(/\\B(?=(\\d{3})+(?!\\d))/g, ","); event.value = parts.join("."); }`;
       if (q.format) {
-        const [bad, ok, message] = acrobatJs.FORMATS[q.format], said = JSON.stringify(`${lay.safe(q.label)} ${message}.`);
+        const [bad, ok, message] = acrobatJs.FORMATS[q.format], said = slot(JSON.stringify(`${lay.safe(q.label)} ${message}.`));
         f.events = { K: `if (!event.willCommit) { if (/${bad}/.test(event.change)) { event.rc = false; app.beep(0); }${k} }`,
                      V: `if (event.value !== "" && !/${ok}/.test(event.value)) { app.alert(${said}); event.rc = false; }${v}` };
         if (!k) f.events.K = `if (!event.willCommit && /${bad}/.test(event.change)) { event.rc = false; app.beep(0); }`; // (the same text as before for a box with no extra rule)
         if (!v) f.events.V = `if (event.value !== "" && !/${ok}/.test(event.value)) { app.alert(${said}); event.rc = false; }`;
+        f.scoped = true;
       } else {
         f.events = { K: `if (!event.willCommit) { event.change = event.change.toUpperCase(); if (/${acrobatJs.BAD_CHARS}/.test(event.change)) { event.rc = false; app.beep(0); }${k} }` };
         if (v) f.events.V = v.trim();
+        f.scoped = true;
       }
+      if (f.scoped) f.events = Object.fromEntries(Object.entries(f.events!).map(([ev, code]) => [ev, put(code)]));
     }
   }
   fields.forEach(f => byName.set(f.name, f));
@@ -1753,7 +1758,7 @@ export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: 
       flags |= PUSH_BUTTON;
       d.DA = lit(`1 1 1 rg\n/Helvetica ${fmt(f.size ?? lay.TEXT)} Tf`);
     }
-    if (f.events) d.AA = ctx.obj(Object.fromEntries(Object.entries(f.events).map(([k, code]) => [k, javascript(doc, js(code))])));
+    if (f.events) d.AA = ctx.obj(Object.fromEntries(Object.entries(f.events).map(([k, code]) => [k, javascript(doc, f.scoped ? code : js(code))])));
     if (flags) d.Ff = flags;
     if (d.V !== undefined) d.DV = d.V; // "Reset form" goes back to the starting answer, not blank
     const dict = ctx.obj(d) as PDFDict, ref = ctx.register(dict);

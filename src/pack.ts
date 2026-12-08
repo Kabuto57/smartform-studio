@@ -23,7 +23,7 @@ type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj => !!x && typeof x === "object" && !Array.isArray(x);
 const own = (o: Obj, k: string) => (Object.hasOwn(o, k) ? o[k] : undefined);
 /** The key of `keys` that is `name` in any letter case (a Mac or Windows disk treats Foo.json and foo.json as one file, as newLocalForm does). */
-const same = (keys: Iterable<string>, name: string) => [...keys].find(k => k.toLowerCase() === name.toLowerCase());
+const same = (keys: Iterable<string>, name: string) => { const ks = [...keys]; return ks.find(k => k === name) ?? ks.find(k => k.toLowerCase() === name.toLowerCase()); };
 const sha = (x: unknown) => hashHex(new TextEncoder().encode(canon(x)));
 
 export interface Entry { id: string; version: number; author: string; date: string; note: string }
@@ -303,13 +303,14 @@ interface Before { time: number; installed: Installed | null; forms: [string, un
 /** Installs a pack: `take` are the items to write (the others are kept as they are here). Returns what to tell the person; throws a sentence when nothing was changed. */
 export async function apply(p: Pack, take: Set<string>): Promise<string> {
   const cur = currentForms(), cc = currentCountries();
-  const forms = new Map([...p.forms].filter(([n]) => take.has(`form:${n}`))), countries = new Map([...p.countries].filter(([c]) => take.has(`country:${c}`)));
+  const forms = new Map([...p.forms].filter(([n]) => take.has(`form:${n}`)).map(([n, f]) => [same(cur.forms.keys(), n) ?? n, f] as const)), // (a form here under another letter case keeps its own name)
+     countries = new Map([...p.countries].filter(([c]) => take.has(`country:${c}`)));
   const fp = await fingerprints(p.forms, p.countries); // (what the pack had: a kept item still counts as "edited here" next time)
   const now: Installed = { pack: p.pack, history: p.history, ...fp };
   const writes = writesFor(forms, countries, now);
   if (DEV && writes.some(tooBig)) throw new Error("Something in the pack is too big to save here.");
   // the state now, so Restore previous pack can put it back (without room for it, nothing is changed)
-  const before: Before = { time: Date.now(), installed: installed(), forms: [...forms.keys()].map(n => [n, cur.forms.get(same(cur.forms.keys(), n) ?? n) ?? null]), countries: [...countries.keys()].map(c => [c, cc.has(c) ? plain(c, cc.get(c)!) : null]) };
+  const before: Before = { time: Date.now(), installed: installed(), forms: [...forms.keys()].map(n => [n, cur.forms.get(n) ?? null]), countries: [...countries.keys()].map(c => [c, cc.has(c) ? plain(c, cc.get(c)!) : null]) };
   if (!put(K.previous, JSON.stringify(before))) throw new Error("There is not enough room in this browser to keep a copy of what you have now (Restore previous pack needs it), so nothing was changed. Delete old saved versions in the Versions tab and try again.");
   const lines = `${forms.size} form${forms.size === 1 ? "" : "s"} and ${countries.size} countr${countries.size === 1 ? "y" : "ies"}`;
   const where = DEV ? `Installed team pack v${p.pack.version}: ${lines} written to local/ and countries.json (the old copies are in local/backup/).` : `Installed team pack v${p.pack.version}: ${lines} updated in this browser only (this is the built site: no file on disk was written).`;
