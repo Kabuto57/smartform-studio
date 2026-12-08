@@ -1098,7 +1098,8 @@ const menuForms = async (v: ReturnType<typeof versions>): Promise<SmartForm[]> =
 async function saveMenuPdf() {
   const { buildMenuPdf, mainMenu } = await import("./pdf");
   const v = versions();
-  download((await buildMenuPdf(mainMenu(await menuForms(v), v.menu))) as BlobPart, nameFor("Trade-Application-Forms.pdf", country), "application/pdf");
+  try { download((await buildMenuPdf(mainMenu(await menuForms(v), v.menu))) as BlobPart, nameFor("Trade-Application-Forms.pdf", country), "application/pdf"); }
+  catch (e) { infoBox(`The main menu PDF could not be made: ${(e as Error).message}`); }
 }
 // Main menu view: the menu page as it prints, the menu's forms by group, a click shows all pages of that form. Cached until the forms change (versions() is rebuilt then).
 // The list and Back are disabled while a draw runs; mmSeq makes a stale draw (a closed and reopened dialog) drop its result.

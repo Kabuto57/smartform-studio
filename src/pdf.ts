@@ -1421,14 +1421,15 @@ export function scriptData(form: Template, table: RulesTable) {
 }
 
 /** The one document-level script (DOCUMENT_JS), filled in for this form. An edited form's QR code also carries its questions' wording (labels-patch.js). */
-export function documentScript(form: Template, table: RulesTable): string {
+export function documentScript(form: Template, table: RulesTable, rewrite: (s: string) => string = s => s): string {
   const d = scriptData(form, table), tickAny = d.groups.map(([id, options]) => `${JSON.stringify(id)}: ${jsJson(options)}`).join(", ");
-  let text = script("document", {
+  // `rewrite` (scoped, for the joined menu PDF) is applied to the script templates BEFORE the form's own text is filled in, so a label or option is never rewritten
+  let text = fill(rewrite(DOCUMENT_JS), {
     MODEL: jsJson(d.model), DEPS: jsJson(d.deps), DATES: jsJson(d.dates), GROUPS: tickAny, LONG: jsJson(d.long),
     FORM: JSON.stringify(d.form), VERSION: JSON.stringify(d.version), CHECKS: jsJson(d.checks),
   });
   if (!stockForm(form)) text = withLabels(text, jsJson(d.labels));
-  if (form.qrFormat === "pipe") text += "\n" + fill(PIPE_JS, { PIPE: jsJson(form.pipe), GROUPS: tickAny });
+  if (form.qrFormat === "pipe") text += "\n" + fill(rewrite(PIPE_JS), { PIPE: jsJson(form.pipe), GROUPS: tickAny });
   return text;
 }
 
@@ -1545,7 +1546,7 @@ function addScripts(form: Template, answers: Values, laid: ReturnType<typeof lay
 
   // The rules table and the document script
   const table = rulesTable(form);
-  const docScript = documentScript(form, table);
+  const docScript = documentScript(form, table, js);
 
   // When the rules run: when a tick box, option or date list is clicked (U = mouse up), and when the person leaves any other box (Bl = blur).
   for (const [qid, item] of Object.entries(table)) {
@@ -1598,7 +1599,7 @@ function addScripts(form: Template, answers: Values, laid: ReturnType<typeof lay
     const [bx, by] = qr.button;
     addWidget(addField(name, "button", { size: 10 }), qr.page, bx + i * 162, by, 150, 22, { caption, border: lay.ACCENT, bg: lay.ACCENT, bw: 0, action: js(script(file + pipe)), flags: 0 });
   });
-  return { fields, docScript: js(docScript) };
+  return { fields, docScript };
 }
 
 /** The path of a rounded rectangle (corner radius r) or, `oval`, of the ellipse that fills the box: four Bezier curves each. */
@@ -1901,7 +1902,7 @@ export function scoped(js: string, code: string, beforeQr: number): string {
 /** Python's json.dumps of a flat object ("key": value, separated by ", "), which MENU_JS's placeholders are filled with. */
 function pyJson(o: Record<string, string | number>): string {
   const str = (s: string) => `"${s.replace(/[\\"\u0000-\u001f\u007f-￿]/g, c =>
-    ({ "\\": "\\\\", '"': '\\"', "\n": "\\n", "\r": "\\r", "\t": "\\t", "\b": "\\b", "\f": "\\f" } as Record<string, string>)[c] ?? (c === "\u007f" ? c : `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`))}"`;
+    ({ "\\": "\\\\", '"': '\\"', "\n": "\\n", "\r": "\\r", "\t": "\\t", "\b": "\\b", "\f": "\\f" } as Record<string, string>)[c] ?? `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`)}"`;
   return `{${Object.entries(o).map(([k, v]) => `${str(k)}: ${typeof v === "number" ? v : str(v)}`).join(", ")}}`;
 }
 

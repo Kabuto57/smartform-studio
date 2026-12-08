@@ -22,6 +22,8 @@ const K = { author: `${NS}pack-author`, installed: `${NS}pack-installed`, previo
 type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj => !!x && typeof x === "object" && !Array.isArray(x);
 const own = (o: Obj, k: string) => (Object.hasOwn(o, k) ? o[k] : undefined);
+/** The key of `keys` that is `name` in any letter case (a Mac or Windows disk treats Foo.json and foo.json as one file, as newLocalForm does). */
+const same = (keys: Iterable<string>, name: string) => [...keys].find(k => k.toLowerCase() === name.toLowerCase());
 const sha = (x: unknown) => hashHex(new TextEncoder().encode(canon(x)));
 
 export interface Entry { id: string; version: number; author: string; date: string; note: string }
@@ -118,8 +120,10 @@ export function readPack(text: string): Pack {
   if (!isObj(fr)) throw new Error('"forms" must be an object of form files by name.');
   const names = Object.keys(fr);
   if (names.length > LIMITS.forms) throw new Error(`The pack has ${names.length} forms; at most ${LIMITS.forms} are accepted.`);
-  const forms = new Map<string, Template>();
+  const forms = new Map<string, Template>(), lower = new Set<string>();
   for (const name of names) {
+    if (lower.has(name.toLowerCase())) throw new Error(`The pack has two forms named "${name.slice(0, 40)}" apart from letter case; a disk holds only one of them.`);
+    lower.add(name.toLowerCase());
     if (!NAME.test(name) || RESERVED.has(name)) throw new Error(`"${name.slice(0, 40)}" is not an allowed form name (letters, digits, - and _, up to 64).`);
     let f: Template;
     try { f = cleanForm(fr[name]); checkPictures(f, `Form "${name}"`); } catch (e) { throw new Error((e as Error).message.startsWith("Form ") ? (e as Error).message : `Form "${name}" cannot be read: ${(e as Error).message}.`); }
@@ -251,9 +255,9 @@ export interface Compare { items: Item[]; have: Installed | null; older: boolean
 export async function compare(p: Pack): Promise<Compare> {
   const have = installed(), cur = currentForms(), cc = currentCountries(), items: Item[] = [];
   for (const [name, f] of p.forms) {
-    const mine = cur.forms.get(name), same = mine && canon(mine) === canon(f);
-    const was = have ? own(have.forms, name) : undefined, edited = !!mine && !!was && (await sha(mine)) !== was;
-    items.push({ kind: "form", key: name, status: !mine ? "added" : same ? "unchanged" : "changed", counts: mine && !same ? say(countChanges(mine, f)) : undefined, local: !!mine, edited, choice: edited ? "mine" : "theirs" });
+    const at = same(cur.forms.keys(), name), mine = at === undefined ? undefined : cur.forms.get(at), unchanged = mine && canon(mine) === canon(f);
+    const wasAt = have ? same(Object.keys(have.forms), name) : undefined, was = have && wasAt !== undefined ?own(have.forms, wasAt) : undefined, edited = !!mine && !!was && (await sha(mine)) !== was;
+    items.push({ kind: "form", key: name, status: !mine ? "added" : unchanged ? "unchanged" : "changed", counts: mine && !unchanged ? say(countChanges(mine, f)) : undefined, local: !!mine, edited, choice: edited ? "mine" : "theirs" });
   }
   for (const [code, c] of p.countries) {
     const mine = cc.get(code), same = mine && canon(plain(code, mine)) === canon(plain(code, c));
@@ -305,7 +309,7 @@ export async function apply(p: Pack, take: Set<string>): Promise<string> {
   const writes = writesFor(forms, countries, now);
   if (DEV && writes.some(tooBig)) throw new Error("Something in the pack is too big to save here.");
   // the state now, so Restore previous pack can put it back (without room for it, nothing is changed)
-  const before: Before = { time: Date.now(), installed: installed(), forms: [...forms.keys()].map(n => [n, cur.forms.get(n) ?? null]), countries: [...countries.keys()].map(c => [c, cc.has(c) ? plain(c, cc.get(c)!) : null]) };
+  const before: Before = { time: Date.now(), installed: installed(), forms: [...forms.keys()].map(n => [n, cur.forms.get(same(cur.forms.keys(), n) ?? n) ?? null]), countries: [...countries.keys()].map(c => [c, cc.has(c) ? plain(c, cc.get(c)!) : null]) };
   if (!put(K.previous, JSON.stringify(before))) throw new Error("There is not enough room in this browser to keep a copy of what you have now (Restore previous pack needs it), so nothing was changed. Delete old saved versions in the Versions tab and try again.");
   const lines = `${forms.size} form${forms.size === 1 ? "" : "s"} and ${countries.size} countr${countries.size === 1 ? "y" : "ies"}`;
   const where = DEV ? `Installed team pack v${p.pack.version}: ${lines} written to local/ and countries.json (the old copies are in local/backup/).` : `Installed team pack v${p.pack.version}: ${lines} updated in this browser only (this is the built site: no file on disk was written).`;

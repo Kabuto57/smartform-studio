@@ -251,6 +251,8 @@ function readNewSection(x: unknown, w: string): NewSection {
 function only(where: string, o: Record<string, unknown>, allowed: string[]) {
   for (const k of Object.keys(o)) if (!allowed.includes(k)) throw new Error(`${where}: "${k}" is not a setting (use ${allowed.map(a => `"${a}"`).join(", ")})`);
 }
+const BAD_KEYS = new Set(["__proto__", "constructor", "prototype"]); // names that would reach an object's own machinery when used as a key
+
 /** `base`: the Base file (the BASE entry of countries.json): the same changes, but no "country" and no "name"; read with country "". */
 export function readCountry(raw: unknown, base = false): CountryFile {
   if (!obj(raw)) throw new Error("the file is not a JSON object");
@@ -268,6 +270,7 @@ export function readCountry(raw: unknown, base = false): CountryFile {
   if (raw.forms !== undefined && !obj(raw.forms)) throw new Error('"forms" must be an object keyed by form file, e.g. { "lc_form.py": {...} }');
   for (const [file, ch] of Object.entries(raw.forms ?? {})) {
     const at = `forms[${JSON.stringify(file)}]`;
+    if (BAD_KEYS.has(file)) throw new Error(`${at} is not an allowed form file name`);
     if (!obj(ch)) throw new Error(`${at} must be { "hide": ..., "change": ..., "add": ... }`);
     only(at, ch, ["hide", "change", "add", "sections", "newSections", "order", "move", "logo", "blocks", "form", "shapes"]);
     if (ch.shapes !== undefined && !Array.isArray(ch.shapes)) throw new Error(`${at}.shapes must be a list of page items (what is wrong inside it is dropped when applied, and listed in Review)`);
@@ -292,6 +295,7 @@ export function readCountry(raw: unknown, base = false): CountryFile {
     if (ch.blocks !== undefined) {
       if (!obj(ch.blocks)) throw new Error(`${at}.blocks must be an object keyed by block id`);
       if (Object.keys(ch.blocks).length > 500) throw new Error(`${at}.blocks has more than 500 blocks`);
+      for (const id of Object.keys(ch.blocks)) if (BAD_KEYS.has(id)) throw new Error(`${at}.blocks has a block id that is not allowed`);
       for (const [id, b] of Object.entries(ch.blocks)) ch.blocks[id] = b === null ? null : readBlock(id, b, `${at}.blocks[${JSON.stringify(id)}]`);
     }
     if (ch.hide !== undefined && !strings(ch.hide)) throw new Error(`${at}.hide must be a list of question keys`);
