@@ -168,7 +168,7 @@ No files are tracked here any more: `local/` is only for your own forms (dev ser
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
 | `scripts.js` | 16.2 | The eight Acrobat scripts written into every PDF (rules, payload, qr, check-form, before-save, reset-form, generate-qr, print-form), one section each, starting at a `// ==== <name> ====` line. Read by name in src/pdf.ts. | Yes |
-| `attach.js` | 7.7 | ONE script for every attached form (a second form carried in a form's PDF as hidden pages): Add copies the pages in and fills them from the table, Remove deletes them, a change in a box the table reads refreshes them, Check form also checks them. All that differs between forms is the table (`attach` in the form, see below); filled in by `buildFormPdf` in src/pdf.ts. | Optional (without it the Add / Remove buttons do nothing) |
+| `attach.js` | 7.9 | ONE script for every attached form (a second form carried in a form's PDF as hidden pages): Add copies the pages in and fills them from the table, Remove deletes them, a change in a box the table reads refreshes them, Check form also checks them. All that differs between forms is the table (`attach` in the form, see below); filled in by `buildFormPdf` in src/pdf.ts. | Optional (without it the Add / Remove buttons do nothing) |
 | **pdfbuild: 2 files** | **23.9** | | |
 
 ### scripts/
@@ -191,13 +191,13 @@ No files are tracked here any more: `local/` is only for your own forms (dev ser
 | `editor.ts` | 217.5 | The Design editor: add/outline/pages panels, drag and resize, inspector, modes; draws the laid-out form as SVG pages (page items too: handles, Layers list, properties); snap guides; the draggable column divider. (The in-place edits to a form and the one-box-with-lines helpers are in model.ts.) | Yes |
 | `fill.ts` | 19.0 | The Fill step's engine: a stand-in for Acrobat's document (doc), the runner of one form's own Acrobat scripts (engine), and the engine for an edited smart form (edited). The scripts are src/fill/gen/*.ts. | Yes |
 | `form-file.ts` | 23.2 | Writes a form as an lc-form Python form file, reads one back (so editing the code changes the canvas), and the code pane beside the pages. | Yes |
-| `layout.ts` | 80.5 | The layout engine: where every section, question and box goes on the pages, the form's look (sizes, spacing, colours), and the page items (rectangles, ellipses, lines, text boxes): their checks (`readShapes`) and drawing (`shapeDraw`). | Yes |
+| `layout.ts` | 93.8 | The layout engine: where every section, question and box goes on the pages, the form's look (sizes, spacing, colours), and the page items (rectangles, ellipses, lines, text boxes): their checks (`readShapes`) and drawing (`shapeDraw`). | Yes |
 | `lists.ts` | 4.5 | Standard drop-down lists: currency codes and country names. | Yes |
 | `metrics.json` | 25.9 | Helvetica/Arial character widths, used by layout.ts to measure text. | Yes |
 | `model.ts` | 30.2 | The form model: question, rule, section, template, page items (`PageShape`), answer formats, text helpers, "is this question required / does it apply right now?", and the in-place edits to a form (find, move, rename, remove, copy) with the one-box-with-lines helpers. No PDF code, no drawing. | Yes |
 | `pack.ts` | 35.9 | The team pack: exports the Local forms and the country files as one `smartform-pack-v<N>.json`, reads a teammate's pack as untrusted (size, depth, names, every form, country and picture checked before anything is shown), shows what would change, and installs it through the dev save endpoint (or browser storage only in the built site). Restore previous pack. | Yes |
 | `pdf-read.ts` | 15.9 | Reads PDFs with no form fields (pdf.js): text, label/value pairs, blanks. Loaded only when needed. | Yes |
-| `pdf.ts` | 138.9 | Every PDF the studio writes or reads (pdf-lib): the design PDF, the smart forms' PDFs with their Acrobat scripts, the main-menu PDF, the page look, dates, red frames, reading a filled PDF back, uploads. | Yes |
+| `pdf.ts` | 142.4 | Every PDF the studio writes or reads (pdf-lib): the design PDF, the smart forms' PDFs with their Acrobat scripts, the main-menu PDF, the page look, dates, red frames, reading a filled PDF back, uploads. | Yes |
 | `rules-ui.ts` | 53.8 | Rules in plain words (Optional / Always required / Only if, the IF / THEN cards), grouping rules by the deciding question, and the design review. | Yes |
 | `samples.ts` | 28.2 | The hand-built Documentary Credit application form and the guarantee sample, with believable sample answers ("Fill with sample"). | Yes |
 | `smartforms.json` | 205.1 | DATA. The 14 built-in smart forms and the shared lists (currencies, countries). Paste whole. | Yes |

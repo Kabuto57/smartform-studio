@@ -1873,7 +1873,7 @@ const apartFrom = (code: string) => (js: string) => {
   const rulesCall = "check = lcRules(d);";
   const outDecl = 'var out = {"form": __FORM__, "version": __VERSION__, "saved": saved, "complete": complete, "data": data};';
   const lastPageRet = 'return d.getField("__qr").page + lcPagesFor(lcCodes(text), lcFirst(d));';
-  for (const anchor of [dataDecl, fieldLine, rulesCall, outDecl, lastPageRet]) {
+  if (js.includes("function lcPayload(d)")) for (const anchor of [dataDecl, fieldLine, rulesCall, outDecl, lastPageRet]) { // (only the document script holds the payload and the print range)
     if (!js.includes(anchor)) throw new Error(`apartFrom(): expected anchor not found: ${anchor}`);
   }
   js = replaceAll(js, dataDecl, "var data = {}, beData = {}, beHere = typeof lcAttachFirst == \"function\" && lcAttachFirst(d) >= 1;");
