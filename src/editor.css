@@ -536,3 +536,6 @@ input.cv-ver-name { font-weight: 400; border: 1px solid var(--ctl-line); border-
 .rt-block textarea { width: 100%; }
 .rt-block .cv-small { justify-self: start; }
 .rt-deps { display: grid; gap: 8px; margin: 4px 0 14px; }
+.cv-blkin { display: grid; gap: var(--s2); margin: 0 0 var(--s2); }
+.cv-blkin input[type="text"] { width: 100%; box-sizing: border-box; font: inherit; font-size: 12px; padding: 4px 6px; }
+.cv-blkin label { font-size: 12px; color: var(--soft); display: flex; align-items: center; gap: 4px; }

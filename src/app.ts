@@ -5,6 +5,7 @@
 //   src/main.ts                        PDF TEMPLATE STUDIO (index.html)
 //   src/canvas/open-form.ts            Opening a form that came from outside (a saved copy, an imported PDF, another version): cl
 
+import { blankSoftForm } from "./blocks";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import { resizer, applyForm, mountCanvas, render as renderCanvas, resetCanvas, setFormCode, showVersions, pagesSvg } from "./editor";
 import { review } from "./rules-ui";
@@ -1368,6 +1369,7 @@ $("#templateSel").onchange = async e => {
   let next: Template | undefined, vals: Values = {};
   if (v === "guarantee") next = clone(GUARANTEE);
   if (v === "blank") next = clone(BLANK_FORM);
+  if (v === "blank-soft") next = blankSoftForm();
   if (v.startsWith("smart:")) {
     const f = inCountry(v.slice(6));
     next = opened(f);

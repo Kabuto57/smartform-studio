@@ -19,6 +19,7 @@ import { imageUrl, putImage, storeStatus, LISTS, CAPTION_MAX, cleanButtons, clea
 import { styleProfile, PRESET_NAMES, PROFILE_RANGE, PROFILE_SCOPE, type RGB as ProfRGB } from "./layout";
 import { readProfile } from "./storage";
 import { h, NS } from "./dom";
+import * as blk from "./blocks";
 import { codePane, markLine, showCode, formFile, formFileName, readFormFile } from "./form-file";
 import {
   applySet, conditionPopup, copyRuleSet, ruleTip, rulesTab, ruleSentences, closeRuleEditor, whyNotDecide, review, type Effect, type RulesCtx, type Issue,
@@ -335,7 +336,7 @@ export interface CanvasHost {
 
 type Sel = { si: number; id?: string; block?: string; logo?: boolean; text?: number; shape?: string; qr?: true } | undefined; // shape: a page item (Template.shapes), by its id (si is 0 and unused); // a section (si), a question (id), a design block (block: its id, in section si), the header logo, or a fixed copy's printed words (text: its index in Template.texts; si is 0 and unused)
 type Drop = { si: number; qi: number; page: number; x: number; y: number; h: number; vertical: boolean; free?: { w: number; h: number }; at?: { x: number; y: number; w: number; h?: number } } | undefined; // free: a new question dropped on bare page (a form placed by hand): it gets a section of its own, this size, top-left at x, y+h; at: (a form placed by hand) a new question dropped inside section si: its `at`, top-left at the pointer
-type Dragged = { kind: "field"; id: string } | { kind: "new"; make: () => Field | Section } | { kind: "section"; si: number } | { kind: "text"; ti: number } | { kind: "button" } | { kind: "block"; make: () => Block } | { kind: "shape"; id: string } | { kind: "newshape"; make: () => PageShape } | { kind: "qr" } | { kind: "newqr" };
+type Dragged = { kind: "field"; id: string } | { kind: "new"; make: () => Field | Section } | { kind: "section"; si: number } | { kind: "text"; ti: number } | { kind: "button" } | { kind: "block"; make: () => Block } | { kind: "shape"; id: string } | { kind: "newshape"; make: () => PageShape } | { kind: "qr" } | { kind: "newqr" } | { kind: "newblock"; make: (at: blk.Pt) => blk.Made };
 
 const WIDTHS: [string, number | undefined][] = [["Auto", undefined], ["1/4", 3], ["1/3", 4], ["1/2", 6], ["2/3", 8], ["3/4", 9], ["Full", 12]];
 const pct = (v: number, of: number) => `${(v / of) * 100}%`;
@@ -515,8 +516,8 @@ function freeIn(c: Box, w: number, hh: number, tx: number, tt: number) {
 /** Where a question clicked in from the Add panel goes on a form placed by hand: under the selected question, else at the selected card's last click, else at the last click on a page,
  *  else in the card nearest the middle of what is in view on the current page. Always clear of other boxes; a card with no room grows. */
 type Card = Box & { si: number };
-function spotFor(f: Field) {
-  const L = laid!, hh = f.kind === "long" ? 50 : heightOf(f), dist = (c: Box, x: number, y: number) => Math.hypot(Math.max(c.x - x, 0, x - c.x - c.w), Math.max(c.y - y, 0, y - c.y - c.h));
+function spotFor(f: Pick<Field, "kind">, size?: { w: number; h: number }) {
+  const L = laid!, hh = size?.h ?? (f.kind === "long" ? 50 : heightOf(f as Field)), dist = (c: Box, x: number, y: number) => Math.hypot(Math.max(c.x - x, 0, x - c.x - c.w), Math.max(c.y - y, 0, y - c.y - c.h));
   const inCard = (c: Box, p: { x: number; y: number }) => dist(c, p.x, p.y) === 0;
   let page: number, px: number, py: number, only: Card | undefined;
   const q = sel?.id ? L.questions.find(x => x.id === sel!.id) : undefined, card = !q && sel && sel.text === undefined && !sel.shape && !sel.block && !sel.logo && !sel.qr ? L.sections.filter(x => x.si === sel!.si) : [];
@@ -536,7 +537,7 @@ function spotFor(f: Field) {
   let cards = only ? [only] : L.sections.filter(x => x.page === page).sort((a, b) => dist(a, px, py) - dist(b, px, py));
   if (!cards.length) cards = L.sections.filter(x => x.page !== page).sort((a, b) => Math.abs(a.page - page) - Math.abs(b.page - page));
   if (!cards.length) return undefined;
-  const w0 = widthOf(f.kind);
+  const w0 = size?.w ?? widthOf(f.kind);
   const fit = (c: Card) => { const w = Math.min(w0, Math.max(40, c.w - 8)); return { c, w, at: freeIn(c, w, hh, Math.max(c.x, Math.min(px, c.x + c.w - w)), py) }; };
   const got = cards.map(fit).find(r => r.at) ?? fit(cards[0]);
   const { c, w } = got;
@@ -806,6 +807,8 @@ function build() {
     h("div", { className: "cv-kinds" }, ...(Object.keys(KINDS) as Kind[]).map(k => paletteItem(KINDS[k], glyph(k), () => newField(k), f => addField(f as Field), false, k === "text" ? "t" : k === "check" ? "c" : undefined))),
     h("hr", { className: "cv-dvd" }),
     h("div", { className: "cv-kinds" }, ...NEW_SECTIONS.map(([name, make]) => paletteItem(name, glyph(name), make, s => addSection(s as Section), true, name === "Signature section" ? "s" : undefined)), buttonItem(), qrTile()),
+    h("hr", { className: "cv-dvd" }),
+    ...softBlocks(),
     h("hr", { className: "cv-dvd" }),
     h("div", { className: "cv-gname", id: "cvDesignName" }, "Design"),
     h("div", { className: "cv-kinds", id: "cvDesign", role: "group", "aria-labelledby": "cvDesignName" },
@@ -1279,6 +1282,53 @@ function paletteItem(name: string, icon: SVGElement, make: () => Field | Section
   b.onpointerdown = e => { if (!b.disabled) startDrag(e, b, { kind: "new", make }, name, () => add(make())); };
   if (key) shortcuts.set(key, () => { if (!b.disabled) add(make()); });
   return h("div", { className: "cv-ct" }, b); // the wrapper is the container the badge's width query asks
+}
+
+// ---- soft-cards blocks (src/blocks.ts): a block lands at the pointer (a drop), else where the user is (a click, as an added question does); the card grows to hold it
+let blockText: HTMLInputElement, blockSentence: HTMLInputElement, blockReq: HTMLInputElement;
+const blockOpts = (): blk.Opts => ({ ...blk.parseLabel(blockText.value), sentence: blockSentence.value, required: blockReq.checked });
+/** Adds a block made by `make` at `over` (a drop), else at a place found like a clicked-in question's (see spotFor; a card, or the free room on the page). */
+function addPiece(make: (at: blk.Pt) => blk.Made, over?: blk.Pt) {
+  if (!isFixed(t()) || !laid) return toast("Soft-cards blocks are for forms placed by hand: open Blank soft-cards form (or the compact LC design) to use them.");
+  let at = over;
+  if (!at) {
+    const probe = make({ page: 0, x: 0, y: 0 }), fr = probe.sections[0]?.frame!, row = !probe.card, size = { w: row ? fr.w - 15 : fr.w, h: row ? fr.h - 8 : fr.h }; // (a made-up point only tells the size: a row is wrapped in a card of its own off a card)
+    const sp = row ? spotFor({ kind: "text" }, size) : undefined, c = sp && laid.sections.find(x => x.si === sp.si && x.page === sp.page);
+    if (sp && c) at = { page: sp.page, x: c.x + sp.at.x, y: c.y + c.h - sp.at.y };
+    else { const fs = freeSpot(t(), size.w, size.h + (row ? 8 : 0), currentPage()); at = { page: fs.page, x: fs.x, y: fs.y }; }
+  }
+  const m = make(at);
+  edit(form => {
+    blk.apply(form, m);
+    if (m.into) growSection(form, form.sections[m.into.si], m.into.need);
+    for (const f of m.auto) autoKey.add(f);
+    sel = m.select;
+  }, false, true);
+  if (m.select.id) { said(m.select.id); focusLabel(); }
+}
+/** The "Soft-cards blocks" group of the Add panel: the text boxes the blocks read, then one tile per block. */
+function softBlocks(): HTMLElement[] {
+  blockText = h("input", { type: "text", id: "cvBlkText", placeholder: "Label, or Label: option, option", "aria-label": "Label for the next block (strips and checklists: the options after a colon)" }) as HTMLInputElement;
+  blockSentence = h("input", { type: "text", id: "cvBlkSentence", placeholder: "Sentence, [ ] where a box goes", "aria-label": "Sentence for the sentence row, with [ ] where a box goes", value: blk.DEFAULT_SENTENCE }) as HTMLInputElement;
+  blockReq = h("input", { type: "checkbox", id: "cvBlkReq" }) as HTMLInputElement;
+  const tile = (name: string, icon: string, title: string, make: (at: blk.Pt) => blk.Made) => {
+    const b = h("button", { type: "button", className: "cv-kind", id: `cvBlk${name.replace(/\W+/g, "")}`, title: `${title} Click to add where you are, or drag it onto the page.` }, glyph(icon), h("span", { className: "cv-cl" }, name));
+    b.onpointerdown = e => startDrag(e, b, { kind: "newblock", make }, name, () => addPiece(make));
+    return h("div", { className: "cv-ct" }, b);
+  };
+  const row = (k: blk.RowKind) => tile(`${blk.ROW_NAMES[k]} row`, k === "number" || k === "amount" ? "text" : k, `A label with a rounded box: ${blk.ROW_NAMES[k]}.`, at => blk.makeRow(t(), at, k, blockOpts()));
+  return [
+    h("div", { className: "cv-gname", id: "cvSoftName" }, "Soft-cards blocks"),
+    h("div", { className: "cv-blkin" }, blockText, h("label", {}, blockReq, " Mandatory *"), blockSentence),
+    h("div", { className: "cv-kinds", id: "cvSoft", role: "group", "aria-labelledby": "cvSoftName" },
+      tile("Half card", "Section", "A numbered half-width card (NN TITLE).", at => blk.makeCard(t(), at)), tile("Full card", "Section", "A numbered full-width card.", at => blk.makeCard(t(), at, { full: true })),
+      row("text"), row("number"), row("amount"), row("date"), row("select"),
+      ...([2, 3, 4] as const).map(n => tile(`${n}-line box`, "long", `A label over a ${n}-line rounded box (keys name, name_2, ...).`, at => blk.makeStack(t(), at, n, blockOpts()))),
+      tile("Pick-one strip", "radio", "A label with pick-one options in a line.", at => blk.makeStrip(t(), at, false, blockOpts())), tile("Tick-any strip", "checks", "A label with tick-any options in a line.", at => blk.makeStrip(t(), at, true, blockOpts())),
+      tile("Sentence row", "Text box", "A sentence with small boxes where [ ] is.", at => blk.makeSentence(t(), at, blockOpts())),
+      tile("Document row", "check", "A tick box with a bold name; ticking it opens and requires the options beside it.", at => blk.makeChecklist(t(), at, blockOpts())),
+      tile("Declaration + signature", "Signature section", "The declaration, name line, S.V. circle and stamp line.", at => blk.makeSignoff(t(), at))),
+  ];
 }
 
 /** Small pictures of each kind, drawn like the form itself. */
@@ -2353,7 +2403,7 @@ function startDrag(e: PointerEvent, el: HTMLElement, what: Dragged, name: string
     if (!ghost && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 5) return;
     ghost ??= document.body.appendChild(h("div", { className: "cv-ghost" }, name.length > 40 ? `${name.slice(0, 38)}…` : name));
     Object.assign(ghost.style, { left: `${ev.clientX + 12}px`, top: `${ev.clientY + 10}px` });
-    if (what.kind === "newshape" || what.kind === "newqr") { over = pointAt(ev); autoScroll(ev); return; } // a new page item: dropped where the pointer is
+    if (what.kind === "newshape" || what.kind === "newqr" || what.kind === "newblock") { over = pointAt(ev); autoScroll(ev); return; } // a new page item: dropped where the pointer is
     if (what.kind === "button") { // onto a section: outline the section it would go to
       const at = pointAt(ev), s = at && laid!.sections.find(x => x.page === at.page && at.x >= x.x && at.x <= x.x + x.w && at.y >= x.y && at.y <= x.y + x.h);
       document.querySelectorAll(".cv-sec.target").forEach(x => x.classList.remove("target"));
@@ -2376,6 +2426,7 @@ function startDrag(e: PointerEvent, el: HTMLElement, what: Dragged, name: string
     if (!ghost) return click();
     if (what.kind === "newshape") { if (over) addShape(what.make(), over); return; }
     if (what.kind === "newqr") { if (over) addQrBlock(over); return; }
+    if (what.kind === "newblock") { if (over) addPiece(what.make, over); return; }
     if (drop === undefined) return;
     finishDrop(what, drop);
   });
