@@ -461,3 +461,19 @@ Settable per question (inspector group **Box**: Rounded on/off, radius, fill, bo
 ### Golden snapshots
 
 A change that intends to alter a form's output must update its golden file in the same commit: run `GOLDEN_UPDATE=1 npm test` (it rewrites `tests/golden/` and prints which forms and parts changed), check the list is what you meant, and commit the files. Today's date is frozen inside the test, so the hashes do not change from day to day. `GOLDEN_SRC=<folder>` builds from another copy of the project against these snapshots.
+
+## Soft-cards blocks (Add panel, group "Soft-cards blocks")
+
+Building blocks to make the compact soft-cards LC from a blank page, on a form placed by hand (logic in `src/blocks.ts`; the Add panel and the drop hook are in `src/editor.ts`). Pick **Blank soft-cards form** in the form picker for the starting page (compact design's profile, header, small Check / Reset buttons, Date box, QR block on page 2).
+
+Each tile works by click (placed where you are, like an added question) and by drag (placed at the drop point; the card under the pointer takes it, else a card is made around it). Type a label in the box above the tiles first if you like ("Mandatory" ticks it as required; for strips and the document row, `Label: option, option` sets the options).
+
+| Tile | Makes |
+| --- | --- |
+| Half card / Full card | numbered card "NN TITLE" (number = next free; both editable) |
+| Text / Whole number / Currency amount / Date / Drop-down row | label left, rounded box right; drop right of another row to sit beside it (the left one narrows) |
+| 2 / 3 / 4-line box | a label over a rounded box of lines; keys `key`, `key_2`, ... |
+| Pick-one strip / Tick-any strip | label plus choices on one line |
+| Sentence row | the sentence box beside the tiles, `[ ]` = a small box |
+| Document row | master tick box, bold name; ticking it opens and requires the options and details (activeIf + requiredIf) |
+| Declaration + signature | UCP 600 text, name line, S.V. ellipse, stamp line |

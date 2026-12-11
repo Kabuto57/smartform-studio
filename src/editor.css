@@ -541,3 +541,6 @@ input.cv-ver-name { font-weight: 400; border: 1px solid var(--ctl-line); border-
 .cv-quick { z-index: 7; display: flex; gap: 3px; width: auto !important; height: auto !important; transform: translate(-100%, 10px); white-space: nowrap; }
 .cv-quick button { min-height: 0; padding: 1px 7px; font-size: 10px; line-height: 14px; border: 1px solid var(--line, #d6dbe3); border-radius: 999px; background: var(--solid); color: var(--grey); opacity: .8; box-shadow: 0 1px 2px rgba(15, 23, 42, .12); cursor: pointer; }
 .cv-quick button:hover, .cv-quick button:focus-visible { opacity: 1; color: var(--ink); background: var(--hover); }
+.cv-blkin { display: grid; gap: var(--s2); margin: 0 0 var(--s2); }
+.cv-blkin input[type="text"] { width: 100%; box-sizing: border-box; font: inherit; font-size: 12px; padding: 4px 6px; }
+.cv-blkin label { font-size: 12px; color: var(--soft); display: flex; align-items: center; gap: 4px; }
