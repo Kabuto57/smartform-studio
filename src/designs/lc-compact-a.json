@@ -3600,7 +3600,7 @@
    "title": "",
    "fields": [
     {
-     "id": "doc_other",
+     "id": "Special_Paragraph_Other_Documents",
      "label": "",
      "kind": "check",
      "ask": "Other documents",
@@ -3618,7 +3618,7 @@
      "line": true,
      "requiredIf": [
       {
-       "field": "doc_other",
+       "field": "Special_Paragraph_Other_Documents",
        "values": [
         "true"
        ]
@@ -3626,7 +3626,7 @@
      ],
      "activeIf": [
       {
-       "field": "doc_other",
+       "field": "Special_Paragraph_Other_Documents",
        "values": [
         "true"
        ]
@@ -3647,7 +3647,7 @@
      "line": true,
      "activeIf": [
       {
-       "field": "doc_other",
+       "field": "Special_Paragraph_Other_Documents",
        "values": [
         "true"
        ]

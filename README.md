@@ -409,3 +409,19 @@ A form has one **style profile**: the look every section and question follows, s
 - **Shipment** is four stacked two-line routes (`Port_Of_Loading`, `Port_Of_Destination`, `Place_Of_Receipt`, `Place_Of_Destination`, each with `_2`), no From / To drop-downs. **Beneficiary** has `Beneficiary_Postal_Code`, `Beneficiary_Town`, `Beneficiary_Country` under the address, like 01 and 02.
 - **Page 2** starts with the last row of section 10 (Other documents) and 11 GOODS DESCRIPTION: with the four routes and the three new beneficiary boxes, page 1 has no room left for them. The QR section is the engine's own (400 x 445 pt, one "Save and Print" button that makes the QR code and then opens printing), with a grey fill and a white square drawn behind it.
 - **Fill with sample** uses the master-key entries added to `LC_SAMPLE` in `src/samples.ts` (another form with the same title takes only the ids it has). The branches that exclude each other stay empty: `price_basis_other`, `DC_Tenor_Date`, `forward_contract_no`.
+
+## LC original design: the master-key boxes added (issue #26)
+
+`src/designs/lc-original.json` now has the boxes it lacked, placed by hand in its own style (page 1: the drafts line is "Drafts for [ ] % invoice value at", and an "If term LC:" pick-one sits under it; everything below the drafts block moved down 22 pt, the outer box and the bills-of-lading box grew by the same amount).
+
+- **`Drafts_Percent`** (whole number, 3 digits, 1 to 100): open and mandatory while the Drafts tick is on. **`term_prepay`** (prepay / not prepay the acceptance): open and mandatory while `drafts_at` = Term. Both use their master key as box id and the compact design's wording and rules.
+- **Other documents** and **All Bank Charges** already had a tick box in the design and in the PDF (`doc_other`, `bank_charges`); only their QR keys changed, through `payloadKeys`.
+- **QR keys that changed** (this supersedes the "no box" sentence in the compact design's Keys paragraph above):
+
+| Design | Old key | New key |
+|---|---|---|
+| lc-original | `doc_other` | `Special_Paragraph_Other_Documents` |
+| lc-original | `bank_charges` | `Checkbox_All_Bank_Charges_Outside_Issuing` |
+| lc-compact-a | `doc_other` (box id; the id was the key) | `Special_Paragraph_Other_Documents` (box id renamed; `other_documents_1` / `_2` follow it) |
+
+`bank_charges_for` still gives `All_Bank_Charges_Outside_Issuing` in lc-original; lc-compact-a already used `Checkbox_All_Bank_Charges_Outside_Issuing` / `All_Bank_Charges_Outside_Issuing`. `date_of_advising` stays replaced by `mode_of_advising`.

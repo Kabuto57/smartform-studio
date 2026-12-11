@@ -261,6 +261,7 @@ export const LC_SAMPLE: Values = {
   Checkbox_Drafts: true, Drafts_Percent: "100", DC_Tenor: "Term", DC_Tenor_Days: "90", DC_Tenor_Days_after: "bill of lading date", Checkbox_Back_To_Back: true,
   Special_Paragraph_Bills_of_Lading: true, Special_Paragraph_Air_Waybill: true, Special_Paragraph_Delivery_Order: true, Special_Paragraph_Insurance_Policy: true,
   Special_Paragraph_Beneficiary_Certificate: true, Special_Paragraph_Beneficiary_Certificate_Couriered: true,
+  Special_Paragraph_Other_Documents: true,
   Special_Paragraph_Commercial_Invoice: true, Special_Paragraph_Commercial_Invoice_Originals: "3",
   Special_Paragraph_Packing_List: true, Special_Paragraph_Packing_List_Originals: "3", Special_Paragraph_Packing_List_Copies: "3",
   Special_Paragraph_Weight_Note: true, Special_Paragraph_Weight_Note_Originals: "2", Special_Paragraph_Weight_Note_Copies: "2",
