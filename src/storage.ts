@@ -451,7 +451,7 @@ export function cleanForm(raw: unknown): Template {
   { const st = cleanStyle(raw.style); if (st) out.style = st; else delete out.style; }
   if ("shapes" in raw) { const r = readShapes(raw.shapes).shapes; if (r.length) out.shapes = r; else delete out.shapes; } // page items: only the well-formed ones, in range, capped per page
   if ("payloadKeys" in raw) { // the QR payload's key names: rows of a key (letters, digits, _; none = just remove the boxes) and the box ids it takes, else dropped
-    const rows = Array.isArray(raw.payloadKeys) ? raw.payloadKeys.filter((r): r is Obj => isObj(r) && (r.key === undefined || (typeof r.key === "string" && /^\w{1,60}$/.test(r.key))) && Array.isArray(r.from) && r.from.length > 0 && r.from.length <= 20 && r.from.every(i => typeof i === "string")).slice(0, 40) : [];
+    const rows = Array.isArray(raw.payloadKeys) ? raw.payloadKeys.filter((r): r is Obj => isObj(r) && (r.key === undefined || (typeof r.key === "string" && /^\w{1,60}$/.test(r.key))) && Array.isArray(r.from) && r.from.length > 0 && r.from.length <= 20 && r.from.every(i => typeof i === "string")).slice(0, 200) : [];
     if (rows.length) out.payloadKeys = rows.map(r => ({ ...(r.key !== undefined && { key: r.key as string }), from: r.from as string[] })); else delete out.payloadKeys;
   } else delete out.payloadKeys;
   if ("logo" in raw) { const l = cleanLogo(raw.logo); if (l) out.logo = l; else delete out.logo; }

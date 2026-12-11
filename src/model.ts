@@ -155,7 +155,7 @@ export interface Style {
   textColor?: string; bandColor?: string; bandText?: string; borderColor?: string;
 }
 /** A whole form. */
-/** One row of the `payloadKeys` table: the payload key `key` takes the answers of the boxes `from` (joined with a space, blank ones skipped); those boxes leave the payload. A row with no `key` only removes its boxes. */
+/** One row of the `payloadKeys` table: the payload key `key` takes the answers of the boxes `from` (one box: its answer as it is, a plain rename; several: joined with a space, blank ones skipped); those boxes leave the payload. A row with no `key` only removes its boxes. */
 export interface PayloadKey { key?: string; from: string[] }
 
 /** One row of an attached form's table: its boxes `to` are filled from this form's box `from` (pdfbuild/attach.js reads the table; no row is code). */

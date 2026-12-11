@@ -23,7 +23,7 @@
     "x": 34.02,
     "y": 723.06,
     "w": 528.9,
-    "h": 593.92,
+    "h": 640.4,
     "edges": "trbl"
    }
   },
@@ -1968,599 +1968,42 @@
    "title": "",
    "fields": [
     {
-     "id": "shipment_from",
-     "label": "",
-     "kind": "select",
-     "options": [
-      "Port of Loading / Airport of Departure",
-      "Dispatch from",
-      "Place of Taking in charge",
-      "Place of Receipt"
-     ],
-     "ask": "Shipment from",
-     "at": {
-      "x": 0,
-      "y": 1.89,
-      "w": 121.4
-     }
-    }
-   ],
-   "frame": {
-    "page": 0,
-    "x": 34.96,
-    "y": 413.92,
-    "w": 124.23,
-    "h": 77.01,
-    "edges": "r"
-   }
-  },
-  {
-   "title": "",
-   "fields": [
-    {
-     "id": "shipment_from_receipt",
-     "label": "",
-     "kind": "text",
-     "max": 35,
-     "showIf": [
-      {
-       "field": "shipment_from",
-       "values": [
-        "Place of Receipt"
-       ]
-      }
-     ],
-     "with": "shipment_from_receipt_2",
-     "total": 65,
-     "ask": "Place of Receipt",
-     "at": {
-      "x": 0,
-      "y": 9.92,
-      "w": 121.01
-     }
-    },
-    {
-     "id": "shipment_from_receipt_2",
-     "label": "",
-     "kind": "text",
-     "showIf": [
-      {
-       "field": "shipment_from",
-       "values": [
-        "Place of Receipt"
-       ]
-      }
-     ],
-     "with": "shipment_from_receipt",
-     "total": 65,
-     "needs": "shipment_from_receipt",
-     "max": 35,
-     "ask": "Place of Receipt (line 2)",
-     "at": {
-      "x": 0.31,
-      "y": 19.84,
-      "w": 121.01
-     }
-    }
-   ],
-   "frame": {
-    "page": 0,
-    "x": 34.96,
-    "y": 400.69,
-    "w": 121.33,
-    "h": 31.18
-   }
-  },
-  {
-   "title": "",
-   "fields": [
-    {
-     "id": "shipment_from_place",
-     "label": "",
-     "kind": "text",
-     "max": 35,
-     "showIf": [
-      {
-       "field": "shipment_from",
-       "values": [
-        "Place of Taking in charge"
-       ]
-      }
-     ],
-     "with": "shipment_from_place_2",
-     "total": 65,
-     "ask": "Place of Taking in Charge",
-     "at": {
-      "x": 0,
-      "y": 12.13,
-      "w": 121.01
-     }
-    },
-    {
-     "id": "shipment_from_place_2",
-     "label": "",
-     "kind": "text",
-     "showIf": [
-      {
-       "field": "shipment_from",
-       "values": [
-        "Place of Taking in charge"
-       ]
-      }
-     ],
-     "with": "shipment_from_place",
-     "total": 65,
-     "needs": "shipment_from_place",
-     "max": 35,
-     "ask": "Place of Taking in Charge (line 2)",
-     "at": {
-      "x": 0,
-      "y": 22.79,
-      "w": 121.01
-     }
-    }
-   ],
-   "frame": {
-    "page": 0,
-    "x": 34.96,
-    "y": 400.69,
-    "w": 122.68,
-    "h": 34.55
-   }
-  },
-  {
-   "title": "",
-   "fields": [
-    {
-     "id": "shipment_from_dispatch",
-     "label": "",
-     "kind": "text",
-     "max": 35,
-     "showIf": [
-      {
-       "field": "shipment_from",
-       "values": [
-        "Dispatch from"
-       ]
-      }
-     ],
-     "with": "shipment_from_dispatch_2",
-     "total": 65,
-     "ask": "Dispatch from",
-     "at": {
-      "x": 0,
-      "y": 9.92,
-      "w": 121.01
-     }
-    },
-    {
-     "id": "shipment_from_dispatch_2",
-     "label": "",
-     "kind": "text",
-     "showIf": [
-      {
-       "field": "shipment_from",
-       "values": [
-        "Dispatch from"
-       ]
-      }
-     ],
-     "with": "shipment_from_dispatch",
-     "total": 65,
-     "needs": "shipment_from_dispatch",
-     "max": 35,
-     "ask": "Dispatch from (line 2)",
-     "at": {
-      "x": 0,
-      "y": 19.84,
-      "w": 121.01
-     }
-    }
-   ],
-   "frame": {
-    "page": 0,
-    "x": 34.96,
-    "y": 400.69,
-    "w": 121.77,
-    "h": 31.18
-   }
-  },
-  {
-   "title": "",
-   "fields": [
-    {
      "id": "shipment_from_port",
      "label": "",
      "kind": "text",
      "max": 35,
-     "showIf": [
-      {
-       "field": "shipment_from",
-       "values": [
-        "Port of Loading / Airport of Departure",
-        "Place of Taking in charge",
-        "Place of Receipt"
-       ]
-      }
-     ],
-     "move": {
-      "when": [
-       {
-        "field": "shipment_from",
-        "values": [
-         "Port of Loading / Airport of Departure"
-        ]
-       }
-      ],
-      "dy": 34.58
-     },
      "with": "shipment_from_port_2",
      "total": 65,
      "ask": "Port of Loading / Airport of Departure",
      "at": {
-      "x": 0,
-      "y": 8.45,
-      "w": 121.01
+      "x": 0.94,
+      "y": 9.92,
+      "w": 251.52
      }
     },
     {
      "id": "shipment_from_port_2",
      "label": "",
      "kind": "text",
-     "showIf": [
-      {
-       "field": "shipment_from",
-       "values": [
-        "Port of Loading / Airport of Departure",
-        "Place of Taking in charge",
-        "Place of Receipt"
-       ]
-      }
-     ],
-     "move": {
-      "when": [
-       {
-        "field": "shipment_from",
-        "values": [
-         "Port of Loading / Airport of Departure"
-        ]
-       }
-      ],
-      "dy": 34.58
-     },
      "with": "shipment_from_port",
      "total": 65,
      "needs": "shipment_from_port",
      "max": 35,
      "ask": "Port of Loading / Airport of Departure (line 2)",
      "at": {
-      "x": 0,
-      "y": 19.11,
-      "w": 121.01
-     }
-    }
-   ],
-   "frame": {
-    "page": 0,
-    "x": 34.96,
-    "y": 366.1,
-    "w": 124.46,
-    "h": 29.15
-   }
-  },
-  {
-   "title": "",
-   "fields": [
-    {
-     "id": "shipment_from_airport",
-     "label": "",
-     "kind": "text",
-     "max": 35,
-     "showIf": [
-      {
-       "field": "shipment_from",
-       "values": [
-        "Airport of Departure"
-       ]
-      }
-     ],
-     "with": "shipment_from_airport_2",
-     "total": 65,
-     "ask": "Airport of Departure",
-     "at": {
-      "x": 0,
-      "y": 9.92,
-      "w": 121.01
-     }
-    },
-    {
-     "id": "shipment_from_airport_2",
-     "label": "",
-     "kind": "text",
-     "showIf": [
-      {
-       "field": "shipment_from",
-       "values": [
-        "Airport of Departure"
-       ]
-      }
-     ],
-     "with": "shipment_from_airport",
-     "total": 65,
-     "needs": "shipment_from_airport",
-     "max": 35,
-     "ask": "Airport of Departure (line 2)",
-     "at": {
-      "x": 0,
+      "x": 0.94,
       "y": 19.84,
-      "w": 121.01
+      "w": 251.52
      }
     }
    ],
    "frame": {
     "page": 0,
-    "x": 34.96,
-    "y": 400.69,
-    "w": 121.74,
-    "h": 31.18
-   }
-  },
-  {
-   "title": "",
-   "fields": [
-    {
-     "id": "shipment_to",
-     "label": "",
-     "kind": "select",
-     "options": [
-      "Port of Discharge / Airport of Destination",
-      "For Transportation to",
-      "Place of Final Destination",
-      "Place of Delivery"
-     ],
-     "ask": "Shipment to",
-     "at": {
-      "x": 0,
-      "y": 1.89,
-      "w": 127.56
-     }
-    }
-   ],
-   "frame": {
-    "page": 0,
-    "x": 158.85,
-    "y": 414.1,
-    "w": 133.23,
-    "h": 77.05,
+    "x": 34.02,
+    "y": 413.92,
+    "w": 257.53,
+    "h": 31.0,
     "edges": "r"
-   }
-  },
-  {
-   "title": "",
-   "fields": [
-    {
-     "id": "shipment_to_transport",
-     "label": "",
-     "kind": "text",
-     "max": 35,
-     "showIf": [
-      {
-       "field": "shipment_to",
-       "values": [
-        "For Transportation to"
-       ]
-      }
-     ],
-     "with": "shipment_to_transport_2",
-     "total": 65,
-     "ask": "For Transportation to",
-     "at": {
-      "x": 1.42,
-      "y": 8.98,
-      "w": 127.51
-     }
-    },
-    {
-     "id": "shipment_to_transport_2",
-     "label": "",
-     "kind": "text",
-     "showIf": [
-      {
-       "field": "shipment_to",
-       "values": [
-        "For Transportation to"
-       ]
-      }
-     ],
-     "with": "shipment_to_transport",
-     "total": 65,
-     "needs": "shipment_to_transport",
-     "max": 35,
-     "ask": "For Transportation to (line 2)",
-     "at": {
-      "x": 1.42,
-      "y": 19.37,
-      "w": 127.51
-     }
-    }
-   ],
-   "frame": {
-    "page": 0,
-    "x": 158.85,
-    "y": 400.87,
-    "w": 128.94,
-    "h": 31.18
-   }
-  },
-  {
-   "title": "",
-   "fields": [
-    {
-     "id": "shipment_to_airport",
-     "label": "",
-     "kind": "text",
-     "max": 35,
-     "showIf": [
-      {
-       "field": "shipment_to",
-       "values": [
-        "Destination"
-       ]
-      }
-     ],
-     "with": "shipment_to_airport_2",
-     "total": 65,
-     "ask": "Airport of Destination",
-     "at": {
-      "x": 1.42,
-      "y": 8.98,
-      "w": 127.51
-     }
-    },
-    {
-     "id": "shipment_to_airport_2",
-     "label": "",
-     "kind": "text",
-     "showIf": [
-      {
-       "field": "shipment_to",
-       "values": [
-        "Destination"
-       ]
-      }
-     ],
-     "with": "shipment_to_airport",
-     "total": 65,
-     "needs": "shipment_to_airport",
-     "max": 35,
-     "ask": "Airport of Destination (line 2)",
-     "at": {
-      "x": 1.42,
-      "y": 19.37,
-      "w": 127.51
-     }
-    }
-   ],
-   "frame": {
-    "page": 0,
-    "x": 158.85,
-    "y": 400.87,
-    "w": 128.94,
-    "h": 31.18
-   }
-  },
-  {
-   "title": "",
-   "fields": [
-    {
-     "id": "shipment_to_place",
-     "label": "",
-     "kind": "text",
-     "max": 35,
-     "showIf": [
-      {
-       "field": "shipment_to",
-       "values": [
-        "Place of Final Destination"
-       ]
-      }
-     ],
-     "with": "shipment_to_place_2",
-     "total": 65,
-     "ask": "Place of Final Destination",
-     "at": {
-      "x": 1.42,
-      "y": 13.4,
-      "w": 127.51
-     }
-    },
-    {
-     "id": "shipment_to_place_2",
-     "label": "",
-     "kind": "text",
-     "showIf": [
-      {
-       "field": "shipment_to",
-       "values": [
-        "Place of Final Destination"
-       ]
-      }
-     ],
-     "with": "shipment_to_place",
-     "total": 65,
-     "needs": "shipment_to_place",
-     "max": 35,
-     "ask": "Place of Final Destination (line 2)",
-     "at": {
-      "x": 1.42,
-      "y": 23.05,
-      "w": 127.51
-     }
-    }
-   ],
-   "frame": {
-    "page": 0,
-    "x": 158.85,
-    "y": 400.87,
-    "w": 128.94,
-    "h": 32.98
-   }
-  },
-  {
-   "title": "",
-   "fields": [
-    {
-     "id": "shipment_to_delivery",
-     "label": "",
-     "kind": "text",
-     "max": 35,
-     "showIf": [
-      {
-       "field": "shipment_to",
-       "values": [
-        "Place of Delivery"
-       ]
-      }
-     ],
-     "with": "shipment_to_delivery_2",
-     "total": 65,
-     "ask": "Place of Delivery",
-     "at": {
-      "x": 1.42,
-      "y": 8.98,
-      "w": 127.51
-     }
-    },
-    {
-     "id": "shipment_to_delivery_2",
-     "label": "",
-     "kind": "text",
-     "showIf": [
-      {
-       "field": "shipment_to",
-       "values": [
-        "Place of Delivery"
-       ]
-      }
-     ],
-     "with": "shipment_to_delivery",
-     "total": 65,
-     "needs": "shipment_to_delivery",
-     "max": 35,
-     "ask": "Place of Delivery (line 2)",
-     "at": {
-      "x": 1.42,
-      "y": 19.37,
-      "w": 127.51
-     }
-    }
-   ],
-   "frame": {
-    "page": 0,
-    "x": 158.85,
-    "y": 400.87,
-    "w": 128.94,
-    "h": 31.18
    }
   },
   {
@@ -2571,79 +2014,122 @@
      "label": "",
      "kind": "text",
      "max": 35,
-     "showIf": [
-      {
-       "field": "shipment_to",
-       "values": [
-        "Port of Discharge / Airport of Destination",
-        "Place of Final Destination",
-        "Place of Delivery"
-       ]
-      }
-     ],
-     "move": {
-      "when": [
-       {
-        "field": "shipment_to",
-        "values": [
-         "Port of Discharge / Airport of Destination"
-        ]
-       }
-      ],
-      "dy": 34.58
-     },
      "with": "shipment_to_port_2",
      "total": 65,
      "ask": "Port of Discharge / Airport of Destination",
      "at": {
-      "x": 1.42,
-      "y": 8.98,
-      "w": 127.51
+      "x": 0.94,
+      "y": 9.92,
+      "w": 251.52
      }
     },
     {
      "id": "shipment_to_port_2",
      "label": "",
      "kind": "text",
-     "showIf": [
-      {
-       "field": "shipment_to",
-       "values": [
-        "Port of Discharge / Airport of Destination",
-        "Place of Final Destination",
-        "Place of Delivery"
-       ]
-      }
-     ],
-     "move": {
-      "when": [
-       {
-        "field": "shipment_to",
-        "values": [
-         "Port of Discharge / Airport of Destination"
-        ]
-       }
-      ],
-      "dy": 34.58
-     },
      "with": "shipment_to_port",
      "total": 65,
      "needs": "shipment_to_port",
      "max": 35,
      "ask": "Port of Discharge / Airport of Destination (line 2)",
      "at": {
-      "x": 1.42,
-      "y": 19.37,
-      "w": 127.51
+      "x": 0.94,
+      "y": 19.84,
+      "w": 251.52
      }
     }
    ],
    "frame": {
     "page": 0,
-    "x": 158.85,
-    "y": 366.29,
-    "w": 133.7,
-    "h": 31.18
+    "x": 34.02,
+    "y": 382.92,
+    "w": 257.53,
+    "h": 31.0,
+    "edges": "r"
+   }
+  },
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "shipment_from_place",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "with": "shipment_from_place_2",
+     "total": 65,
+     "ask": "Place of Taking in Charge / Place of Receipt / Dispatch From",
+     "at": {
+      "x": 0.94,
+      "y": 9.92,
+      "w": 251.52
+     }
+    },
+    {
+     "id": "shipment_from_place_2",
+     "label": "",
+     "kind": "text",
+     "with": "shipment_from_place",
+     "total": 65,
+     "needs": "shipment_from_place",
+     "max": 35,
+     "ask": "Place of Taking in Charge / Place of Receipt / Dispatch From (line 2)",
+     "at": {
+      "x": 0.94,
+      "y": 19.84,
+      "w": 251.52
+     }
+    }
+   ],
+   "frame": {
+    "page": 0,
+    "x": 34.02,
+    "y": 351.92,
+    "w": 257.53,
+    "h": 31.0,
+    "edges": "r"
+   }
+  },
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "shipment_to_place",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "with": "shipment_to_place_2",
+     "total": 65,
+     "ask": "Place of Final Destination / Place of Delivery / For Transportation To",
+     "at": {
+      "x": 0.94,
+      "y": 9.92,
+      "w": 251.52
+     }
+    },
+    {
+     "id": "shipment_to_place_2",
+     "label": "",
+     "kind": "text",
+     "with": "shipment_to_place",
+     "total": 65,
+     "needs": "shipment_to_place",
+     "max": 35,
+     "ask": "Place of Final Destination / Place of Delivery / For Transportation To (line 2)",
+     "at": {
+      "x": 0.94,
+      "y": 19.84,
+      "w": 251.52
+     }
+    }
+   ],
+   "frame": {
+    "page": 0,
+    "x": 34.02,
+    "y": 320.92,
+    "w": 257.53,
+    "h": 31.0,
+    "edges": "r"
    }
   },
   {
@@ -2667,7 +2153,7 @@
     "x": 292.01,
     "y": 399.38,
     "w": 96.49,
-    "h": 55.88
+    "h": 102.36
    }
   },
   {
@@ -2692,7 +2178,7 @@
     "x": 388.12,
     "y": 399.54,
     "w": 96.38,
-    "h": 62.63,
+    "h": 109.11,
     "edges": "rl"
    }
   },
@@ -2720,7 +2206,7 @@
     "x": 484.8,
     "y": 399.38,
     "w": 76.54,
-    "h": 55.88
+    "h": 102.36
    }
   },
   {
@@ -2944,7 +2430,7 @@
    "frame": {
     "page": 0,
     "x": 34.02,
-    "y": 336.4,
+    "y": 289.92,
     "w": 527.24,
     "h": 119.02,
     "edges": "tb"
@@ -3010,7 +2496,7 @@
    "frame": {
     "page": 0,
     "x": 34.02,
-    "y": 335.15,
+    "y": 288.67,
     "w": 527.11,
     "h": 14.17,
     "edges": "b"
@@ -3148,7 +2634,7 @@
    "frame": {
     "page": 0,
     "x": 34.2,
-    "y": 318.13,
+    "y": 271.65,
     "w": 527.11,
     "h": 17.84,
     "edges": "b"
@@ -3160,7 +2646,7 @@
    "frame": {
     "page": 0,
     "x": 34.02,
-    "y": 299.55,
+    "y": 253.07,
     "w": 527.11,
     "h": 12.59,
     "edges": "b"
@@ -3300,7 +2786,7 @@
    "frame": {
     "page": 0,
     "x": 34.2,
-    "y": 248.79,
+    "y": 202.31,
     "w": 527.11,
     "h": 29.92,
     "edges": "tb"
@@ -3451,7 +2937,7 @@
    "frame": {
     "page": 0,
     "x": 34.46,
-    "y": 217.5,
+    "y": 171.02,
     "w": 527.24,
     "h": 24.66,
     "edges": "b"
@@ -3521,7 +3007,7 @@
    "frame": {
     "page": 0,
     "x": 34.2,
-    "y": 194.05,
+    "y": 147.57,
     "w": 527.11,
     "h": 36.07,
     "edges": "b"
@@ -3593,7 +3079,7 @@
    "frame": {
     "page": 0,
     "x": 306.82,
-    "y": 172.72,
+    "y": 126.24,
     "w": 254.09,
     "h": 11.87
    }
@@ -3749,7 +3235,7 @@
    "frame": {
     "page": 0,
     "x": 34.96,
-    "y": 155.14,
+    "y": 108.66,
     "w": 527.4,
     "h": 21.4
    }
@@ -4008,12 +3494,12 @@
     }
    ],
    "frame": {
-    "page": 0,
+    "page": 1,
     "x": 34.02,
-    "y": 129.14,
+    "y": 761.6,
     "w": 527.81,
     "h": 49.55,
-    "edges": "b"
+    "edges": "tb"
    }
   },
   {
@@ -4082,9 +3568,9 @@
     }
    ],
    "frame": {
-    "page": 0,
+    "page": 1,
     "x": 34.02,
-    "y": 79.59,
+    "y": 712.05,
     "w": 527.24,
     "h": 28.7,
     "edges": "b"
@@ -4095,7 +3581,7 @@
    "frame": {
     "page": 1,
     "x": 34.02,
-    "y": 761.6,
+    "y": 683.35,
     "w": 527.81,
     "h": 13.5,
     "edges": "t"
@@ -4137,7 +3623,7 @@
    "frame": {
     "page": 1,
     "x": 34.02,
-    "y": 748.1,
+    "y": 669.85,
     "w": 527.81,
     "h": 46.77,
     "edges": "tb"
@@ -4163,7 +3649,7 @@
    "frame": {
     "page": 1,
     "x": 34.02,
-    "y": 701.33,
+    "y": 623.08,
     "w": 527.81,
     "h": 46.77,
     "edges": "tb"
@@ -4175,7 +3661,7 @@
    "frame": {
     "page": 1,
     "x": 34.02,
-    "y": 654.56,
+    "y": 576.31,
     "w": 527.8,
     "h": 103.56,
     "edges": "tb"
@@ -4252,7 +3738,7 @@
    "frame": {
     "page": 1,
     "x": 34.02,
-    "y": 654.56,
+    "y": 576.31,
     "w": 257.46,
     "h": 40.54,
     "edges": "b"
@@ -4329,7 +3815,7 @@
    "frame": {
     "page": 1,
     "x": 34.2,
-    "y": 613.48,
+    "y": 535.23,
     "w": 256.92,
     "h": 25.15
    }
@@ -4454,7 +3940,7 @@
    "frame": {
     "page": 1,
     "x": 292.01,
-    "y": 653.66,
+    "y": 575.41,
     "w": 270.18,
     "h": 102.66,
     "edges": "l"
@@ -4491,7 +3977,7 @@
    "frame": {
     "page": 1,
     "x": 293.39,
-    "y": 652.44,
+    "y": 574.19,
     "w": 266.46,
     "h": 21.26,
     "edges": "b"
@@ -4538,7 +4024,7 @@
    "frame": {
     "page": 1,
     "x": 34.2,
-    "y": 582.06,
+    "y": 503.81,
     "w": 259.79,
     "h": 24.09,
     "edges": "t"
@@ -4563,7 +4049,7 @@
    "frame": {
     "page": 1,
     "x": 292.2,
-    "y": 549.86,
+    "y": 471.61,
     "w": 268.82,
     "h": 97.17,
     "edges": "l"
@@ -4576,7 +4062,7 @@
    "frame": {
     "page": 1,
     "x": 299.28,
-    "y": 540.52,
+    "y": 462.27,
     "w": 34.02,
     "h": 25.51
    }
@@ -4882,230 +4368,52 @@
    "layer": 11
   },
   {
-   "text": "Place of Receipt:",
+   "text": "Port of Loading / Airport of Departure",
    "frame": {
     "page": 0,
     "x": 34.96,
-    "y": 400.69,
-    "w": 118.49,
+    "y": 413.92,
+    "w": 250,
     "h": 9.92,
     "size": 7
    },
-   "layer": 13,
-   "showIf": [
-    {
-     "field": "shipment_from",
-     "values": [
-      "Place of Receipt"
-     ]
-    }
-   ]
+   "layer": 12
+  },
+  {
+   "text": "Port of Discharge / Airport of Destination",
+   "frame": {
+    "page": 0,
+    "x": 34.96,
+    "y": 382.92,
+    "w": 250,
+    "h": 9.92,
+    "size": 7
+   },
+   "layer": 13
   },
   {
    "text": "Place of Taking in Charge / Place of Receipt / Dispatch From",
    "frame": {
     "page": 0,
     "x": 34.96,
-    "y": 400.69,
-    "w": 122.68,
-    "h": 16.77,
-    "size": 6
-   },
-   "layer": 14,
-   "showIf": [
-    {
-     "field": "shipment_from",
-     "values": [
-      "Place of Taking in charge"
-     ]
-    }
-   ]
-  },
-  {
-   "text": "Dispatch from:",
-   "frame": {
-    "page": 0,
-    "x": 34.96,
-    "y": 400.69,
-    "w": 118.49,
+    "y": 351.92,
+    "w": 250,
     "h": 9.92,
     "size": 7
    },
-   "layer": 15,
-   "showIf": [
-    {
-     "field": "shipment_from",
-     "values": [
-      "Dispatch from"
-     ]
-    }
-   ]
-  },
-  {
-   "text": "Port of Loading / Airport of Departure:",
-   "frame": {
-    "page": 0,
-    "x": 34.96,
-    "y": 366.1,
-    "w": 121.89,
-    "h": 9.92,
-    "size": 7
-   },
-   "layer": 16,
-   "showIf": [
-    {
-     "field": "shipment_from",
-     "values": [
-      "Port of Loading / Airport of Departure",
-      "Place of Taking in charge",
-      "Place of Receipt"
-     ]
-    }
-   ],
-   "move": {
-    "when": [
-     {
-      "field": "shipment_from",
-      "values": [
-       "Port of Loading / Airport of Departure"
-      ]
-     }
-    ],
-    "dy": 34.58
-   }
-  },
-  {
-   "text": "Airport of Departure:",
-   "frame": {
-    "page": 0,
-    "x": 34.96,
-    "y": 400.69,
-    "w": 118.49,
-    "h": 9.92,
-    "size": 7
-   },
-   "layer": 17,
-   "showIf": [
-    {
-     "field": "shipment_from",
-     "values": [
-      "Airport of Departure"
-     ]
-    }
-   ]
-  },
-  {
-   "text": "For Transportation to:",
-   "frame": {
-    "page": 0,
-    "x": 160.28,
-    "y": 400.87,
-    "w": 93.54,
-    "h": 9.92,
-    "size": 7
-   },
-   "layer": 19,
-   "showIf": [
-    {
-     "field": "shipment_to",
-     "values": [
-      "For Transportation to"
-     ]
-    }
-   ]
-  },
-  {
-   "text": "Airport of Destination:",
-   "frame": {
-    "page": 0,
-    "x": 160.28,
-    "y": 400.87,
-    "w": 93.54,
-    "h": 9.92,
-    "size": 7
-   },
-   "layer": 20,
-   "showIf": [
-    {
-     "field": "shipment_to",
-     "values": [
-      "Destination"
-     ]
-    }
-   ]
+   "layer": 14
   },
   {
    "text": "Place of Final Destination / Place of Delivery / For Transportation To",
    "frame": {
     "page": 0,
-    "x": 160.28,
-    "y": 400.87,
-    "w": 127.51,
-    "h": 16.77,
-    "size": 6
-   },
-   "layer": 21,
-   "showIf": [
-    {
-     "field": "shipment_to",
-     "values": [
-      "Place of Final Destination"
-     ]
-    }
-   ]
-  },
-  {
-   "text": "Place of Delivery:",
-   "frame": {
-    "page": 0,
-    "x": 160.28,
-    "y": 400.87,
-    "w": 93.54,
+    "x": 34.96,
+    "y": 320.92,
+    "w": 250,
     "h": 9.92,
     "size": 7
    },
-   "layer": 22,
-   "showIf": [
-    {
-     "field": "shipment_to",
-     "values": [
-      "Place of Delivery"
-     ]
-    }
-   ]
-  },
-  {
-   "text": "Port of Discharge / Airport of Destination:",
-   "frame": {
-    "page": 0,
-    "x": 160.28,
-    "y": 366.29,
-    "w": 132.28,
-    "h": 9.92,
-    "size": 7
-   },
-   "layer": 23,
-   "showIf": [
-    {
-     "field": "shipment_to",
-     "values": [
-      "Port of Discharge / Airport of Destination",
-      "Place of Final Destination",
-      "Place of Delivery"
-     ]
-    }
-   ],
-   "move": {
-    "when": [
-     {
-      "field": "shipment_to",
-      "values": [
-       "Port of Discharge / Airport of Destination"
-      ]
-     }
-    ],
-    "dy": 34.58
-   }
+   "layer": 15
   },
   {
    "text": "Latest shipment date:",
@@ -5117,7 +4425,7 @@
     "h": 11.09,
     "size": 7
    },
-   "layer": 24
+   "layer": 16
   },
   {
    "text": "Date of expiry: *",
@@ -5129,7 +4437,7 @@
     "h": 11.34,
     "size": 7
    },
-   "layer": 25
+   "layer": 17
   },
   {
    "text": "(in beneficiary's country):",
@@ -5141,7 +4449,7 @@
     "h": 9.72,
     "size": 6
    },
-   "layer": 25
+   "layer": 17
   },
   {
    "text": "Presentation Period:",
@@ -5153,151 +4461,151 @@
     "h": 11.34,
     "size": 7
    },
-   "layer": 26
+   "layer": 18
   },
   {
    "text": "This is a back-to-back DC to be issued against the master credit no.",
    "frame": {
     "page": 0,
     "x": 52.99,
-    "y": 334.83,
+    "y": 288.35,
     "w": 212.93,
     "h": 9.92,
     "size": 7
    },
-   "layer": 28
+   "layer": 20
   },
   {
    "text": "issue by",
    "frame": {
     "page": 0,
     "x": 351.5,
-    "y": 334.83,
+    "y": 288.35,
     "w": 28.51,
     "h": 9.92,
     "size": 7
    },
-   "layer": 28
+   "layer": 20
   },
   {
    "text": "(the \"Master DC\").",
    "frame": {
     "page": 0,
     "x": 496.06,
-    "y": 334.83,
+    "y": 288.35,
     "w": 61.32,
     "h": 9.92,
     "size": 7
    },
-   "layer": 28
+   "layer": 20
   },
   {
    "text": "Date",
    "frame": {
     "page": 0,
     "x": 454.72,
-    "y": 314.62,
+    "y": 268.14,
     "w": 22.58,
     "h": 9.92,
     "size": 6
    },
-   "layer": 29
+   "layer": 21
   },
   {
    "text": "(if not specify, notify party is considered to be applicant)",
    "frame": {
     "page": 0,
     "x": 192.8,
-    "y": 256.87,
+    "y": 210.39,
     "w": 204.09,
     "h": 9.43,
     "size": 6
    },
-   "layer": 29
+   "layer": 21
   },
   {
    "text": "Documents Required:",
    "frame": {
     "page": 0,
     "x": 37.47,
-    "y": 298.07,
+    "y": 251.59,
     "w": 101.66,
     "h": 9.92,
     "size": 7
    },
-   "layer": 30
+   "layer": 22
   },
   {
    "text": "(if not specify, notify party is considered to be applicant)",
    "frame": {
     "page": 0,
     "x": 192.94,
-    "y": 228.48,
+    "y": 182.0,
     "w": 204.09,
     "h": 9.38,
     "size": 6
    },
-   "layer": 31
+   "layer": 23
   },
   {
    "text": "signed by beneficiary made out to applicant and countersigned by",
    "frame": {
     "page": 0,
     "x": 275.4,
-    "y": 216.08,
+    "y": 169.6,
     "w": 264.51,
     "h": 9.92,
     "size": 7
    },
-   "layer": 32
+   "layer": 24
   },
   {
    "text": "of our signatories, whose signature(s)",
    "frame": {
     "page": 0,
     "x": 125.16,
-    "y": 204.74,
+    "y": 158.26,
     "w": 155.91,
     "h": 9.92,
     "size": 7
    },
-   "layer": 32
+   "layer": 24
   },
   {
    "text": "to be verified by DBS Bank Ltd.",
    "frame": {
     "page": 0,
     "x": 320.78,
-    "y": 204.74,
+    "y": 158.26,
     "w": 103.46,
     "h": 9.92,
     "size": 7
    },
-   "layer": 32
+   "layer": 24
   },
   {
    "text": "in Singapore in the currency of the credit covering, Institute Cargo Clauses (A), Institute War Clauses, Institute Strikes Clauses/Strikes, Riots and Civil Commotion.",
    "frame": {
     "page": 0,
     "x": 51.21,
-    "y": 182.54,
+    "y": 136.06,
     "w": 505.88,
     "h": 9.92,
     "size": 7
    },
-   "layer": 33
+   "layer": 25
   },
   {
    "text": "For FOB/CFR/FCA/CPT:",
    "frame": {
     "page": 0,
     "x": 51.21,
-    "y": 172.15,
+    "y": 125.67,
     "w": 79.83,
     "h": 9.92,
     "size": 7
    },
-   "layer": 33,
+   "layer": 25,
    "showIf": [
     {
      "field": "price_basis",
@@ -5315,144 +4623,144 @@
    "frame": {
     "page": 0,
     "x": 51.97,
-    "y": 144.74,
+    "y": 98.26,
     "w": 62.36,
     "h": 9.92,
     "size": 7
    },
-   "layer": 35
+   "layer": 27
   },
   {
    "text": "Goods Description: If space is insufficient, please submit additional information as an attachment (with Company's stamp and signed by authorised signors) *",
    "frame": {
     "page": 1,
     "x": 34.02,
-    "y": 748.1,
+    "y": 669.85,
     "w": 521.57,
     "h": 18.28,
     "size": 7
    },
-   "layer": 38
+   "layer": 30
   },
   {
    "text": "Additional Conditions: If space is insufficient, please submit additional information as an attachment (with Company's stamp and signed by authorised signors) *",
    "frame": {
     "page": 1,
     "x": 34.02,
-    "y": 701.33,
+    "y": 623.08,
     "w": 521.57,
     "h": 18.28,
     "size": 7
    },
-   "layer": 39
+   "layer": 31
   },
   {
    "text": "DC Issuing Bank's country)",
    "frame": {
     "page": 1,
     "x": 65.2,
-    "y": 624.54,
+    "y": 546.29,
     "w": 133.23,
     "h": 7.09,
     "size": 7
    },
-   "layer": 41
+   "layer": 33
   },
   {
    "text": "Confirmation charges: *",
    "frame": {
     "page": 1,
     "x": 51.21,
-    "y": 598.03,
+    "y": 519.78,
     "w": 94.69,
     "h": 9.92,
     "size": 7
    },
-   "layer": 42
+   "layer": 34
   },
   {
    "text": "for 100% value of all documentary presentations made in compliance with this DC but where there are discrepancies, we hereby agree to waive all such discrepancies.",
    "frame": {
     "page": 1,
     "x": 295.56,
-    "y": 570.44,
+    "y": 492.19,
     "w": 266.62,
     "h": 19.49,
     "size": 6
    },
-   "layer": 43
+   "layer": 35
   },
   {
    "text": "(type of currency), or",
    "frame": {
     "page": 1,
     "x": 326.01,
-    "y": 593.93,
+    "y": 515.68,
     "w": 0,
     "h": 11.34,
     "size": 7
    },
-   "layer": 43
+   "layer": 35
   },
   {
    "text": "We authorise you to debit DC amount in full from our account no.",
    "frame": {
     "page": 1,
     "x": 308.13,
-    "y": 652.44,
+    "y": 574.19,
     "w": 203.99,
     "h": 9.92,
     "size": 7
    },
-   "layer": 44
+   "layer": 36
   },
   {
    "text": "for advance payment.",
    "frame": {
     "page": 1,
     "x": 450.62,
-    "y": 643.77,
+    "y": 565.52,
     "w": 85.04,
     "h": 9.92,
     "size": 7
    },
-   "layer": 44
+   "layer": 36
   },
   {
    "text": "no. *",
    "frame": {
     "page": 1,
     "x": 53.73,
-    "y": 568.85,
+    "y": 490.6,
     "w": 94.69,
     "h": 9.92,
     "size": 7
    },
-   "layer": 45
+   "layer": 37
   },
   {
    "text": "We request you to issue your irrevocable documentary credit in accordance with the above instructions. We agree to be bound by your prevailing General Banking Terms and Conditions, applicable Jurisdiction Schedules and Trade Services Schedule (each as may be amended, supplemented, substituted and/or replaced from time to time). We confirm that we have been given such prevailing terms [or accessed them, where published, at go.dbs.com/gbtc] and have reviewed them.\nWe further confirm that we agree to each declaration of trust and trust receipt set out in Clauses 10.5 and 11 of the Trade Services Schedule relating to this Trade Service (if any) or any other Trade Service, and whether such Trade Services are provided to us before, on or after the date of this Form.",
    "frame": {
     "page": 1,
     "x": 37.79,
-    "y": 546.9,
+    "y": 468.65,
     "w": 253.22,
     "h": 94.22,
     "size": 6.5
    },
-   "layer": 45
+   "layer": 37
   },
   {
    "text": "S.V.",
    "frame": {
     "page": 1,
     "x": 307.79,
-    "y": 532.02,
+    "y": 453.77,
     "w": 19.84,
     "h": 11.34,
     "size": 8
    },
-   "layer": 47
+   "layer": 39
   },
   {
    "text": "SINGAPORE\nTelephone: 1800 222 2200",
@@ -5464,7 +4772,7 @@
     "h": 18.43,
     "size": 6
    },
-   "layer": 48
+   "layer": 40
   },
   {
    "text": "DBS BANK LTD\nTRADE SERVICES",
@@ -5476,7 +4784,7 @@
     "h": 19.84,
     "size": 6.5
    },
-   "layer": 48
+   "layer": 40
   },
   {
    "text": "ORIGINAL COPY",
@@ -5489,7 +4797,7 @@
     "size": 7,
     "bold": true
    },
-   "layer": 48
+   "layer": 40
   },
   {
    "text": "Irrevocable Documentary Credit Application",
@@ -5502,7 +4810,7 @@
     "size": 11,
     "bold": true
    },
-   "layer": 48
+   "layer": 40
   },
   {
    "text": "* Mandatory",
@@ -5514,7 +4822,7 @@
     "h": 9.92,
     "size": 6
    },
-   "layer": 48
+   "layer": 40
   },
   {
    "text": "Co. Reg. No. 196800306E\n(10/23) TSS",
@@ -5526,7 +4834,7 @@
     "h": 17.01,
     "size": 7
    },
-   "layer": 48
+   "layer": 40
   },
   {
    "text": "Page 1 of 3",
@@ -5538,7 +4846,7 @@
     "h": 11.34,
     "size": 8
    },
-   "layer": 48
+   "layer": 40
   },
   {
    "text": "Page 2 of 3",
@@ -5550,7 +4858,7 @@
     "h": 11.34,
     "size": 8
    },
-   "layer": 48
+   "layer": 40
   },
   {
    "text": "SINGAPORE\nTelephone: 1800 222 2200",
@@ -5562,7 +4870,7 @@
     "h": 18.43,
     "size": 6
    },
-   "layer": 48
+   "layer": 40
   },
   {
    "text": "DBS BANK LTD\nTRADE SERVICES",
@@ -5574,7 +4882,7 @@
     "h": 19.84,
     "size": 6.5
    },
-   "layer": 48
+   "layer": 40
   },
   {
    "text": "ORIGINAL COPY",
@@ -5587,7 +4895,7 @@
     "size": 7,
     "bold": true
    },
-   "layer": 48
+   "layer": 40
   },
   {
    "text": "Irrevocable Documentary Credit Application",
@@ -5600,7 +4908,7 @@
     "size": 11,
     "bold": true
    },
-   "layer": 48
+   "layer": 40
   },
   {
    "text": "* Mandatory",
@@ -5612,7 +4920,7 @@
     "h": 9.92,
     "size": 6
    },
-   "layer": 48
+   "layer": 40
   },
   {
    "text": "Co. Reg. No. 196800306E\n(10/23) TSS",
@@ -5624,7 +4932,7 @@
     "h": 17.01,
     "size": 7
    },
-   "layer": 48
+   "layer": 40
   },
   {
    "text": "Page 3 of 3",
@@ -5636,50 +4944,464 @@
     "h": 11.34,
     "size": 8
    },
-   "layer": 48
+   "layer": 40
   }
  ],
  "payloadKeys": [
   {
-   "key": "place_of_receipt",
+   "key": "date_of_advising",
    "from": [
-    "shipment_from_receipt",
-    "shipment_from_receipt_2",
-    "shipment_from_place",
-    "shipment_from_place_2",
-    "shipment_from_dispatch",
-    "shipment_from_dispatch_2"
+    "mode_of_advising"
    ]
   },
   {
-   "key": "port_of_loading",
+   "key": "Applicant_Address_1",
    "from": [
-    "shipment_from_port",
+    "applicant_address_1"
+   ]
+  },
+  {
+   "key": "Applicant_Address_2",
+   "from": [
+    "applicant_address_2"
+   ]
+  },
+  {
+   "key": "Applicant_Address_3",
+   "from": [
+    "applicant_address_3"
+   ]
+  },
+  {
+   "key": "Applicant_Address_4",
+   "from": [
+    "applicant_address_4"
+   ]
+  },
+  {
+   "key": "Advising_Bank_Name",
+   "from": [
+    "advising_bank_name"
+   ]
+  },
+  {
+   "key": "Advising_Bank_Address_1",
+   "from": [
+    "advising_bank_address_1"
+   ]
+  },
+  {
+   "key": "Advising_Bank_Address_2",
+   "from": [
+    "advising_bank_address_2"
+   ]
+  },
+  {
+   "key": "Advising_Bank_Address_3",
+   "from": [
+    "advising_bank_address_3"
+   ]
+  },
+  {
+   "key": "3rd_Party_Name",
+   "from": [
+    "third_party_name"
+   ]
+  },
+  {
+   "key": "3rd_Party_Name_2",
+   "from": [
+    "third_party_name_2"
+   ]
+  },
+  {
+   "key": "3rd_Party_Name_3",
+   "from": [
+    "third_party_name_3"
+   ]
+  },
+  {
+   "key": "3rd_Party_Name_4",
+   "from": [
+    "third_party_name_4"
+   ]
+  },
+  {
+   "key": "3rd_Party_Address_1",
+   "from": [
+    "third_party_address_1"
+   ]
+  },
+  {
+   "key": "3rd_Party_Address_2",
+   "from": [
+    "third_party_address_2"
+   ]
+  },
+  {
+   "key": "3rd_Party_Address_3",
+   "from": [
+    "third_party_address_3"
+   ]
+  },
+  {
+   "key": "3rd_Party_Address_4",
+   "from": [
+    "third_party_address_4"
+   ]
+  },
+  {
+   "key": "3rd_Party_Postal_Code",
+   "from": [
+    "third_party_postal_code"
+   ]
+  },
+  {
+   "key": "3rd_Party_Town",
+   "from": [
+    "third_party_town"
+   ]
+  },
+  {
+   "key": "3rd_Party_Country",
+   "from": [
+    "third_party_country"
+   ]
+  },
+  {
+   "key": "Beneficiary_Name",
+   "from": [
+    "beneficiary_name"
+   ]
+  },
+  {
+   "key": "Beneficiary_Name_2",
+   "from": [
+    "beneficiary_name_2"
+   ]
+  },
+  {
+   "key": "Beneficiary_Name_3",
+   "from": [
+    "beneficiary_name_3"
+   ]
+  },
+  {
+   "key": "Beneficiary_Name_4",
+   "from": [
+    "beneficiary_name_4"
+   ]
+  },
+  {
+   "key": "Beneficiary_Address_1",
+   "from": [
+    "beneficiary_address_1"
+   ]
+  },
+  {
+   "key": "Beneficiary_Address_2",
+   "from": [
+    "beneficiary_address_2"
+   ]
+  },
+  {
+   "key": "Beneficiary_Address_3",
+   "from": [
+    "beneficiary_address_3"
+   ]
+  },
+  {
+   "key": "Beneficiary_Address_4",
+   "from": [
+    "beneficiary_address_4"
+   ]
+  },
+  {
+   "key": "Beneficiary_Postal_Code",
+   "from": [
+    "beneficiary_postal_code"
+   ]
+  },
+  {
+   "key": "Beneficiary_Town",
+   "from": [
+    "beneficiary_town"
+   ]
+  },
+  {
+   "key": "Beneficiary_Country",
+   "from": [
+    "beneficiary_country"
+   ]
+  },
+  {
+   "key": "Beneficiary_Contact",
+   "from": [
+    "beneficiary_contact"
+   ]
+  },
+  {
+   "key": "Beneficiary_Tel",
+   "from": [
+    "beneficiary_tel"
+   ]
+  },
+  {
+   "key": "Beneficiary_Fax",
+   "from": [
+    "beneficiary_fax"
+   ]
+  },
+  {
+   "key": "Add_value",
+   "from": [
+    "tolerance_plus"
+   ]
+  },
+  {
+   "key": "Minus_Value",
+   "from": [
+    "tolerance_minus"
+   ]
+  },
+  {
+   "key": "Price_Basis_Incoterms",
+   "from": [
+    "price_basis"
+   ]
+  },
+  {
+   "key": "Partial_Shipment",
+   "from": [
+    "partial_shipment"
+   ]
+  },
+  {
+   "key": "Transhipment",
+   "from": [
+    "transhipment"
+   ]
+  },
+  {
+   "key": "Port_Of_Loading",
+   "from": [
+    "shipment_from_port"
+   ]
+  },
+  {
+   "key": "Port_Of_Loading_2",
+   "from": [
     "shipment_from_port_2"
    ]
   },
   {
-   "key": "port_of_discharge",
+   "key": "Port_Of_Destination",
    "from": [
-    "shipment_to_port",
+    "shipment_to_port"
+   ]
+  },
+  {
+   "key": "Port_Of_Destination_2",
+   "from": [
     "shipment_to_port_2"
    ]
   },
   {
-   "key": "place_of_dest",
+   "key": "Place_Of_Receipt",
    "from": [
-    "shipment_to_transport",
-    "shipment_to_transport_2",
-    "shipment_to_place",
-    "shipment_to_place_2",
-    "shipment_to_delivery",
-    "shipment_to_delivery_2"
+    "shipment_from_place"
    ]
   },
   {
+   "key": "Place_Of_Receipt_2",
    "from": [
-    "shipment_from",
-    "shipment_to"
+    "shipment_from_place_2"
+   ]
+  },
+  {
+   "key": "Place_Of_Destination",
+   "from": [
+    "shipment_to_place"
+   ]
+  },
+  {
+   "key": "Place_Of_Destination_2",
+   "from": [
+    "shipment_to_place_2"
+   ]
+  },
+  {
+   "key": "Latest_Shipment_Date",
+   "from": [
+    "latest_shipment_date"
+   ]
+  },
+  {
+   "key": "Expiry_Date",
+   "from": [
+    "expiry_date"
+   ]
+  },
+  {
+   "key": "Presentation_Period",
+   "from": [
+    "presentation_days"
+   ]
+  },
+  {
+   "key": "Checkbox_Back_To_Back",
+   "from": [
+    "back_to_back"
+   ]
+  },
+  {
+   "key": "Checkbox_Drafts",
+   "from": [
+    "drafts"
+   ]
+  },
+  {
+   "key": "DC_Tenor",
+   "from": [
+    "drafts_at"
+   ]
+  },
+  {
+   "key": "DC_Tenor_Days",
+   "from": [
+    "term_days"
+   ]
+  },
+  {
+   "key": "DC_Tenor_Days_after",
+   "from": [
+    "term_after"
+   ]
+  },
+  {
+   "key": "DC_Tenor_Date",
+   "from": [
+    "draft_date"
+   ]
+  },
+  {
+   "key": "Special_Paragraph_Bills_of_Lading",
+   "from": [
+    "doc_bill_of_lading"
+   ]
+  },
+  {
+   "key": "Special_Paragraph_Air_Waybill",
+   "from": [
+    "doc_air_waybill"
+   ]
+  },
+  {
+   "key": "Special_Paragraph_Delivery_Order",
+   "from": [
+    "doc_delivery_order"
+   ]
+  },
+  {
+   "key": "Special_Paragraph_Insurance_Policy",
+   "from": [
+    "doc_insurance"
+   ]
+  },
+  {
+   "key": "Special_Paragraph_Beneficiary_Certificate",
+   "from": [
+    "doc_beneficiary_certificate"
+   ]
+  },
+  {
+   "key": "Special_Paragraph_Commercial_Invoice",
+   "from": [
+    "doc_commercial_invoice"
+   ]
+  },
+  {
+   "key": "Special_Paragraph_Packing_List",
+   "from": [
+    "doc_packing_list"
+   ]
+  },
+  {
+   "key": "Special_Paragraph_Packing_List_Originals",
+   "from": [
+    "packing_list_originals"
+   ]
+  },
+  {
+   "key": "Special_Paragraph_Packing_List_Copies",
+   "from": [
+    "packing_list_copies"
+   ]
+  },
+  {
+   "key": "Special_Paragraph_Weight_Note",
+   "from": [
+    "doc_weight_note"
+   ]
+  },
+  {
+   "key": "Special_Paragraph_Weight_Note_Originals",
+   "from": [
+    "weight_note_originals"
+   ]
+  },
+  {
+   "key": "Special_Paragraph_Weight_Note_Copies",
+   "from": [
+    "weight_note_copies"
+   ]
+  },
+  {
+   "key": "Special_Paragraph_Certificate_of_Origin",
+   "from": [
+    "doc_certificate_of_origin"
+   ]
+  },
+  {
+   "key": "Special_Paragraph_Certificate_of_Origin_Originals",
+   "from": [
+    "origin_originals"
+   ]
+  },
+  {
+   "key": "Special_Paragraph_Certificate_of_Origin_Copies",
+   "from": [
+    "origin_copies"
+   ]
+  },
+  {
+   "key": "Goods_Description",
+   "from": [
+    "goods_description"
+   ]
+  },
+  {
+   "key": "Special_Instructions",
+   "from": [
+    "additional_conditions"
+   ]
+  },
+  {
+   "key": "All_Bank_Charges_Outside_Issuing",
+   "from": [
+    "bank_charges_for"
+   ]
+  },
+  {
+   "key": "Confirmation_Required",
+   "from": [
+    "confirmation"
+   ]
+  },
+  {
+   "key": "financing_currency",
+   "from": [
+    "financing_currency_text"
    ]
   }
  ]
