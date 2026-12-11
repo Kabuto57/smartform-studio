@@ -28,6 +28,8 @@ import { CURRENCY_DECIMALS } from "./lists";
 import { withPayloadKeys } from "./smartform/payload-keys";
 import { withQrObjects } from "./smartform/qr-objects";
 import { withRing } from "./smartform/ring";
+import { AFTER_RESET, repeatLibrary, withRowCounts } from "./smartform/repeat";
+import { expandRepeat, groupsOf, rowsId } from "./repeat";
 import { SMART_FORMS, MAX_PIXELS, claimedSize, imageBytes } from "./storage";
 import SCRIPTS_JS from "../pdfbuild/scripts.js?raw";
 import ATTACH_JS from "../pdfbuild/attach.js?raw";
@@ -1126,12 +1128,16 @@ export async function extractFields(doc: PDFDocument): Promise<Extracted> {
   // Our form, but with no fields left: it was printed or "Saved as PDF". Nothing to read (the caller says why).
   if (template && !raw.size) return { template, rows, data };
   if (template) {
-    for (const s of template.sections) for (const f of s.fields) {
-      rows.push({ section: s.title, id: f.id, label: f.label, value: answerOf(f, raw, shown) });
+    const fields: Field[] = []; // (a repeating group: only the rows that were shown are read, and its count; src/repeat.ts)
+    for (const s of expandRepeat(template).sections) for (const f of s.fields) {
+      const g = s.repeatOf;
+      if (f.auto && g) { data[f.id] = String(Math.min(g.max, Math.max(g.min, Math.floor(Number(raw.get(f.id) ?? g.min)) || g.min))); continue; }
+      if (f.row && g && f.row > Number(data[rowsId(g)])) continue;
+      fields.push(f);
+      rows.push({ section: s.title, id: f.id, label: f.row ? f.ask ?? f.label : f.label, value: answerOf(f, raw, shown) });
       data[f.id] = rows[rows.length - 1].value;
     }
     // Mandatory or not depends on other answers, so judge once all are read.
-    const fields = template.sections.flatMap(s => s.fields);
     rows.forEach((r, i) => { if (isRequired(fields[i], data)) r.required = true; });
   } else {
     // A form made elsewhere: each field's tooltip is its label.
@@ -1312,6 +1318,7 @@ export type RulesTable = Record<string, Item>;
 
 /** What the rules engine needs to know about each question, in form order (so Check form lists problems top to bottom). */
 export function rulesTable(form: Template): RulesTable {
+  form = expandRepeat(form);
   const questions = form.sections.flatMap(s => s.fields), byId = new Map(questions.map(q => [q.id, q]));
   const asList = (rules: Rule[]) => rules.map(r => [r.field, r.values.map(lay.safe), r.not ? 1 : 0]);
   const table: RulesTable = {}, order: string[] = [];
@@ -1430,6 +1437,7 @@ export function dependencyIndex(table: RulesTable, checks: Check[]): Record<stri
 
 /** What the document script is filled in with, as values (documentScript writes them as text; the studio's own copy, fill/edited.ts, takes them as they are). */
 export function scriptData(form: Template, table: RulesTable) {
+  form = expandRepeat(form);
   const questions = form.sections.flatMap(s => s.fields);
   const code = /[A-Z]+-\d+/.exec(form.formCode ?? ""), version = /v([\d.]+(?:-[A-Z]{2})?)/.exec(form.formCode ?? "");
   return {
@@ -1445,13 +1453,15 @@ export function documentScript(form: Template, table: RulesTable, rewrite: (s: s
   const d = scriptData(form, table), tickAny = d.groups.map(([id, options]) => `${JSON.stringify(id)}: ${jsJson(options)}`).join(", ");
   // `rewrite` (scoped, for the joined menu PDF) is applied to the script templates BEFORE the form's own text is filled in, so a label or option is never rewritten
   // every QR code a complete JSON object (smartform/qr-objects.ts); a pipe-format form's codes hold pipe records, so its script is left as lc-form has it
-  const base = form.qrFormat === "pipe" ? DOCUMENT_JS : withQrObjects(DOCUMENT_JS);
+  const groups = groupsOf(expandRepeat(form));
+  const base0 = form.qrFormat === "pipe" ? DOCUMENT_JS : withQrObjects(DOCUMENT_JS), base = groups.length && form.qrFormat !== "pipe" ? withRowCounts(base0, groups) : base0; // (a form with a repeating group: its row counts are numbers in the payload)
   let text = fill(rewrite(Object.values(table).some(q => q.ring) ? withRing(base) : base), {
     MODEL: jsJson(d.model), DEPS: jsJson(d.deps), DATES: jsJson(d.dates), GROUPS: tickAny, LONG: jsJson(d.long), CURDEC: jsJson(CURRENCY_DECIMALS),
     FORM: JSON.stringify(d.form), VERSION: JSON.stringify(d.version), CHECKS: jsJson(d.checks),
   });
   if (form.payloadKeys?.length) text = withPayloadKeys(text, form.payloadKeys);
   if (form.qrFormat === "pipe") text += "\n" + fill(rewrite(PIPE_JS), { PIPE: jsJson(form.pipe), GROUPS: tickAny });
+  if (groups.length) text += "\n" + repeatLibrary(groups, rewrite); // the "+" / "-" buttons of the repeating groups, and the "-" buttons for the rows shown at open
   return text;
 }
 
@@ -1638,7 +1648,7 @@ function addScripts(form: Template, answers: Values, laid: ReturnType<typeof lay
       const boxes = edited.filter(b => b.which === which && !b.hidden);
       if (!boxes.length) return;
       const button = addField(name, "button", { size: boxes[0].size ?? 8 });
-      for (const b of boxes) addWidget(button, b.page, b.x, b.y, b.w, b.h, { caption: b.caption, ...(b.size ? { ink: lay.SOFT_INK } : { border: lay.ACCENT, bg: lay.ACCENT }), bw: 0, action: js(forAttach(file, script(file), attach)), flags: 0 }); // (a small one: no fill or border, the rounded soft background is drawn on the page behind it)
+      for (const b of boxes) addWidget(button, b.page, b.x, b.y, b.w, b.h, { caption: b.caption, ...(b.size ? { ink: lay.SOFT_INK } : { border: lay.ACCENT, bg: lay.ACCENT }), bw: 0, action: js(forAttach(file, script(file) + (file === "reset-form" && groupsOf(form).length ? AFTER_RESET : ""), attach)), flags: 0 }); // (a small one: no fill or border, the rounded soft background is drawn on the page behind it)
     });
   }
   // "Generate QR Code" and "Print Form", under the QR code.
@@ -1701,6 +1711,7 @@ export function sealPage(doc: PDFDocument, page: FormPage, f: { helvetica: PDFRe
 
 /** Step 3 for one form: the pages, fields, links and appearances, added to `doc`. The caller adds the scripts to the catalog (see buildFormPdf). */
 export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: AddOptions): FormParts {
+  form = expandRepeat(form); // a repeating group is ordinary questions from here on (src/repeat.ts)
   const ctx = doc.context;
   const laid = layout(form, answers, { noQr: opt.embedded });
   const js = opt.js ? opt.js(laid.pages.length) : (s: string) => s;

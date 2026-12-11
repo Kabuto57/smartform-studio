@@ -14,10 +14,11 @@ import {
 } from "./storage";
 import { H, W, isFixed, safe, layout } from "./layout";
 import type { Engine } from "./fill";
-import { BAD_CHARS, FORMATS, KINDS, SWIFT_BAD, SWIFT_BAD_ONE_LINE, amountText, answerProblem, choicesOf, hasOptions, isActive, isRequired, slug, swiftRefused, swiftSay, type Template, type Values, type Field, type Value } from "./model";
+import { BAD_CHARS, FORMATS, KINDS, SWIFT_BAD, SWIFT_BAD_ONE_LINE, amountText, answerProblem, choicesOf, hasOptions, isActive, isRequired, slug, swiftRefused, swiftSay, type Template, type Values, type Field, type Value, type Section } from "./model";
 import { download as saveFile, h, NS } from "./dom";
 import { decimalsOf } from "./lists";
 import { GUARANTEE, sampleFor } from "./samples";
+import { addRow, expandRepeat, groupsOf, removeRow, rowCount, rowsId } from "./repeat";
 import { initPack } from "./pack";
 import { embedPictures, flushDraft, keepStorage, loadDraft, readTemplate, saveDraft, templateFileName, templateText } from "./persist";
 import { formFile, formFileName } from "./form-file";
@@ -98,9 +99,9 @@ export const qrKey = (t: Template, values: Values) => canonical([t, values]);
 /** The studio's answers into the engine's boxes (a question left out is blank). The form's own Generate QR Code script runs lcRules itself,
  *  which is all Acrobat's calculation does (onCalc), so nothing else needs firing. */
 function fillIn(eng: Engine, t: Template, values: Values) {
-  const qs = t.sections.flatMap(s => s.fields), doc = eng.doc;
+  const qs = expandRepeat(t).sections.flatMap(s => s.fields), doc = eng.doc;
   for (const q of qs) {
-    const v = values[q.id], set = (name: string, x: string) => { const f = doc.getField(name); if (f) f.value = x; };
+    const v = q.auto ? values[q.id] ?? q.default : values[q.id], set = (name: string, x: string) => { const f = doc.getField(name); if (f) f.value = x; };
     if (q.kind === "check") set(q.id, v === true ? "Yes" : "Off");
     else if (q.kind === "checks") (q.options ?? []).forEach((o, i) => set(`${q.id}__${i}`, Array.isArray(v) && v.includes(o) ? "Yes" : "Off"));
     else if (q.kind === "radio") set(q.id, (q.options ?? []).map(safe).find(o => v !== undefined && o === safe(String(v))) ?? "Off");
@@ -114,7 +115,7 @@ export async function checkForm(t: Template, values: Values) {
   const stock = stockForm(t), eng = stock ? await (await import("./fill")).openForm(stock.file) : (await import("./fill")).openEdited(t, values);
   fillIn(eng, t, values);
   const { missing, bad } = eng.check(), words: Record<string, string> = {}, red = new Set<string>(); // red: the questions whose box the script painted as a problem (two questions may share a label)
-  for (const q of t.sections.flatMap(s => s.fields)) {
+  for (const q of expandRepeat(t).sections.flatMap(s => s.fields)) {
     if (q.words) words[q.id] = eng.doc.getField(q.id)?.value ?? "";
     const c = eng.doc.getField(q.id)?.strokeColor;
     if (c?.[0] === "RGB" && c[1] === 1) red.add(q.id);
@@ -135,6 +136,7 @@ export async function generateQr(t: Template, values: Values): Promise<Result> {
   if (!codes.length) return { message: eng.alerts.at(-1) ?? "The QR code could not be generated." };
   if ((stock?.form ?? t).qrFormat !== "pipe") { // the PDF's own script does this too (smartform/qr-objects.ts, payload-keys.ts): the form's key names, then one complete JSON object per code
     const payload = JSON.parse(text) as { data: Record<string, unknown> };
+    for (const g of groupsOf(t)) if (rowsId(g) in payload.data) payload.data[rowsId(g)] = Number(payload.data[rowsId(g)]); // a group's row count is a number in the payload
     if (t.payloadKeys?.length) lcPayloadKeys(payload.data, t.payloadKeys);
     text = JSON.stringify(payload);
     const parts = lcPackQr(text, 2300);
@@ -562,7 +564,7 @@ function renderFill() {
         {
           type: "button",
           onclick: () => {
-            values = sampleFor(t);
+            values = sampleFor(tf());
             qr = undefined;
             renderFill();
             refresh(true);
@@ -588,7 +590,7 @@ function renderFill() {
     ),
     h("div", { id: "checkBox" }),
     h("div", { id: "qrBox" }),
-    ...(isFixed(t) ? t.sections.filter(s => s.fields.length) : t.sections).map((s, si) => // a copied form: a section with no question is not listed, and one with no title is headed by its first question's label (else its `ask` words)
+    ...(isFixed(t) ? tf().sections.filter(s => s.fields.length) : tf().sections).map((s, si) => // a copied form: a section with no question is not listed, and one with no title is headed by its first question's label (else its `ask` words)
       h(
         "fieldset",
         { className: "sec" },
@@ -597,7 +599,7 @@ function renderFill() {
         h(
           "div",
           { className: "grid" },
-          ...s.fields.map(f =>
+          ...s.fields.filter(f => !f.row && !f.auto).map(f =>
             f.kind === "check"
               ? h("label", { className: "full tick", "data-q": f.id }, input(f), " ", f.label, star(f), badMsg())
               : h(
@@ -609,6 +611,7 @@ function renderFill() {
                 ),
           ),
         ),
+        ...(s.repeatOf ? [repeatBlock(s)] : []), // a repeating group: its shown rows, "-" on each, and "+"
       ),
     ),
   );
@@ -619,8 +622,9 @@ function renderFill() {
 
 // ---- A copied form (every section placed by hand) in the Fill step: the same rules its PDF's script runs in Acrobat, on the answers.
 /** A copied form, or one whose questions say when to hide, fill in or wait (a design): the Fill step applies the form's own rules to the answers (hide, clear, fill in, "needs"), as its PDF's script does. */
-const ruled = () => isFixed(t) || t.sections.some(s => s.fields.some(f => f.showIf?.length || f.needs || f.set || f.default !== undefined));
-const allFields = () => t.sections.flatMap(s => s.fields);
+const ruled = () => isFixed(t) || tf().sections.some(s => s.fields.some(f => f.showIf?.length || f.needs || f.set || f.default !== undefined));
+const tf = () => expandRepeat(t); // the form with its repeating groups made into ordinary questions (src/repeat.ts): what the Fill step asks and checks
+const allFields = () => tf().sections.flatMap(s => s.fields);
 const todayText = () => { const d = new Date(); return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`; };
 /** The form's own starting answers (Field.default; "today" on a date), for the boxes the person has not touched. */
 function seedCopy() {
@@ -685,14 +689,27 @@ function withDecimals(text: string, decimals: number): string {
   return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (frac ? `.${frac}` : "");
 }
 
+/** A repeating group in the Fill step: the shown rows (a cell is the group's column for that row), "-" on every row past the least, "+" while there is room. The same moves as the PDF's buttons (src/repeat.ts addRow / removeRow). */
+function repeatBlock(s: Section): HTMLElement {
+  const g = s.repeatOf!, n = rowCount(g, values), change = (move: () => boolean) => { if (!move()) return; if (ruled()) applyCopy(); dropQr(); renderFill(); refresh(true); void recheck(); };
+  return h("div", { className: "rep", "data-rep": g.id },
+    ...Array.from({ length: n }, (_, i) => i + 1).map(r =>
+      h("div", { className: "rep-row", "data-row": String(r) },
+        h("div", { className: "grid" }, ...s.fields.filter(f => f.row === r).map(f => h(hasOptions(f.kind) ? "div" : "label", { className: "q", "data-q": f.id, ...(hasOptions(f.kind) ? {} : { for: f.id }) }, h("span", { className: "q-label" }, f.label, star(f)), input(f), badMsg()))),
+        r > g.min ? h("button", { type: "button", className: "rep-btn", title: "Remove this row", "aria-label": `Remove row ${r}`, onclick: () => change(() => removeRow(g, values, r)) }, g.remove ?? "-") : null,
+      )),
+    n < g.max ? h("button", { type: "button", className: "rep-btn", title: "Add a row", "aria-label": `Add a row to ${g.label}`, onclick: () => change(() => addRow(g, values)) }, g.add ?? "+") : null,
+  );
+}
+
 const star = (f: Field) => h("span", { className: "req", "aria-label": "required", hidden: !f.required }, " *");
 const blank = (f: Field) => (f.kind === "check" ? values[f.id] !== true : !show(values[f.id] ?? ""));
 const shownQ = (f: Field) => !f.showIf?.length || isActive({ ...f, activeIf: f.showIf }, values); // (a question the answers hide is not mandatory)
-const missing = () => t.sections.flatMap(s => s.fields).filter(f => isRequired(f, values) && shownQ(f) && blank(f));
+const missing = () => allFields().filter(f => isRequired(f, values) && shownQ(f) && blank(f));
 const rule = (f: Field) =>
   f.requiredIf
     ?.map(r => {
-      const by = t.sections.flatMap(s => s.fields).find(q => q.id === r.field);
+      const by = allFields().find(q => q.id === r.field);
       const vs = r.values.map(v => (v === "true" ? "ticked" : v === "false" ? "not ticked" : `"${v}"`)).join(" or ");
       return `${by?.label ?? r.field} is ${r.not ? "not " : ""}${vs}`;
     })
@@ -735,7 +752,7 @@ panelEl?.addEventListener("change", e => { if (view === "fill" && (e.target as H
 /** Required questions follow the answers: picking an option can make others required. Blank ones are outlined in red. */
 function paint() {
   if (view !== "fill") return;
-  for (const f of t.sections.flatMap(s => s.fields)) {
+  for (const f of allFields()) {
     const el = document.querySelector(`[data-q="${CSS.escape(f.id)}"]`),
       req = isRequired(f, values) && shownQ(f);
     if (!el) continue;

@@ -1,0 +1,1 @@
+if (typeof lcRepeatRemove == "function") lcRepeatRemove(this, event.target.name);

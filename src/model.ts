@@ -68,6 +68,8 @@ export interface Field {
   currency?: string;     // "Validate as currency amount": the id of the currency question; the amount has that currency's ISO 4217 decimals (lists.ts CURRENCY_DECIMALS)
   optionsBy?: OptionsBy; // a drop-down: its choices depend on the answer to another question (a cascade)
   look?: Profile;        // this question's overrides of the profile (answer box and tick boxes), by key; absent keys follow the section's, then the form's profile
+  row?: number;          // made by src/repeat.ts (never saved): this box is in row `row` of a repeating group; only row 1 draws the column's label
+  auto?: boolean;        // made by src/repeat.ts (never saved): the group's row counter, a hidden box that is never drawn in a row or asked
 }
 
 /** A drop-down's choices by the answer of a parent question (a drop-down or pick-one): `lists[parent answer]` = the choices. With no answer to the parent, or an answer the table does not
@@ -122,6 +124,8 @@ export interface Section {
   blocks?: Block[];    // static design blocks (images, headings, dividers, spacers); NOT questions, so they stay out of `fields`
   style?: Style;       // this section's own header colours and spacing (see Style)
   look?: Profile;      // this section's overrides of the form's style profile (its container and answer boxes), by key; absent keys follow the profile
+  repeat?: Repeat;     // a repeating group of rows after the section's own questions (see Repeat); src/repeat.ts turns it into ordinary questions before layout and rules
+  repeatOf?: Repeat;   // made by src/repeat.ts (never saved): the group this section's row questions were made from
 }
 
 /** A fixed copy's printed words (a heading, a paragraph, a caption): drawn at `frame` (`size` points, `bold`), never a question and never listed
@@ -355,6 +359,15 @@ export const isActive = (f: Field, answers: Values) => {
   const rules = activeRules(f);
   return !rules.length || rules.some(holds(answers));
 };
+
+
+// ===== from src/repeat.ts (types) ===============================================================================
+
+/** A repeating group ("Add row / Remove row"): AcroForm cannot add rows to a page, so `max` rows are drawn and the ones past `min` are hidden until "+ Add row" is pressed.
+ *  `cols` are the column templates (1 to REPEAT_COLS questions: id, label, kind, required, format ...); src/repeat.ts makes row r's question from column c with the id `<c.id>_<r>`
+ *  (the QR code's keys: key_1, key_2 ...), and a hidden counter `<id>_rows` (the number of rows shown). The QR code carries the shown rows' keys and `<id>_rows`. */
+export interface Repeat { id: string; label: string; cols: Field[]; min: number; max: number; add?: string; remove?: string }
+export const REPEAT_MAX = 20, REPEAT_COLS = 8, REPEAT_KINDS: Kind[] = ["text", "date", "select"], REPEAT_CAPTION_MAX = 8;
 
 
 // ===== from src/canvas/lines.ts =================================================================================

@@ -442,6 +442,8 @@ export function sampleFor(t: Template): Values {
       ch_swift: "500 MT hot-rolled steel coils, as per proforma invoice PI-2026-118.", ch_port: "Shanghai Port", ch_port_2: "Yangshan Terminal", nd_bene: "Shanghai Eastern Steel", nd_addr: "88 Pudong Avenue",
       cur_ccy: "USD", cur_amt: "1,250.50", dt_app: day(0), dt_ship: day(30), dt_exp: day(60), dt_deliver: day(7), dt_issue: day(0), dt_mature: day(90),
       bic: "DEMOSGSG", oo_phone: "+65 6123 4567",
+      buyers_rows: "2", buyer_name_1: "Eastern Steel Co", buyer_addr_1: "88 Harbour Road", buyer_ccy_1: "USD", buyer_val_1: "1,000.00", buyer_name_2: "Northern Metals Ltd", buyer_city_2: "Osaka, Japan", buyer_addr_2: "5 Port Street", buyer_ccy_2: "JPY", buyer_val_2: "250000",
+      settle_rows: "1", st_ref_1: "100200300400", st_loan_1: "5551234", st_instr_1: "Full", roll_rows: "1", ro_ref_1: "100200300401", ro_loan_1: "5551235",
     };
   }
   if (t.title === LC.template.title) {
