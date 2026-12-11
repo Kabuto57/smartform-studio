@@ -428,11 +428,11 @@ function growSection(f: Template, s: Section, bottom: number) {
   const o = f.sections.find(x => x !== s && x.frame && x.frame.page === a.page && x.frame.x < a.x + a.w && a.x < x.frame.x + x.frame.w && x.frame.y - x.frame.h < a.y && a.y - a.h < x.frame.y);
   if (o) toast(`There was no room: the section grew into “${o.title || "the one below"}”. Move or resize one of them.`); // (a card cannot grow without crossing its neighbour)
 }
-/** A copy of a question (or of a box with lines: all of it) sits just under the original, clear of it, and its section grows to hold it. */
+/** A copy of a question (or of a box with lines: all of it) sits under the section's lowest question, clear of every box, and its section grows to hold it. */
 function setBelow(f: Template, s: Section, copies: Field[]) {
   const ats = copies.flatMap(x => (x.at ? [x.at] : []));
   if (!ats.length) return;
-  const dy = Math.max(14, Math.max(...ats.map(a => a.y + (a.h ?? 10))) - ats[0].y + 4);
+  const low = Math.max(0, ...s.fields.filter(x => !copies.includes(x)).map(x => (x.at ? x.at.y + (x.at.h ?? 10) : 0))), dy = Math.max(14, low + 4 - ats[0].y); // (under the lowest question of the section, so it never lands on another box)
   for (const a of ats) a.y += dy;
   growSection(f, s, Math.max(...ats.map(a => a.y + (a.h ?? 10))) + 4);
 }
