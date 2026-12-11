@@ -13,6 +13,8 @@ import B4 from "./js/button-save-and-print.js?raw";
 import B5 from "./js/button-generate-qr-pipe.js?raw";
 import B6 from "./js/button-print-form-pipe.js?raw";
 import B7 from "./js/button-before-save.js?raw";
+import B8 from "./js/button-add-row.js?raw";
+import B9 from "./js/button-remove-row.js?raw";
 
 export const DOCUMENT_JS: string = DOCUMENT;
 export const PIPE_JS: string = PIPE;
@@ -25,6 +27,8 @@ export const BUTTON_JS: Record<string, string> = {
  "generate-qr-pipe": B5,
  "print-form-pipe": B6,
  "before-save": B7,
+ "add-row": B8,
+ "remove-row": B9,
 };
 export const MENU_JS: string = MENU_TEXT;
 export const RULES_ON_EVENT = "lcRules(this, event.target.name);";
@@ -49,7 +53,14 @@ export const FUNCTIONS: string[] = [
  "lcCurDec",
  "lcDecimalsOf",
  "lcAmountText",
- "lcToday"
+ "lcToday",
+ "lcRepeat",
+ "lcRepeatAdd",
+ "lcRepeatRemove",
+ "lcRepeatCount",
+ "lcRepeatFind",
+ "lcRepeatBoxes",
+ "lcRepeatData"
 ];
 export const TERMS_TEXT = "I have read and agree to the Bank's terms and conditions for trade applications.";
 export const MENU: [string, [string, string][]][] = [

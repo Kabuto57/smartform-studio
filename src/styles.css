@@ -323,3 +323,8 @@ input:invalid, select:invalid { box-shadow: none; }
 
 #tplMenu .tplsum { padding: 0 6px; min-width: 36px; justify-content: center; } #tplMenu .tplsum::after { content: none; } /* Template file menu: one icon, its words are in the tooltip and the list */
 #tplMenu .menu-list { width: 230px; }
+.rep { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+.rep-row { display: flex; gap: 8px; align-items: flex-end; border-top: 1px solid var(--line, #ddd); padding-top: 8px; }
+.rep-row .grid { flex: 1; }
+.rep-btn { min-width: 32px; align-self: flex-start; }
+.rep-row .rep-btn { align-self: flex-end; }

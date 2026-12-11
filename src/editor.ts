@@ -15,6 +15,7 @@ import {
   cloneFields, cloneSections, lineRun, boxGroup, outsideLines, followerIds, type Field, type Block, type Rule, type Section, type Template, type ButtonName, type Check, type DateOp,
   type HeaderSizes, type Spot, type Kind, type PageShape, type ShapeKind, type Values,
 } from "./model";
+import { REPEAT_COLS, REPEAT_KINDS, REPEAT_MAX, REPEAT_CAPTION_MAX, FORMATS } from "./model";
 import { imageUrl, putImage, storeStatus, LISTS, CAPTION_MAX, cleanButtons, cleanRule, cleanSizes, readStyle } from "./storage";
 import { styleProfile, PRESET_NAMES, PROFILE_RANGE, PROFILE_SCOPE, type RGB as ProfRGB } from "./layout";
 import { readProfile } from "./storage";
@@ -881,7 +882,7 @@ function build() {
     h("p", { className: "cv-intro" }, "Add a question to the page."),
     h("div", { className: "cv-kinds" }, ...(Object.keys(KINDS) as Kind[]).map(k => paletteItem(KINDS[k], glyph(k), () => newField(k), f => addField(f as Field), false, k === "text" ? "t" : k === "check" ? "c" : undefined))),
     h("hr", { className: "cv-dvd" }),
-    h("div", { className: "cv-kinds" }, ...NEW_SECTIONS.map(([name, make]) => paletteItem(name, glyph(name), make, s => addSection(s as Section), true, name === "Signature section" ? "s" : undefined)), buttonItem(), qrTile()),
+    h("div", { className: "cv-kinds" }, ...NEW_SECTIONS.map(([name, make]) => paletteItem(name, glyph(name), make, s => addSection(s as Section), true, name === "Signature section" ? "s" : undefined)), buttonItem(), qrTile(), repeatTile()),
     h("hr", { className: "cv-dvd" }),
     ...softBlocks(),
     h("hr", { className: "cv-dvd" }),
@@ -2513,7 +2514,7 @@ function startDrag(e: PointerEvent, el: HTMLElement, what: Dragged, name: string
     finishDrop(what, drop);
   });
 }
-const isSectionMaker = (make: () => unknown) => NEW_SECTIONS.some(([, m]) => m === make);
+const isSectionMaker = (make: () => unknown) => NEW_SECTIONS.some(([, m]) => m === make) || make === makeRepeat;
 
 /** The page and point (PDF points) under the pointer. */
 function pointAt(ev: { clientX: number; clientY: number }) {
@@ -3155,6 +3156,7 @@ function sectionPanel(s: Section, si: number): Node[] {
         if (n) s.min_height = n; else delete s.min_height;
       }, { off: isLocked({ si }), settle: () => (s.min_height ? String(s.min_height) : ""), hint: "Blank = fit the questions. A taller box leaves blank space at its bottom; the questions win if they need more, and a value at or below their height is removed. Up to a page, in steps of 5. An auto-width section 300 pt tall or more goes full width instead of pairing. You can also drag the bottom edge of the selected section." }),
     ),
+    ...(s.repeat ? [repeatGroup(s)] : []),
     Object.assign(group("Buttons",
       h("p", { className: "cv-lead" }, "A row at the bottom right of the section, on screen only. Each does what the form's own button of that name does."),
       ...(Object.entries(BUTTONS) as [ButtonName, string][]).map(([name, caption]) => tickBox(caption, !!s.buttons?.includes(name), on => edit(() => {
@@ -3695,4 +3697,44 @@ function keys(e: KeyboardEvent) {
   else if (!mod && !e.altKey && sel && /^Arrow/.test(e.key)) { e.preventDefault(); arrow(e); }
   else if (e.altKey && !mod && sel?.id && (e.key === "ArrowRight" || e.key === "Enter")) { e.preventDefault(); quickAdd(e.key === "Enter" ? "below" : "beside"); } // (Alt+Down already moves the selection)
   else if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && sel) { e.preventDefault(); nudge(e.key === "ArrowUp" ? -1 : 1); }
+}
+
+
+// ===== Repeating rows (#38): the palette tile and the properties of a selected repeating group =====================================================
+
+/** A new repeating group: Description and Quantity, one row to start, up to 5 (src/repeat.ts turns it into ordinary questions). */
+const makeRepeat = (): Section => {
+  const id = uniqueId(t(), "rows");
+  return { title: "Repeating rows", fields: [], repeat: { id, label: "Rows", min: 1, max: 5, cols: [{ id: `${id}_description`, label: "Description", kind: "text", max: 35 }, { id: `${id}_quantity`, label: "Quantity", kind: "text", format: "number", max: 6 }] } };
+};
+function repeatTile() {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 20 20"); svg.setAttribute("aria-hidden", "true");
+  svg.innerHTML = '<g fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="3" width="12" height="4"/><rect x="1.5" y="9" width="12" height="4"/><rect x="1.5" y="15" width="12" height="3" stroke-dasharray="2 1.5"/><path d="M16.5 3.5v4M14.5 5.5h4M14.5 11h4"/></g>';
+  const b = h("button", { type: "button", className: "cv-kind", title: "Add rows the person can add and remove: a table with + and - buttons (the PDF cannot add rows, so it draws the most rows and hides the ones not added yet). Or drag it onto the page.", "data-needs-file": "section-new" }, svg, h("span", { className: "cv-cl" }, "Repeating rows"));
+  b.onpointerdown = e => { if (!(b as HTMLButtonElement).disabled) startDrag(e, b, { kind: "new", make: makeRepeat }, "Repeating rows", () => addSection(makeRepeat())); };
+  return h("div", { className: "cv-ct" }, b);
+}
+const REPEAT_KIND_NAMES: Record<string, string> = { text: "Text", date: "Date", select: "Drop-down" };
+const REPEAT_FORMATS: [string, string][] = [["", "Any characters"], ["number", "Numbers only"], ["amount", "Amount"], ["letters", "Letters only"], ["alnum", "Letters and numbers"], ["phone", "Phone number"], ["account", "Account number"], ["fx8", "FX contract (8 digits)"], ["fx2", "FX sequence (2 digits)"]];
+/** The properties of a repeating group, in plain words: the fewest and most rows, the columns, the captions of + and -. */
+function repeatGroup(s: Section) {
+  const g = s.repeat!, whole = (v: string, lo: number, hi: number) => { const n = Math.round(Number(v)); return v.trim() !== "" && n >= lo && n <= hi ? n : undefined; };
+  const column = (c: Field, i: number) => h("div", { className: "cv-rcol", "data-col": c.id },
+    h("div", { className: "cv-gname" }, `Column ${i + 1}`),
+    textBox("Heading", c.label, v => { c.label = v; }),
+    segmented("Kind", REPEAT_KINDS.map(k => [REPEAT_KIND_NAMES[k], k] as [string, Field["kind"]]), c.kind, k => edit(() => { c.kind = k; if (k === "select") c.options ??= ["Option 1", "Option 2"]; if (k !== "text") { delete c.format; delete c.max; } })),
+    ...(c.kind === "select" ? [textBox("Choices (one per line)", (c.options ?? []).join("\n"), v => { c.options = v.split("\n").map(x => x.trim()).filter(Boolean); }, { long: true })] : []),
+    ...(c.kind === "text" ? [h("label", { className: "cv-field" }, h("span", {}, "What can be typed"),
+      h("select", { onchange: (e: Event) => edit(() => { const v = (e.target as HTMLSelectElement).value; if (v) c.format = v as Field["format"]; else delete c.format; }) }, ...REPEAT_FORMATS.filter(([k]) => !k || k in FORMATS).map(([k, n]) => h("option", { value: k, selected: (c.format ?? "") === k }, n))))] : []),
+    tickBox("Mandatory (in the rows that are shown)", !!c.required, v => edit(() => { if (v) c.required = true; else delete c.required; })),
+    h("button", { type: "button", className: "cv-small danger", disabled: g.cols.length < 2, onclick: () => edit(() => { g.cols.splice(i, 1); }) }, "Remove this column"));
+  return group("Repeating rows",
+    h("p", { className: "cv-lead" }, "The person presses + to add a row and - at the end of a row to remove it (the rows below move up). The PDF cannot add rows, so it draws the most rows and keeps the room of the ones not added yet blank."),
+    textBox("Rows shown at the start (1 or more)", String(g.min), v => { const n = whole(v, 1, g.max); if (n) g.min = n; }, { settle: () => String(g.min) }),
+    textBox(`Most rows (up to ${REPEAT_MAX})`, String(g.max), v => { const n = whole(v, 1, REPEAT_MAX); if (n) { g.max = n; if (g.min > n) g.min = n; } }, { settle: () => String(g.max) }),
+    textBox("Caption of the add button", g.add ?? "", v => { if (v.trim()) g.add = v.trim(); else delete g.add; }, { max: REPEAT_CAPTION_MAX, hint: `Blank = +. Up to ${REPEAT_CAPTION_MAX} characters (the button is small).` }),
+    textBox("Caption of the remove button", g.remove ?? "", v => { if (v.trim()) g.remove = v.trim(); else delete g.remove; }, { max: REPEAT_CAPTION_MAX, hint: "Blank = -." }),
+    ...g.cols.map(column),
+    h("button", { type: "button", disabled: g.cols.length >= REPEAT_COLS, onclick: () => edit(() => { const n = g.cols.length + 1; g.cols.push({ id: `${g.id}_col${n}`, label: `Column ${n}`, kind: "text", max: 35 }); }) }, "Add a column"));
 }
