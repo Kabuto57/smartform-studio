@@ -1382,9 +1382,9 @@ export function rulesTable(form: Template): RulesTable {
     item.opts = (q.options ?? []).map(lay.safe);
     entry(byId.get(q.optionsBy!.field)!);
   }
-  if (form.ring && isFixed(form)) for (const q of questions) { // `ring`: the boxes have no border of their own (tint 2: no border, no fill, no underline); a mandatory one has its rounded outline box (script: smartform/ring.ts)
+  for (const q of questions) { // `ring` (a hand-placed form) or a rounded box (any form): the boxes have no border of their own (tint 2: no border, no fill, no underline); a mandatory one has its rounded outline box (script: smartform/ring.ts)
     const item = table[q.id];
-    if (item && q.line) { delete item.underlined; item.tint = 2; }
+    if (item && ((form.ring && isFixed(form) && q.line) || lay.boxLook(form, q))) { delete item.underlined; item.tint = 2; }
     if (item && lay.ringed(form, q)) item.ring = 1;
   }
   // a fixed copy: Check form lists the problems top to bottom as the boxes sit on the pages (a section's own list order is not the page order)

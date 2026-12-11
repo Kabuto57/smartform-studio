@@ -185,7 +185,9 @@ export type PresetName = "classic" | "soft";
 export interface Profile {
   preset?: PresetName;
   secRadius?: number; secFill?: string; secBorder?: string; secBorderW?: number; secShadow?: boolean; // section container: corner radius, fill, border colour and width, a soft drop shadow
-  boxRadius?: number; boxBorder?: string; boxBorderW?: number; boxFill?: string; boxHeight?: number;  // answer boxes: corner radius, border colour and width, fill, height (0 = by the answer text)
+  secCard?: boolean;     // the section is a card (a rounded light container drawn from its frame; a hand-placed form draws it only with this on)
+  boxRadius?: number; boxBorder?: string; boxBorderW?: number; boxFill?: string; boxHeight?: number;  // answer boxes: corner radius, border colour and width, fill, height (0 = by the answer text). A radius above 0 makes the box ONE rounded entity (a hand-placed form: only when it has a `profile`)
+  boxRule?: string;      // the light rules inside a rounded box of several lines
   headBold?: boolean; labelColor?: string; labelBeside?: boolean;                                       // typography: heading weight, label colour, label beside its box (else above it)
   tickSize?: number; tickBorder?: string;                                                              // tick boxes and pick-ones: size and border colour
 }
