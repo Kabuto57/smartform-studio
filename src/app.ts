@@ -336,7 +336,7 @@ function paintSave(st: "ok" | "busy" | "fail" | "held") {
   const el = $("#lastSaved");
   el.className = `saved ${st}`;
   el.innerHTML = st === "ok"
-    ? `${SV_ICON.ok}<span class="svtx"><span class="svl">Draft saved locally at </span><span id="lastSavedAt" class="svt">${svTime}</span></span>`
+    ? `${SV_ICON.ok}<span class="svtx"><span class="svl">Saved </span><span id="lastSavedAt" class="svt">${svTime}</span></span>`
     : `${SV_ICON[st]}<span class="svx">${SV_TEXT[st]}</span>`;
   el.title = (st === "ok" ? "" : `${SV_TEXT[st]}. `) + SV_TIP;
   el.setAttribute("aria-label", st === "ok" ? `Draft saved locally at ${svTime}. Saved automatically in this browser after every change.` : SV_TEXT[st as "busy"]);
