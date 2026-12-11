@@ -5,9 +5,10 @@
 //   src/canvas/review.ts               DESIGN REVIEW: plain rules that look over a form and its layout, and say what to fix. No g
 
 import { h } from "./dom";
-import { activeRules, isActive, isRequired, hasOptions, FORMATS, allFields, locate, rulesOf, wouldCycle, dependents, moveField, type Field, type Rule, type Template, type Values } from "./model";
+import { TODAY, activeRules, isActive, isRequired, hasOptions, FORMATS, allFields, locate, rulesOf, wouldCycle, dependents, moveField, type Field, type Rule, type Template, type Values } from "./model";
 import { BOTTOM, H, type Laid } from "./layout";
-import { hasImage } from "./storage";
+import { READ_NOTES, hasImage } from "./storage";
+const readNotes = (t: Template) => READ_NOTES.get(t) ?? [];
 
 // ===== from src/canvas/conditions.ts ============================================================================
 
@@ -694,6 +695,22 @@ export function review(t: Template, laid?: Laid): Issue[] {
       if (!q.label.trim()) problem(si, `${no(q.id)} has no wording.`, q.id);
       if (hasOptions(q.kind) && !q.options?.length) problem(si, `${no(q.id)} "${short(q.label)}" needs its options.`, q.id);
       if (q.format && !(q.format in FORMATS)) problem(si, `${no(q.id)}: unknown answer format "${q.format}".`, q.id);
+      if (q.min && q.max && q.min > q.max) problem(si, `${no(q.id)}: "Fewest characters" (${q.min}) is more than "Most characters" (${q.max}).`, q.id, { label: "Remove the fewest", apply: f => { delete locate(f, q.id)!.field.min; } });
+      if (q.currency !== undefined) {
+        const c = byId.get(q.currency);
+        if (!c || c === q || q.kind !== "text") problem(si, `${no(q.id)}: "Validate as currency amount" names a currency question that is not there.`, q.id, { label: "Switch it off", apply: f => { delete locate(f, q.id)!.field.currency; } });
+        else if (q.format && q.format !== "amount") problem(si, `${no(q.id)}: a currency amount cannot also have the format "${q.format}".`, q.id, { label: "Switch it off", apply: f => { delete locate(f, q.id)!.field.currency; } });
+      }
+      if (q.optionsBy) {
+        const p = byId.get(q.optionsBy.field), drop = { label: "Remove \"Choices depend on\"", apply: (f: Template) => { delete locate(f, q.id)!.field.optionsBy; } };
+        if (q.kind !== "select") problem(si, `${no(q.id)}: only a drop-down can have "Choices depend on".`, q.id, drop);
+        else if (!p || p === q || !(p.kind === "select" || p.kind === "radio")) problem(si, `${no(q.id)} "${short(q.label)}": its choices depend on a question that is not there (or not a drop-down or pick-one).`, q.id, drop);
+        else {
+          const row = Object.keys(q.optionsBy.lists).find(k => p.options && !p.options.includes(k));
+          if (row !== undefined) problem(si, `${no(q.id)} "${short(q.label)}": the row "${row}" is not one of ${no(p.id)}'s options.`, q.id, { label: "Remove that row", apply: f => { delete locate(f, q.id)!.field.optionsBy!.lists[row]; } });
+          for (const [k, list] of Object.entries(q.optionsBy.lists)) if (!list.length) tip(si, `${no(q.id)} "${short(q.label)}": when ${no(p.id)} is "${k}" there are no choices.`, q.id);
+        }
+      }
       for (const key of ["requiredIf", "activeIf"] as const) {
         q[key]?.forEach((r, ri) => {
           const other = byId.get(r.field);
@@ -711,8 +728,9 @@ export function review(t: Template, laid?: Laid): Issue[] {
   t.sections.forEach((s, si) => s.blocks?.forEach(b => {
     if (b.type === "image" && !hasImage(b.img)) problem(si, `A picture in "${s.title}": ${gone}`, undefined, { label: "Remove the picture", apply: f => { f.sections[si].blocks = f.sections[si].blocks?.filter(x => x.id !== b.id); if (!f.sections[si].blocks?.length) delete f.sections[si].blocks; } }, { block: b.id });
   }));
+  for (const note of readNotes(t)) problem(0, `Not accepted when the form was read: ${note}.`);
   t.checks?.forEach((c, ci) => {
-    for (const id of [c.a, "b" in c ? c.b : undefined]) if (id && !byId.has(id))
+    for (const id of [c.a, "b" in c ? c.b : undefined]) if (id && id !== TODAY && !byId.has(id))
       problem(0, `A check across answers names "${id}", which no question has.`, undefined, { label: "Remove the check", apply: f => { f.checks?.splice(ci, 1); } });
   });
 

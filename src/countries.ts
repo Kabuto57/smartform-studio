@@ -84,6 +84,7 @@ export interface QuestionChange {
   ask?: string | null;            // the name Check form and the QR code use when the label is hidden (wording ""); null: none
   required?: boolean;
   max?: number | null;            // null: no limit
+  min?: number | null;            // the fewest characters; null: none
   options?: string | string[];    // a named list (CURRENCIES, COUNTRIES, ISO_COUNTRIES) or the choices themselves
   cols?: number | null;           // width out of 12 columns; null: automatic
   box?: number | null;            // the answer box's length in columns (text, paragraph, date, list); null: the whole question
@@ -197,7 +198,7 @@ function readQuestion(q: unknown, w: string) {
   if (hasOptions(q.kind as Kind) && !(strings(q.options) && q.options.length)) throw new Error(`${w}: a "${q.kind}" question needs "options", a list of choices`);
 }
 /** The question keys of a Field a new section may hold (anything else is dropped when read). */
-const FIELD_KEYS = ["id", "label", "kind", "options", "half", "required", "requiredIf", "activeIf", "max", "format", "cols", "box", "beside", "words", "lines", "height", "ask"] as const;
+const FIELD_KEYS = ["id", "label", "kind", "options", "half", "required", "requiredIf", "activeIf", "max", "min", "format", "swiftSet", "currency", "optionsBy", "cols", "box", "beside", "words", "lines", "height", "ask"] as const;
 const FIELD_CAPS = { id: 200, label: 1000, option: 500, options: 500, format: 40 } as const;
 /** A new section's question as it is kept: the known parts only, rules checked, text capped. */
 function readNewQuestion(q: unknown, w: string): Field {
@@ -303,7 +304,7 @@ export function readCountry(raw: unknown, base = false): CountryFile {
     for (const [id, c] of Object.entries(ch.change ?? {})) {
       const w = `${at}.change[${JSON.stringify(id)}]`;
       if (!obj(c)) throw new Error(`${w} must be an object`);
-      only(w, c, ["label", "ask", "required", "max", "options", "cols", "box", "height", "beside", "lines", "requiredIf", "activeIf"]);
+      only(w, c, ["label", "ask", "required", "max", "min", "options", "cols", "box", "height", "beside", "lines", "requiredIf", "activeIf"]);
       for (const k of ["requiredIf", "activeIf"] as const) if (c[k] !== undefined && c[k] !== null) c[k] = readRules(c[k], `${w}.${k}`);
       if (c.lines !== undefined && c.lines !== null && !(strings(c.lines) && c.lines.length < LINES_MAX && c.lines.every(x => x))) throw new Error(`${w}.lines must be a list of up to ${LINES_MAX - 1} question keys, or null`);
       for (const [k, lo, hi] of [["cols", 1, 12], ["box", 1, 12], ["height", 20, 600]] as const)
@@ -313,6 +314,7 @@ export function readCountry(raw: unknown, base = false): CountryFile {
       if (c.ask !== undefined && c.ask !== null && (typeof c.ask !== "string" || c.ask.length > FIELD_CAPS.label)) throw new Error(`${w}.ask must be text of up to ${FIELD_CAPS.label} characters, or null`);
       if (c.required !== undefined && typeof c.required !== "boolean") throw new Error(`${w}.required must be true or false`);
       if (c.max !== undefined && c.max !== null && !whole(c.max)) throw new Error(`${w}.max must be a whole number above 0, or null`);
+      if (c.min !== undefined && c.min !== null && !whole(c.min)) throw new Error(`${w}.min must be a whole number above 0, or null`);
       if (c.options !== undefined && typeof c.options !== "string" && !strings(c.options)) throw new Error(`${w}.options must be a list name or a list of choices`);
     }
     if (ch.sections !== undefined && !obj(ch.sections)) throw new Error(`${at}.sections must be an object keyed by section title`);
@@ -373,6 +375,7 @@ export function applyChanges(base: Template, ch: FormChanges, where = "the form"
     if (c.ask !== undefined) { if (c.ask === null) delete f.ask; else f.ask = c.ask; }
     if (c.required !== undefined) { delete f.required; delete f.requiredIf; if (c.required) f.required = true; } // as the canvas's Mandatory: No / Always replaces any condition
     if (c.max !== undefined) { if (c.max === null) delete f.max; else f.max = c.max; }
+    if (c.min !== undefined) { if (c.min === null) delete f.min; else f.min = c.min; }
     if (c.options !== undefined) {
       const o = typeof c.options === "string" ? listNamed(c.options) : c.options;
       if (o) f.options = [...o]; else stale.push(`${where}: "${id}" uses the list "${c.options as string}", which does not exist`);
@@ -631,6 +634,7 @@ export function diffForm(base: Template, edited: Template): FormChanges {
     if (mandatory(f) === "when" && canon(f.requiredIf) !== canon(b.requiredIf)) c.requiredIf = structuredClone(f.requiredIf!);
     if (canon(f.activeIf ?? []) !== canon(b.activeIf ?? [])) c.activeIf = f.activeIf?.length ? structuredClone(f.activeIf) : null;
     if (f.max !== b.max) c.max = f.max ?? null;
+    if (f.min !== b.min) c.min = f.min ?? null;
     if (JSON.stringify(f.options) !== JSON.stringify(b.options) && f.options) c.options = listNameOf(f.options) ?? [...f.options];
     for (const k of ["cols", "box", "height", "beside"] as const) if (f[k] !== b[k]) c[k] = f[k] ?? null;
     if (JSON.stringify(f.lines ?? []) !== JSON.stringify(b.lines ?? [])) c.lines = f.lines?.length ? [...f.lines] : null;

@@ -406,9 +406,31 @@ function cleanWas(x: unknown): Field["was"] {
   for (const k of ["after", "below", "above", "left"]) if (a[k] === true) at[k] = true;
   return { label: x.label, ...(x.made === true && { made: true }), ...(x.on === true && { on: true }), ...(Object.keys(at).length && { at }) };
 }
-export function cleanField(x: Obj): Field {
+const DATE_OPS = ["ge", "gt", "le", "lt"];
+/** A drop-down's `optionsBy` as far as it can be read on its own: a parent id and a table of parent answer -> choices (text, within the caps); anything else is dropped, said in `notes`. */
+function readOptionsBy(x: unknown, notes: string[], id: string): Field["optionsBy"] {
+  if (x === undefined) return undefined;
+  if (!isObj(x) || typeof x.field !== "string" || !x.field || x.field.length > 200 || !isObj(x.lists)) { notes.push(`${id}: "Choices depend on" is not a parent question with a table, so it was dropped`); return undefined; }
+  const lists: Record<string, string[]> = {}, entries = Object.entries(x.lists);
+  if (entries.length > 200) notes.push(`${id}: "Choices depend on" has more than 200 rows; the rest were dropped`);
+  for (const [k, v] of entries.slice(0, 200)) {
+    if (k.length > 500 || !Array.isArray(v)) { notes.push(`${id}: the row "${k.slice(0, 40)}" of "Choices depend on" is not a list of choices, so it was dropped`); continue; }
+    lists[k] = v.filter((o): o is string => typeof o === "string" && o.length <= 500).slice(0, 500);
+  }
+  return { field: x.field, lists };
+}
+export function cleanField(x: Obj, notes: string[] = []): Field {
   const f = { ...x, id: str(x.id), label: str(x.label), kind: typeof x.kind === "string" ? x.kind : "text" } as unknown as Field;
+  const at = str(x.id) || "a question";
+  const min = optNum(x.min), cur = x.currency;
+  if (x.min !== undefined && !(min !== undefined && Number.isInteger(min) && min >= 1 && min <= 100000)) notes.push(`${at}: "Fewest characters" must be a whole number from 1, so it was dropped`);
+  if (x.swiftSet !== undefined && x.swiftSet !== true) notes.push(`${at}: "Enforce SWIFT character set" must be on or off, so it was dropped`);
+  if (cur !== undefined && !(typeof cur === "string" && cur && cur.length <= 200)) notes.push(`${at}: "Validate as currency amount" must name a currency question, so it was dropped`);
   return put(f, {
+    min: min !== undefined && Number.isInteger(min) && min >= 1 && min <= 100000 ? min : undefined,
+    swiftSet: x.swiftSet === true ? true : undefined,
+    currency: typeof cur === "string" && cur && cur.length <= 200 ? cur : undefined,
+    optionsBy: readOptionsBy(x.optionsBy, notes, at),
     options: Array.isArray(x.options) ? x.options.map(str) : undefined,
     requiredIf: cleanRules(x.requiredIf), activeIf: cleanRules(x.activeIf),
     cols: optNum(x.cols), max: optNum(x.max), box: optNum(x.box), beside: optNum(x.beside), height: optNum(x.height), was: cleanWas(x.was),
@@ -416,17 +438,29 @@ export function cleanField(x: Obj): Field {
   });
 }
 
+/** What cleanForm dropped from the form it returned (a setting that was not valid), in words: the Review list shows them. */
+export const READ_NOTES = new WeakMap<object, string[]>();
 export function cleanForm(raw: unknown): Template {
   if (!isObj(raw) || !Array.isArray(raw.sections)) throw new Error("it is not a form");
   if (raw.sections.length > MAX_SECTIONS) throw new Error(`it has more than ${MAX_SECTIONS} sections`);
   const out = { ...raw, title: str(raw.title), note: str(raw.note) } as unknown as Template;
   for (const k of ["issuer", "formCode"] as const) if (k in raw) out[k] = str(raw[k]);
-  if ("checks" in raw) { if (Array.isArray(raw.checks)) out.checks = raw.checks.filter(isObj) as unknown as Template["checks"]; else delete out.checks; }
+  const notes: string[] = [];
+  if ("checks" in raw) {
+    if (Array.isArray(raw.checks)) {
+      out.checks = raw.checks.filter(isObj).filter(c => {
+        if (c.t !== "cmp") return true;
+        const ok = typeof c.a === "string" && typeof c.b === "string" && DATE_OPS.includes(c.op as string) && typeof c.m === "string";
+        if (!ok) notes.push("a date check is not complete (a question, a date or \"today\", one of the four choices and a message), so it was dropped");
+        return ok;
+      }) as unknown as Template["checks"];
+    } else delete out.checks;
+  }
   out.sections = raw.sections.map((s: unknown) => {
     if (!isObj(s) || !Array.isArray(s.fields)) throw new Error("a section of it is not readable");
     if (s.fields.length > MAX_FIELDS) throw new Error(`a section has more than ${MAX_FIELDS} questions`);
     if (Array.isArray(s.blocks) && s.blocks.length > MAX_BLOCKS) throw new Error(`a section has more than ${MAX_BLOCKS} pictures and blocks`);
-    const sec = { ...s, title: str(s.title), fields: s.fields.filter(isObj).map(cleanField) } as unknown as Section;
+    const sec = { ...s, title: str(s.title), fields: s.fields.filter(isObj).map(x => cleanField(x, notes)) } as unknown as Section;
     if ("note" in s) sec.note = str(s.note);
     sec.fields.forEach((f, i) => { const v = validLines(sec.fields, i); if (v.length) f.lines = v; else delete f.lines; }); // combined lines: only a real run right after the question (unknown ids and gaps dropped)
     put(sec, { cols: optNum(s.cols), min_height: optNum(s.min_height), width: oneOf(s.width, ["full", "half"] as const), span: oneOf(s.span, [3, 4, 5, 7, 8, 9, 10, 11] as const) });
@@ -447,6 +481,21 @@ export function cleanForm(raw: unknown): Template {
     used.add(id);
     f.id = id;
   }
+  { // settings that point at another question: the question must be there (and be the right kind), else the setting is dropped and said in Review
+    const all = out.sections.flatMap(s => s.fields), byId = new Map(all.map(f => [f.id, f]));
+    for (const f of all) {
+      if (f.currency !== undefined && !(f.kind === "text" && byId.has(f.currency) && f.currency !== f.id && (f.format === undefined || f.format === "amount"))) { notes.push(`${f.id}: "Validate as currency amount" needs a text question without another format, and a currency question that exists, so it was dropped`); delete f.currency; }
+      else if (f.currency !== undefined && !f.format) f.format = "amount";
+      if (f.optionsBy) {
+        const p = byId.get(f.optionsBy.field);
+        if (f.kind !== "select" || !p || p === f || !(p.kind === "select" || p.kind === "radio")) { notes.push(`${f.id}: "Choices depend on" needs a drop-down and a drop-down or pick-one parent that exists, so it was dropped`); delete f.optionsBy; }
+      }
+    }
+    for (const f of all) { // a loop of parents (A depends on B depends on A) is cut
+      for (let p = f.optionsBy && byId.get(f.optionsBy.field), n = 0; p && n < all.length + 1; p = p.optionsBy && byId.get(p.optionsBy.field), n++)
+        if (p === f) { notes.push(`${f.id}: "Choices depend on" goes round in a circle, so it was dropped`); delete f.optionsBy; break; }
+    }
+  }
   for (const [k, clean] of [["buttons", cleanButtons], ["rule", cleanRule], ["sizes", cleanSizes]] as const) { const v = k in raw ? clean(raw[k]) : undefined; if (v) (out as unknown as Obj)[k] = v; else delete out[k]; }
   { const st = cleanStyle(raw.style); if (st) out.style = st; else delete out.style; }
   if ("shapes" in raw) { const r = readShapes(raw.shapes).shapes; if (r.length) out.shapes = r; else delete out.shapes; } // page items: only the well-formed ones, in range, capped per page
@@ -463,7 +512,9 @@ export function cleanForm(raw: unknown): Template {
     const b = raw.qrBlock;
     if (isObj(b) && ["page", "x", "y", "w", "h"].every(k => optNum(b[k]) !== undefined) && (b.page as number) >= 0 && (b.page as number) <= 49 && [b.x, b.y].every(v => Math.abs(v as number) <= 10000)) out.qrBlock = { page: b.page as number, x: b.x as number, y: b.y as number, w: b.w as number, h: b.h as number }; else delete out.qrBlock;
   }
-  return migrateCopy(out);
+  const done = migrateCopy(out);
+  if (notes.length) READ_NOTES.set(done, notes.slice(0, 50));
+  return done;
 }
 
 

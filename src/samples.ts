@@ -3,7 +3,7 @@
 //   src/lc.ts                          The Irrevocable Documentary Credit (LC) application, rebuilt by hand from the bank's smart
 //   src/sample.ts                      SAMPLE FORMS AND ANSWERS
 
-import { isRequired, type Field, type Rule, type Section, type Template, type Values } from "./model";
+import { choicesOf, isRequired, type Field, type Rule, type Section, type Template, type Values } from "./model";
 import { CURRENCIES, COUNTRIES } from "./lists";
 
 // ===== from src/lc.ts ===========================================================================================
@@ -418,7 +418,7 @@ export function sampleFor(t: Template): Values {
   const out: Values = {};
   for (const f of t.sections.flatMap(s => s.fields)) {
     const own = SAMPLE[f.id],
-      opts = (f.options ?? []).filter(o => !o.startsWith("<"));
+      opts = (f.optionsBy ? choicesOf(f, out) : f.options ?? []).filter(o => !o.startsWith("<"));
     if (
       own !== undefined &&
       !(f.kind !== "long" && String(own).includes("\n")) &&

@@ -10,6 +10,7 @@ import { buttons, libNames, onCalc, onEvent } from "./fill/gen/buttons";
 import type { Template, Values } from "./model";
 import { rulesTable, scriptData } from "./pdf";
 import { document } from "virtual:fill-engine";
+import { CURRENCY_DECIMALS } from "./lists";
 
 // ===== from src/fill/doc.ts =====================================================================================
 
@@ -60,6 +61,11 @@ export class Field {
   /** A drop-down's selected line (a date list going back to "Pick a date"). */
   get currentValueIndices() { return this.options.indexOf(this.s.value); }
   set currentValueIndices(i: number) { this.put("value", this.options[i] ?? ""); }
+  /** A drop-down's choices (Acrobat's setItems / clearItems / numItems / getItemAt): a cascading drop-down's list follows its parent's answer. */
+  setItems(items: string[]) { this.options = items.map(String); this.doc.dirty.add(this); }
+  clearItems() { this.options = []; this.doc.dirty.add(this); }
+  get numItems() { return this.options.length; }
+  getItemAt(i: number) { return this.options[i]; }
   setFocus() { this.doc.onFocus?.(this.name); }
   reset() { this.s = { ...this.s, value: this.initial }; this.doc.dirty.add(this); }
 }
@@ -325,7 +331,7 @@ export function openEdited(t: Template, values: Values): Engine {
   const d = scriptData(t, rulesTable(t));
   const scripts: FormScripts = {
     document(this: unknown, app, color, display, console) {
-      return run.call(this, app, color, display, console, d.model, d.deps, d.checks, d.dates, Object.fromEntries(d.groups), d.long, d.form, d.version, t.pipe);
+      return run.call(this, app, color, display, console, d.model, d.deps, d.checks, d.dates, Object.fromEntries(d.groups), d.long, d.form, d.version, t.pipe, CURRENCY_DECIMALS);
     },
     keys: {}, ruleEvents: {}, sectionButtons: {}, // keystroke / blur scripts are the Fill page's own; the QR path needs only the document script
   };

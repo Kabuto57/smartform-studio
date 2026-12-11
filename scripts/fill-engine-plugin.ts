@@ -1,6 +1,6 @@
 // The Fill step's copy of the Acrobat rules engine, made from the SAME files the PDF's document script is (src/smartform/js/document.js and pipe.js), so the PDF
 // and the Fill step cannot drift apart. The browser build forbids eval (CSP), so the function is written out as a module at build time:
-//   import { document } from "virtual:fill-engine";   // document(app, color, display, console, MODEL, DEPS, CHECKS, DATES, GROUPS, LONG, FORM, VERSION, PIPE) -> the library
+//   import { document } from "virtual:fill-engine";   // document(app, color, display, console, MODEL, DEPS, CHECKS, DATES, GROUPS, LONG, FORM, VERSION, PIPE, CURDEC) -> the library
 // In the PDF the __NAMES__ are filled in as text (pdf.ts documentScript); here they are the function's parameters, so `{__GROUPS__}` (a list of "id": [...] pairs
 // in the PDF) is simply `__GROUPS__` (an object).
 import { readFileSync } from "node:fs";
@@ -9,7 +9,7 @@ import type { Plugin } from "vite";
 
 const ID = "virtual:fill-engine", RESOLVED = "\0" + ID;
 const JS = (name: string) => fileURLToPath(new URL(`../src/smartform/js/${name}`, import.meta.url));
-const PARAMS = ["app", "color", "display", "console", "__MODEL__", "__DEPS__", "__CHECKS__", "__DATES__", "__GROUPS__", "__LONG__", "__FORM__", "__VERSION__", "__PIPE__"];
+const PARAMS = ["app", "color", "display", "console", "__MODEL__", "__DEPS__", "__CHECKS__", "__DATES__", "__GROUPS__", "__LONG__", "__FORM__", "__VERSION__", "__PIPE__", "__CURDEC__"];
 const LIBRARY = ["lcRules", "lcPayload", "lcDrawQr", "lcDates", "lcQrMatrix", "lcWords"], OPTIONAL = ["lcFirst", "lcLastPage", "lcPagesFor", "lcPipeStoredMatches", "lcPipeText", "lcQrCheck", "lcState"];
 
 /** The module's text: the function that runs document.js and pipe.js on the form's data and returns the library the Fill step calls. */

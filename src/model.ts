@@ -1,3 +1,4 @@
+import { decimalsOf } from "./lists";
 /** A main-menu form's code goes into field names and JavaScript names in the PDF (scoped()): capital letters and digits only, 2 to 8, starting with a letter (ACCEPT, the terms box, is also refused where it is used). */
 export const MENU_CODE = /^[A-Z][A-Z0-9]{1,7}$/;
 // THE FORM MODEL: the vocabulary of a form (questions, rules, sections, answer formats) and the rules for when a question is mandatory or applies.
@@ -62,6 +63,21 @@ export interface Field {
   total?: number;        // ... the shared limit (65 for the two lines of a shipment place)
   needs?: string;        // the id of a question that must be answered first: nothing can be typed here while it is blank, and this box is cleared if it is emptied (an amount needs its currency)
   decimals?: number;     // a number: always shown with this many decimals when the person leaves the box
+  min?: number;          // the fewest characters (checked when the box is left or Check form is pressed; a blank answer is for `required`)
+  swiftSet?: boolean;    // "Enforce SWIFT character set": only A-Z a-z 0-9 space / - ? : ( ) . , ' + (and line breaks in a paragraph box); the refused character is named
+  currency?: string;     // "Validate as currency amount": the id of the currency question; the amount has that currency's ISO 4217 decimals (lists.ts CURRENCY_DECIMALS)
+  optionsBy?: OptionsBy; // a drop-down: its choices depend on the answer to another question (a cascade)
+}
+
+/** A drop-down's choices by the answer of a parent question (a drop-down or pick-one): `lists[parent answer]` = the choices. With no answer to the parent, or an answer the table does not
+ *  list, the drop-down shows its own `options` (nothing, if it has none). A pick that is not in the new list is cleared when the parent changes. */
+export interface OptionsBy { field: string; lists: Record<string, string[]> }
+/** Every choice a drop-down can ever offer (its own and all the lists): for the box's width. */
+export const allChoicesOf = (f: Pick<Field, "options" | "optionsBy">): string[] => [...new Set([...(f.options ?? []), ...Object.values(f.optionsBy?.lists ?? {}).flat()])];
+/** The choices a drop-down offers now, given the answers. */
+export function choicesOf(f: Pick<Field, "options" | "optionsBy">, values: Values): string[] {
+  const by = f.optionsBy, a = by ? values[by.field] : undefined;
+  return by && typeof a === "string" && a !== "" && Object.hasOwn(by.lists, a) ? by.lists[a] : f.options ?? [];
 }
 
 /** "Fill in with": set `value` (a tick box: true / false) when one of `when` holds. `blank`: only if the question is still blank. */
@@ -133,10 +149,15 @@ export type Block = { id: string; before?: string } & (
 export interface Logo { img: string; mime: "image/png" | "image/jpeg"; pw: number; ph: number; h?: number; align?: "left" | "right"; alt: string }
 
 /** A check across two answers (lc-form's FORM["checks"]), each skipped while its answers are blank:
+ *  cmp: date a against date b ("@today" = today's date, local, when checked): op ge on or after, gt after, le on or before, lt before;
  *  order: a is not before b (s 0) or strictly after b (s 1); range: a is from lo to hi;
  *  lengths: account a has one of the lengths listed for currency b ("*": any other). */
+export type DateOp = "ge" | "gt" | "le" | "lt";
+export const DATE_OPS: Record<DateOp, string> = { ge: "on or after", gt: "after", le: "on or before", lt: "before" };
+export const TODAY = "@today";
 export type Check =
   | { t: "order"; a: string; b: string; s: 0 | 1; m: string }
+  | { t: "cmp"; a: string; b: string; op: DateOp; m: string }
   | { t: "range"; a: string; lo: number; hi: number; m: string }
   | { t: "lengths"; a: string; b: string; by: Record<string, number[]>; m: string };
 
@@ -230,12 +251,46 @@ export const FORMATS = {
   ref12:   { bad: "[^0-9]",       ok: /^\d{12}$/,                         say: "should be a 12-digit reference number (e.g. 553010012345)" },
   fx8:     { bad: "[^0-9]",       ok: /^\d{8}$/,                          say: "should be an 8-digit FX contract number" },
   fx2:     { bad: "[^0-9]",       ok: /^\d{2}$/,                          say: "should be a 2-digit FX contract sequence" },
-  swift:   { bad: "[^A-Za-z0-9]", ok: /^[A-Za-z0-9]{8}([A-Za-z0-9]{3})?$/, say: "is not a SWIFT address (8 or 11 letters and digits)" },
-};
-export type Format = keyof typeof FORMATS;
+  // SWIFT BIC: bank 4 letters, country 2 letters, location 2 letters or digits, optional branch 3; typed letters become capitals
+  swift:   { bad: "[^A-Za-z0-9]", ok: /^[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$/, say: "is not a valid SWIFT BIC (8 or 11 characters: bank 4 letters, country 2 letters, location 2, optional branch 3)", upper: true },
+  letters: { bad: "[^A-Za-z]",    ok: /^[A-Z]+$/,                         say: "should have letters only (A-Z)", upper: true },
+  alnum:   { bad: "[^A-Za-z0-9]", ok: /^[A-Z0-9]+$/,                     say: "should have letters and numbers only (A-Z, 0-9)", upper: true },
+} as Record<string, { bad: string; ok: RegExp; say: string; upper?: boolean }>;
+/** An amount as text with `decimals` decimals and thousands separators ("1234.5", 2 -> "1,234.50"). Text that is not an amount, or has more decimals than allowed, is returned as it is.
+ *  The same as lcAmountText in src/smartform/js/document.js. */
+export function amountText(text: string, decimals: number): string {
+  const plain = text.replace(/,/g, "");
+  if (!/^\d+(\.\d*)?$/.test(plain)) return text;
+  const [whole, frac = ""] = plain.split(".");
+  if (frac.length > decimals) return text;
+  const w = whole.replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return decimals ? `${w}.${frac.padEnd(decimals, "0")}` : w;
+}
+/** What is wrong with one typed answer, in the words Check form uses ("" when it is fine or blank): the SWIFT character set, the format, the decimals of a currency amount, the fewest characters.
+ *  The same checks as `wrong` in src/smartform/js/document.js, so the Fill step and the PDF agree. `values` holds the other answers (the currency). */
+export function answerProblem(f: Field, text: string, values: Values): string {
+  if (!text) return "";
+  if (f.swiftSet && f.kind !== "date") { const bad = swiftRefused(text, f.kind === "long"); if (bad.length) return swiftSay(bad); }
+  const format = f.format && FORMATS[f.format];
+  if (format && !(f.currency && f.format === "amount") && !format.ok.test(text)) return format.say;
+  if (f.currency) {
+    if (!/^\d{1,3}(,?\d{3})*(\.\d+)?$/.test(text)) return FORMATS.amount.say;
+    const code = String(values[f.currency] ?? ""), dec = decimalsOf(code), dot = text.indexOf(".");
+    if (dot >= 0 && text.length - dot - 1 > dec) return dec ? `has too many decimals: ${code || "an amount"} has ${dec}` : `must be a whole amount: ${code} has no decimals`;
+  }
+  if (f.min && text.length < f.min) return `must have at least ${f.min} characters (now ${text.length})`;
+  return "";
+}
+export type Format = "number" | "amount" | "phone" | "account" | "cif" | "ref12" | "fx8" | "fx2" | "swift" | "letters" | "alnum";
 
 /** "Funny characters": anything the bank's SWIFT messages can't carry (plus # & @ %, used in unit numbers and company names). */
 export const BAD_CHARS = "[^A-Za-z0-9 .,\\-/()':?+#&@%\\r\\n]";
+/** The SWIFT character set, for a question with "Enforce SWIFT character set" (no # & @ %). Line breaks only in a paragraph box. */
+export const SWIFT_BAD = "[^A-Za-z0-9 .,\\-/()':?+\\r\\n]", SWIFT_BAD_ONE_LINE = "[^A-Za-z0-9 .,\\-/()':?+]";
+/** The characters of `text` a SWIFT message cannot carry, each once, in order. */
+export const swiftRefused = (text: string, multiline: boolean) => [...new Set(text.match(new RegExp(multiline ? SWIFT_BAD : SWIFT_BAD_ONE_LINE, "g")) ?? [])];
+/** What to tell the person about a refused character (and the Check form wording). */
+export const swiftSay = (chars: string[]) => `${chars.map(c => (c === "\n" || c === "\r" ? "a line break" : `"${c}"`)).join(" ")} ${chars.length > 1 ? "are" : "is"} not allowed: SWIFT messages carry only letters, digits, space and / - ? : ( ) . , ' +`;
 
 /** The names shown for each kind of question in the studio. */
 export const KINDS: Record<Kind, string> = {

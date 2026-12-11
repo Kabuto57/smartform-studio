@@ -20,10 +20,11 @@ import {
 import {
   safe, activeRules, subId, BAD_CHARS, FORMATS, isRequired, hasOptions, slug, type Template, type Field, type Rule, type Values, type Kind, type Frame,
   type Section, type Value, type Extracted, type Row, type Check, type Attach,
-  MENU_CODE,
+  MENU_CODE, TODAY, SWIFT_BAD, SWIFT_BAD_ONE_LINE,
 } from "./model";
 import { isFixed, noteLines, headerButtons, layout, type RGB, type FixedFrame, type Look, type PdfField, type Shape, type Widget } from "./layout";
 import { BUTTON_JS, DOCUMENT_JS, PIPE_JS, RULES_ON_CALC, RULES_ON_EVENT, FUNCTIONS, MENU, MENU_JS, TERMS_TEXT } from "./smartform/acrobat-js";
+import { CURRENCY_DECIMALS } from "./lists";
 import { withPayloadKeys } from "./smartform/payload-keys";
 import { withQrObjects } from "./smartform/qr-objects";
 import { SMART_FORMS, MAX_PIXELS, claimedSize, imageBytes } from "./storage";
@@ -1364,8 +1365,22 @@ export function rulesTable(form: Template): RulesTable {
   }
   for (const c of form.checks ?? []) // questions the checks across answers read
     for (const key of ["a", "b"] as const) { const o = byId.get((c as { a: string; b?: string })[key] ?? ""); if (o) entry(o); }
-  for (const q of questions.filter(q => ["text", "long", "date"].includes(q.kind))) // typed answers are checked
-    entry(q).check = q.format ? [acrobatJs.FORMATS[q.format][1], acrobatJs.FORMATS[q.format][2]] : 1;
+  for (const q of questions.filter(q => ["text", "long", "date"].includes(q.kind))) { // typed answers are checked
+    const item = entry(q);
+    item.check = q.format ? [acrobatJs.FORMATS[q.format][1], acrobatJs.FORMATS[q.format][2]] : 1;
+    if (q.min) item.min = q.min; // the fewest characters
+    if (q.swiftSet) item.swift = 1; // only the SWIFT characters
+    if (q.currency && byId.has(q.currency)) { // an amount in that currency: its ISO 4217 decimals (the script counts them); the pattern lets any count through
+      item.cur = q.currency; entry(byId.get(q.currency)!);
+      item.check = ["^\\d{1,3}(,?\\d{3})*(\\.\\d+)?$", acrobatJs.FORMATS.amount[2]];
+    }
+  }
+  for (const q of questions.filter(q => q.kind === "select" && q.optionsBy && byId.has(q.optionsBy.field))) { // a drop-down whose choices follow another answer
+    const item = entry(q);
+    item.by = [q.optionsBy!.field, Object.fromEntries(Object.entries(q.optionsBy!.lists).map(([k, v]) => [lay.safe(k), v.map(lay.safe)]))];
+    item.opts = (q.options ?? []).map(lay.safe);
+    entry(byId.get(q.optionsBy!.field)!);
+  }
   // a fixed copy: Check form lists the problems top to bottom as the boxes sit on the pages (a section's own list order is not the page order)
   const spot = new Map<string, number[]>(form.sections.flatMap(sec => sec.fields.map(q => [q.id, [sec.frame?.page ?? 0, -((sec.frame?.y ?? 0) - (q.at?.y ?? 0)), (sec.frame?.x ?? 0) + (q.at?.x ?? 0)]] as [string, number[]])));
   const ids = questions.map(q => q.id).filter(id => id in table);
@@ -1385,14 +1400,16 @@ export function dependencyIndex(table: RulesTable, checks: Check[]): Record<stri
   for (const [q, item] of Object.entries(table)) {
     for (const rule of [...((item.requiredIf as unknown[][]) ?? []), ...((item.activeIf as unknown[][]) ?? []), ...((item.showIf as unknown[][]) ?? []), ...((((item.move as unknown[][]) ?? [[]])[0] ?? []) as unknown[][]), ...(((item.set as unknown[][][]) ?? []).flatMap(r => r[0]))] as unknown[][]) reads.get(q)!.add(rule[0] as string);
     for (const o of (item.oneOf as string[]) ?? []) reads.get(q)!.add(o);
+    if (item.by) reads.get(q)!.add((item.by as [string])[0]); // a cascading drop-down reads its parent
+    if (item.cur) reads.get(q)!.add(item.cur as string); // an amount reads its currency
     for (const w of (item.words as string[]) ?? []) reads.get(q)!.add(w);
     for (const w of ACROSS_READS[q] ?? []) reads.get(q)!.add(w);
   }
   for (const c of checks) {
-    if (!["order", "range", "lengths"].includes(c.t)) return null;
+    if (!["order", "cmp", "range", "lengths"].includes(c.t)) return null;
     const own = reads.get(c.a);
     // a check with no b (or a null one) indexes by a; lc-form's c.get("b", c["a"]) would add None, the key "null" (lc-form#13).
-    if (own) { own.add(c.a); own.add(c.t !== "range" ? ((c.b as string | null | undefined) ?? c.a) : c.a); }
+    if (own) { own.add(c.a); own.add(c.t !== "range" && (c as { b?: string }).b !== TODAY ? (((c as { b?: string | null }).b) ?? c.a) : c.a); }
   }
   const affects = new Map<string | null, Set<string>>();
   for (const [q, sources] of reads) for (const x of sources) { if (!affects.has(x)) affects.set(x, new Set()); affects.get(x)!.add(q); }
@@ -1423,7 +1440,7 @@ export function documentScript(form: Template, table: RulesTable, rewrite: (s: s
   // `rewrite` (scoped, for the joined menu PDF) is applied to the script templates BEFORE the form's own text is filled in, so a label or option is never rewritten
   // every QR code a complete JSON object (smartform/qr-objects.ts); a pipe-format form's codes hold pipe records, so its script is left as lc-form has it
   let text = fill(rewrite(form.qrFormat === "pipe" ? DOCUMENT_JS : withQrObjects(DOCUMENT_JS)), {
-    MODEL: jsJson(d.model), DEPS: jsJson(d.deps), DATES: jsJson(d.dates), GROUPS: tickAny, LONG: jsJson(d.long),
+    MODEL: jsJson(d.model), DEPS: jsJson(d.deps), DATES: jsJson(d.dates), GROUPS: tickAny, LONG: jsJson(d.long), CURDEC: jsJson(CURRENCY_DECIMALS),
     FORM: JSON.stringify(d.form), VERSION: JSON.stringify(d.version), CHECKS: jsJson(d.checks),
   });
   if (form.payloadKeys?.length) text = withPayloadKeys(text, form.payloadKeys);
@@ -1521,17 +1538,27 @@ function addScripts(form: Template, answers: Values, laid: ReturnType<typeof lay
       }
       if (q.with && q.total) // this answer and the other one together: at most `total` characters
         k += ` if (event.rc !== false) { var o = ${box(q.with)}; if (event.value.length - (event.selEnd - event.selStart) + event.change.length + (o ? o.valueAsString.length : 0) > ${q.total}) { event.rc = false; app.beep(0); } }`;
-      if (q.decimals !== undefined) // always this many decimals, with thousands separators
+      if (q.min) // the fewest characters: when the box is left (blank is for "required")
+        v += ` if (event.value !== "" && event.value.length < ${q.min}) { app.alert(${slot(JSON.stringify(`${lay.safe(q.label)} must have at least ${q.min} characters.`))}); event.rc = false; }`;
+      const cur = q.currency && byId.has(q.currency) ? box(q.currency) : "";
+      if (cur) // an amount in that currency: its decimals (ISO 4217; no currency yet: 2); too many is refused, otherwise it is shown with them and thousands separators
+        v += ` var cc = ${cur} ? ${cur}.valueAsString : ""; var dd = lcDecimalsOf(cc); if (event.value !== "") { var dt = String(event.value).replace(/,/g, ""), dp = dt.indexOf("."); if (dp >= 0 && dt.length - dp - 1 > dd) { app.alert(${slot(JSON.stringify(`${lay.safe(q.label)} has too many decimals: `))} + (dd ? cc + " has " + dd : cc + " amounts are whole numbers")); event.rc = false; } else event.value = lcAmountText(event.value, dd); }`;
+      if (q.decimals !== undefined && !cur) // always this many decimals, with thousands separators
         v += ` var num = Number(String(event.value).replace(/,/g, "")); if (event.value !== "" && !isNaN(num)) { var parts = num.toFixed(${q.decimals}).split("."); parts[0] = parts[0].replace(/\\B(?=(\\d{3})+(?!\\d))/g, ","); event.value = parts.join("."); }`;
       if (q.format) {
         const [bad, ok, message] = acrobatJs.FORMATS[q.format], said = slot(JSON.stringify(`${lay.safe(q.label)} ${message}.`));
-        f.events = { K: `if (!event.willCommit) { if (/${bad}/.test(event.change)) { event.rc = false; app.beep(0); }${k} }`,
+        const up = acrobatJs.FORMATS[q.format] && FORMATS[q.format].upper ? " event.change = event.change.toUpperCase();" : ""; // SWIFT BIC, letters, letters and numbers: capitals as typed
+        f.events = { K: `if (!event.willCommit) {${up} if (/${bad}/.test(event.change)) { event.rc = false; app.beep(0); }${k} }`,
                      V: `if (event.value !== "" && !/${ok}/.test(event.value)) { app.alert(${said}); event.rc = false; }${v}` };
-        if (!k) f.events.K = `if (!event.willCommit && /${bad}/.test(event.change)) { event.rc = false; app.beep(0); }`; // (the same text as before for a box with no extra rule)
+        if (!k && !up) f.events.K = `if (!event.willCommit && /${bad}/.test(event.change)) { event.rc = false; app.beep(0); }`; // (the same text as before for a box with no extra rule)
         if (!v) f.events.V = `if (event.value !== "" && !/${ok}/.test(event.value)) { app.alert(${said}); event.rc = false; }`;
         f.scoped = true;
       } else {
-        f.events = { K: `if (!event.willCommit) { event.change = event.change.toUpperCase(); if (/${acrobatJs.BAD_CHARS}/.test(event.change)) { event.rc = false; app.beep(0); }${k} }` };
+        // "Enforce SWIFT character set": no # & @ %, and the refused character is named; without it the box is as it always was
+        const refuse = q.swiftSet
+          ? `var bad = event.change.match(/${q.kind === "long" ? SWIFT_BAD : SWIFT_BAD_ONE_LINE}/g); if (bad) { var one = ""; for (var i = 0; i < bad.length; i++) if (one.indexOf(bad[i]) < 0) one += bad[i]; app.alert('"' + one + '"' + ${slot(JSON.stringify(" is not allowed here: SWIFT messages carry only letters, digits, space and / - ? : ( ) . , ' +"))}); event.rc = false; }`
+          : `if (/${acrobatJs.BAD_CHARS}/.test(event.change)) { event.rc = false; app.beep(0); }`;
+        f.events = { K: `if (!event.willCommit) { event.change = event.change.toUpperCase(); ${refuse}${k} }` };
         if (v) f.events.V = v.trim();
         f.scoped = true;
       }

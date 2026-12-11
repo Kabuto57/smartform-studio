@@ -1,6 +1,7 @@
 // The Acrobat JavaScript this studio writes into every smart-form PDF, and its constants. The scripts are plain JavaScript files in ./js/ (this
 // repository owns them: edit them there; they are no longer generated from lc-form). Acrobat reads ES3/ES5: var and function only, ASCII only (pdf.ts
 // refuses anything else). The Fill step runs the same document.js and pipe.js (scripts/fill-engine-plugin.ts builds them into the Fill step: the virtual module "virtual:fill-engine").
+import { FORMATS as MODEL_FORMATS } from "../model";
 import DOCUMENT from "./js/document.js?raw";
 import PIPE from "./js/pipe.js?raw";
 import MENU_TEXT from "./js/menu.js?raw";
@@ -44,7 +45,11 @@ export const FUNCTIONS: string[] = [
  "lcSlot",
  "lcPagesFor",
  "lcLastPage",
- "lcQrCheck"
+ "lcQrCheck",
+ "lcCurDec",
+ "lcDecimalsOf",
+ "lcAmountText",
+ "lcToday"
 ];
 export const TERMS_TEXT = "I have read and agree to the Bank's terms and conditions for trade applications.";
 export const MENU: [string, [string, string][]][] = [
@@ -121,51 +126,6 @@ export const MENU: [string, [string, string][]][] = [
   ]
  ]
 ];
-export const FORMATS: Record<string, [string, string, string]> = {
- "number": [
-  "[^0-9]",
-  "^\\d+$",
-  "should be a whole number"
- ],
- "amount": [
-  "[^0-9.,]",
-  "^\\d{1,3}(,?\\d{3})*(\\.\\d{1,2})?$",
-  "is not an amount"
- ],
- "phone": [
-  "[^0-9+() -]",
-  "^\\+?[\\d ()-]*\\d[\\d ()-]*$",
-  "is not a phone number (digits, spaces, + - ( ) only)"
- ],
- "account": [
-  "[^0-9-]",
-  "^\\d[\\d-]*\\d$|^\\d$",
-  "is not an account number (digits and - only)"
- ],
- "cif": [
-  "[^0-9]",
-  "^\\d{7}$",
-  "should be your 7-digit C.I.F. number"
- ],
- "ref12": [
-  "[^0-9]",
-  "^\\d{12}$",
-  "should be a 12-digit reference number (e.g. 553010012345)"
- ],
- "fx8": [
-  "[^0-9]",
-  "^\\d{8}$",
-  "should be an 8-digit FX contract number"
- ],
- "fx2": [
-  "[^0-9]",
-  "^\\d{2}$",
-  "should be a 2-digit FX contract sequence"
- ],
- "swift": [
-  "[^A-Za-z0-9]",
-  "^[A-Za-z0-9]{8}([A-Za-z0-9]{3})?$",
-  "is not a SWIFT address (8 or 11 letters and digits)"
- ]
-};
+// [keys refused, whole-answer pattern, message]: made from model.ts FORMATS, the one table (the Fill step and the PDF both read it)
+export const FORMATS: Record<string, [string, string, string]> = Object.fromEntries(Object.entries(MODEL_FORMATS).map(([k, f]) => [k, [f.bad, f.ok.source, f.say]]));
 export const BAD_CHARS = "[^A-Za-z0-9 .,\\-/()':?+#&@%\\r\\n]";

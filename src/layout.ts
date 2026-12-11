@@ -5,7 +5,7 @@
 // Shapes are kept as objects (not PDF drawing commands), and it also records where each section and question was
 // drawn (`sections`, `questions`), for the canvas to select and drag.
 import METRICS from "./metrics.json";
-import { BUTTONS, LINES_MAX, validLines, activeRules, isActive, isRequired, type Block, type Field, type Frame, type HeaderButtons, type HeaderSizes, type Logo, type MoveRule, type PageShape, type Rule, type RuleEdit, type Section, type Style, type Template, type Values } from "./model";
+import { BUTTONS, LINES_MAX, choicesOf, allChoicesOf, validLines, activeRules, isActive, isRequired, type Block, type Field, type Frame, type HeaderButtons, type HeaderSizes, type Logo, type MoveRule, type PageShape, type Rule, type RuleEdit, type Section, type Style, type Template, type Values } from "./model";
 
 // ---- 1. Settings (layout.py section 1)
 export const W = 595.28, H = 841.89, M = 42;
@@ -195,8 +195,9 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
   function placeBox(q: Field, x: number, y: number, w: number, h: number, look: Look = lookOf(q)) {
     const answer = answers[q.id], str = typeof answer === "string" ? answer : "";
     if (q.kind === "select") {
-      const value = str && (q.options ?? []).includes(str) ? safe(str) : null;
-      addWidget(addField(q.id, "choice", { tooltip: q.label, required: always(q), options: (q.options ?? []).map(safe), value, size: TEXT }), x, y, w, h, isFixed(form) ? { ...look, arrow: true } : look); // (a copied form's drop-down draws its arrow itself: a viewer that only draws appearances shows a drop-down)
+      const choices = choicesOf(q, answers); // a cascading drop-down: the list for the parent's answer (its own options when there is none)
+      const value = str && choices.includes(str) ? safe(str) : null;
+      addWidget(addField(q.id, "choice", { tooltip: q.label, required: always(q), options: choices.map(safe), value, size: TEXT }), x, y, w, h, isFixed(form) ? { ...look, arrow: true } : look); // (a copied form's drop-down draws its arrow itself: a viewer that only draws appearances shows a drop-down)
     } else if (q.kind === "date") {
       // a drop-down of real dates ("id__list"), and a calendar box under it shown by Acrobat's JavaScript
       addWidget(addField(`${q.id}__list`, "choice", { tooltip: safe(q.label), value: str || null, size: TEXT }), x, y, w, h, look);
@@ -248,7 +249,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
   }
 
   // ---- widths come from content (rule 6)
-  const boxPt = (q: Field) => q.kind === "select" ? Math.min(250, 4.6 * Math.max(0, ...(q.options ?? []).map(o => o.length)) + 22) : q.kind === "date" ? 80 : Math.max(26, Math.min(260, (q.max || (q.format === "number" || q.format === "amount" ? 5 : 26)) * 4.6 + 8));
+  const boxPt = (q: Field) => q.kind === "select" ? Math.min(250, 4.6 * Math.max(0, ...allChoicesOf(q).map(o => o.length)) + 22) : q.kind === "date" ? 80 : Math.max(26, Math.min(260, (q.max || (q.format === "number" || q.format === "amount" ? 5 : 26)) * 4.6 + 8));
   const needW = (it: It, frac: number) => it.items ? (511 * frac / 12) * 0.42 : it.q.kind === "long" ? (511 * frac / 12) * 0.85 : Math.max(3.6 * itLabel(it).length + (it.q.required ? 10 : 4), boxPt(it.q), 40); // (the mockups' own guess of a label's width)
   const isShort = (it: It | undefined) => !!it && !it.items && ["text", "date", "select"].includes(it.q.kind);
 
@@ -357,7 +358,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
   type Sub = { h: number; paint: (x: number, y: number) => void };
   const stackSubs = (subs: Sub[], gap = 2): Sub => ({ h: subs.reduce((a, s) => a + s.h, 0) + gap * Math.max(0, subs.length - 1), paint: (x, y) => { subs.forEach(s => { s.paint(x, y); y -= s.h + gap; }); } });
   // the mockups' own width guesses decide which things share a row (a measured width would arrange some rows differently)
-  const inlineW = (q: Field) => q.kind === "date" ? 80 : q.kind === "select" ? Math.max(45, Math.min(200, 4.6 * Math.max(0, ...(q.options ?? []).map(o => o.length)) + 18)) : Math.max(26, Math.min(260, (q.max || (q.format === "number" || q.format === "amount" ? 5 : 26)) * 4.6 + 8));
+  const inlineW = (q: Field) => q.kind === "date" ? 80 : q.kind === "select" ? Math.max(45, Math.min(200, 4.6 * Math.max(0, ...allChoicesOf(q).map(o => o.length)) + 18)) : Math.max(26, Math.min(260, (q.max || (q.format === "number" || q.format === "amount" ? 5 : 26)) * 4.6 + 8));
   const guessRadio = (f: Field) => (f.options ?? []).reduce((a, o) => a + 4.2 * o.length + 16, 0);
 
   // ---- radio questions, inline (rule 9)

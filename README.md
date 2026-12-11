@@ -52,7 +52,7 @@ app.ts        -> editor, rules-ui, storage, layout, model, dom, samples, form-fi
 editor.ts     -> layout, model, storage, dom, form-file, rules-ui, countries
 rules-ui.ts   -> dom, model, layout, storage
 pdf.ts        -> model, layout, storage, samples, smartform/acrobat-js, smartform/payload-keys, smartform/qr-objects
-fill.ts       -> layout, storage, pdf, model (type), fill/gen/buttons, fill/gen/dynamic
+fill.ts       -> layout, storage, pdf, model (type), fill/gen/buttons, virtual:fill-engine (built from src/smartform/js by scripts/fill-engine-plugin.ts)
 countries.ts  -> storage, model, layout, dom, smartform/acrobat-js, pdf (type)
 storage.ts    -> layout, model, dom
 form-file.ts  -> model, storage, dom
@@ -96,7 +96,7 @@ Every QR code of a JSON-QR form is a complete JSON object that parses on its own
 - **Merge rule (for readers):** take the codes in `part` order, copy every key of `data`; **a key that appears in several codes is one split value: its string pieces are joined in code order.**
 - The QR structured-append header is not used: a reader that joins the bytes of structured-append codes would hand back several objects stuck together, which no JSON parser accepts. `part` gives the order instead.
 - At most 16 codes. Long paragraphs are still shortened first (before packing) when the answers are too long for 16 codes, and listed in `truncated`; if packing then needs more than 16 codes, Generate QR Code says so.
-- The packing is applied to lc-form's generated script by `src/smartform/qr-objects.ts` (the generated files are not edited) and to the Fill step's codes by `generateQr` in `app.ts`. Readers outside this repository (the Trade Ops workbench, lc-form-extras `read_qr.py`) must parse each code on its own and merge by the rule above. Local forms (`pdfbuild/scripts.js`) still make one code with no `part`.
+- The packing is applied to the document script (src/smartform/js/document.js) by `src/smartform/qr-objects.ts` and to the Fill step's codes by `generateQr` in `app.ts`. Readers outside this repository (the Trade Ops workbench, lc-form-extras `read_qr.py`) must parse each code on its own and merge by the rule above. Local forms (`pdfbuild/scripts.js`) still make one code with no `part`.
 
 Test: `npm test` (Node's built-in runner, `tests/qr-pack.test.mjs`; no dependency).
 
@@ -229,29 +229,28 @@ No files are tracked here any more: `local/` is only for your own forms (dev ser
 
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
-| `bg_amendment_form.ts` | 79.7 | GENERATED. Acrobat scripts for Amendment to Banker's Guarantee. Do not edit. | Optional |
-| `bg_form.ts` | 92.4 | GENERATED. Acrobat scripts for Banker's Guarantee Application. Do not edit. | Optional |
-| `bill_of_exchange_eblc_form.ts` | 70.6 | GENERATED. Acrobat scripts for Bill of Exchange (Export Documentary Credit). Do not edit. | Optional |
-| `bill_of_exchange_form.ts` | 70.6 | GENERATED. Acrobat scripts for Bill of Exchange (Generic). Do not edit. | Optional |
-| `bill_of_exchange_obc_form.ts` | 70.1 | GENERATED. Acrobat scripts for Bill of Exchange (Export Documentary Collection). Do not edit. | Optional |
-| `buttons.ts` | 22.0 | GENERATED. Scripts of the buttons (Check form, Generate QR Code, ...) shared by all forms. Do not edit. | Yes |
-| `dynamic.ts` | 81.9 | GENERATED. The rules script as a function of the form's data, used for edited forms. Do not edit. | Yes |
-| `eblc_form.ts` | 98.0 | GENERATED. Acrobat scripts for Handling / Financing of Documents under Export Documentary Credit. Do not edit. | Optional |
-| `export_financing_form.ts` | 86.7 | GENERATED. Acrobat scripts for Application for Export Financing. Do not edit. | Optional |
-| `import_financing_form.ts` | 96.0 | GENERATED. Acrobat scripts for Import Financing. Do not edit. | Optional |
-| `lc_amendment_form.ts` | 78.0 | GENERATED. Acrobat scripts for Amendment to Original Documentary Credit. Do not edit. | Optional |
-| `lc_form.ts` | 111.1 | GENERATED. Acrobat scripts for Irrevocable Documentary Credit Application. Do not edit. | Optional |
-| `lc_pipe_form.ts` | 133.6 | GENERATED. Acrobat scripts for the same application with the pipe-delimited QR code. Do not edit. | Optional |
-| `obc_form.ts` | 94.0 | GENERATED. Acrobat scripts for Export Documentary Collection application. Do not edit. | Optional |
-| `sblc_amendment_form.ts` | 79.7 | GENERATED. Acrobat scripts for Amendment to Standby Letter of Credit. Do not edit. | Optional |
-| `sblc_form.ts` | 84.5 | GENERATED. Acrobat scripts for Standby Letter of Credit Application. Do not edit. | Optional |
+| `bg_amendment_form.ts` | 79.7 | Acrobat scripts for Amendment to Banker's Guarantee. Owned by this repository: edit it here. | Optional |
+| `bg_form.ts` | 92.4 | Acrobat scripts for Banker's Guarantee Application. Owned by this repository: edit it here. | Optional |
+| `bill_of_exchange_eblc_form.ts` | 70.6 | Acrobat scripts for Bill of Exchange (Export Documentary Credit). Owned by this repository: edit it here. | Optional |
+| `bill_of_exchange_form.ts` | 70.6 | Acrobat scripts for Bill of Exchange (Generic). Owned by this repository: edit it here. | Optional |
+| `bill_of_exchange_obc_form.ts` | 70.1 | Acrobat scripts for Bill of Exchange (Export Documentary Collection). Owned by this repository: edit it here. | Optional |
+| `buttons.ts` | 22.0 | Scripts of the buttons (Check form, Generate QR Code, ...) shared by the stock forms. Owned by this repository: edit it here. | Yes |
+| `eblc_form.ts` | 98.0 | Acrobat scripts for Handling / Financing of Documents under Export Documentary Credit. Owned by this repository: edit it here. | Optional |
+| `export_financing_form.ts` | 86.7 | Acrobat scripts for Application for Export Financing. Owned by this repository: edit it here. | Optional |
+| `import_financing_form.ts` | 96.0 | Acrobat scripts for Import Financing. Owned by this repository: edit it here. | Optional |
+| `lc_amendment_form.ts` | 78.0 | Acrobat scripts for Amendment to Original Documentary Credit. Owned by this repository: edit it here. | Optional |
+| `lc_form.ts` | 111.1 | Acrobat scripts for Irrevocable Documentary Credit Application. Owned by this repository: edit it here. | Optional |
+| `lc_pipe_form.ts` | 133.6 | Acrobat scripts for the same application with the pipe-delimited QR code. Owned by this repository: edit it here. | Optional |
+| `obc_form.ts` | 94.0 | Acrobat scripts for Export Documentary Collection application. Owned by this repository: edit it here. | Optional |
+| `sblc_amendment_form.ts` | 79.7 | Acrobat scripts for Amendment to Standby Letter of Credit. Owned by this repository: edit it here. | Optional |
+| `sblc_form.ts` | 84.5 | Acrobat scripts for Standby Letter of Credit Application. Owned by this repository: edit it here. | Optional |
 | **src/fill/gen: 16 files** | **1348.9** | | |
 
 ### src/smartform/
 
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
-| `acrobat-js.ts` | 112.0 | GENERATED. Acrobat script texts and the menu script used when writing smart-form PDFs. Paste whole. | Yes |
+| `acrobat-js.ts` | 2.5 | Imports the Acrobat scripts (`src/smartform/js/*.js`, plain JavaScript, the source) as text, and the constants that go with them. Owned by this repository. | Yes |
 | `payload-keys.ts` | 1.5 | Applies a form's `payloadKeys` table (the payload's own key names, e.g. the LC original design's master-list key for every answer: a one-box row renames an answer, a several-box row joins them) to the QR payload script. The payload carries no question wording (`labels`) for any form. | Yes |
 | `payload-rename.js` | 1.1 | Plain JavaScript (`lcPayloadKeys`): applies the `payloadKeys` table to the payload's `data`. Written into the PDF's payload script and called by the Fill step. | Yes |
 | `payload-rename.d.ts` | 0.2 | Types for payload-rename.js. | Build only |
@@ -298,7 +297,7 @@ The 10 biggest files (the long pastes):
 9. `src/fill/gen/obc_form.ts` - 94 KB
 10. `src/fill/gen/bg_form.ts` - 92 KB
 
-`src/fill/gen/*.ts`, `src/smartform/acrobat-js.ts` and `src/smartforms.json` are generated data. Paste them whole. Do not edit them. They are produced by scripts in the lc-form project, which is not in this repo, so a damaged copy cannot be regenerated here: copy again from the original.
+`src/fill/gen/*.ts`, `src/smartform/acrobat-js.ts`, `src/smartform/js/*.js` and `src/smartforms.json` started as data generated by scripts in the lc-form project. They are this repository's own source now (see "The rules engine" below): edit them here. Paste them whole when copying by hand.
 
 Check after copying:
 
@@ -355,3 +354,29 @@ A team pack is one file that holds all your Local forms (with their pictures) an
 - **Reset to Default** asks first (an in-page dialog), then goes back to the default version of the first selected country, else to lc-form's original. It is one undoable edit. A form that is not a smart form and has no saved default says so and changes nothing.
 
 **Why "Save as default" can be lost.** It is kept in this browser's storage for this address (scheme, host and port). A new port (the dev server moves to another one when its port is busy), another browser, a private window, or a browser set to clear site data on exit starts empty. Only the dev server (`npm run dev`) also writes a file (`local/*.json`, `countries.json`); the built site and the laptop's static server cannot write files. To keep an edit for certain, use Export Template (.json) and keep the file.
+
+
+## The rules engine, and where its source is
+
+The Acrobat scripts and the Fill step's engine are **this repository's source now**. They are no longer generated from lc-form (`pdf-template-studio/scripts/fill-engine.py` is not used any more), and nothing in them says "do not edit".
+
+| Where | What |
+|---|---|
+| `src/smartform/js/document.js` | The rules engine of a smart-form PDF (`lcRules`: required, shown/hidden, formats, checks across answers, cascading drop-downs, amounts in words, QR payload, QR encoder). Plain JavaScript for Acrobat: `var` and `function` only (ES3/ES5), ASCII only (`pdf.ts` refuses anything else). |
+| `src/smartform/js/pipe.js`, `button-*.js`, `menu.js` | The pipe-format QR records, the button scripts, the main-menu PDF's script. |
+| `src/smartform/acrobat-js.ts` | Imports those files as text (`?raw`) and holds the constants (formats made from `model.ts`, the menu list, function names that are renamed per form in the joined PDF). |
+| `scripts/fill-engine-plugin.ts` | A vite plugin: the Fill step's engine (`virtual:fill-engine`) is made from the **same** `document.js` and `pipe.js`, so the PDF and the Fill step cannot drift. (The browser build forbids `eval`, so it is written out as a module at build time.) |
+| `src/fill/gen/*_form.ts`, `buttons.ts` | The stock forms' own scripts for the Fill step (an unedited smart form runs these). A change to a rule that a stock form uses has to be made here too: the SWIFT BIC pattern is (`bg_form.ts`, `import_financing_form.ts`, `sblc_form.ts`). |
+
+The QR payload format is not changed by any of the settings below (no new keys; the LC pipe form is untouched).
+
+### Validation settings (all in the form model, `src/model.ts`; set in the question's properties panel, no JSON)
+
+- **Format** drop-down: SWIFT BIC (strict `^[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$`, letters become capitals as typed), Letters only (A-Z), Letters and numbers (A-Z, 0-9), Numbers only (0-9) (`number`), and the older ones.
+- **Fewest characters** (`min`): checked when the box is left and by Check form, never per key; a blank answer is for Mandatory.
+- **Enforce SWIFT character set** (`swiftSet`): only letters, digits, space and `/ - ? : ( ) . , ' +` (and line breaks in a paragraph box); the refused character is named. Off by default; a question without it keeps the older set (which also allows `# & @ %`).
+- **Validate as currency amount** (`currency` = the id of the currency question): the amount has that currency's ISO 4217 decimals, from one table, `CURRENCY_DECIMALS` in `src/lists.ts` (JPY KRW VND IDR 0; KWD BHD OMR JOD TND 3; others 2; no currency picked yet: 2). Too many decimals is wrong; on leaving the box the amount is shown with its decimals and thousands separators. "Decimals shown" stays for amounts not linked to a currency. (The Bill of Exchange attach rule `decimals: {of, zero}` in `pdfbuild/attach.js` still has its own list, JPY THB TRY: left as it was.)
+- **Checks across answers**: Date is on or after / after / on or before / before another date, or "Today's date" (the local date when checked, in the PDF and in the Fill step). Older `order` checks are unchanged.
+- **Choices depend on** (`optionsBy: { field, lists: { "<parent answer>": [choices] } }`, a drop-down only): the choices follow a drop-down or pick-one above. With no answer above, or an answer the table does not list, it shows its own `options` (nothing if it has none). A pick that is not in the new list is cleared, and the rules that read it re-run. The Banker's Guarantee's issuing branch follows its entity; the stored branch values and the QR key are unchanged.
+
+Values that cannot be read are dropped when a form is loaded (`cleanForm`, `src/storage.ts`) and listed in the Review tab ("Not accepted when the form was read"). Settings travel in Export / Import template, in the draft, and, for added questions and for "Fewest characters", in the country files. The Python form file written by the `</>` button does not carry the new settings (lc-form's format has no place for them).

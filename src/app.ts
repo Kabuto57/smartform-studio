@@ -14,8 +14,9 @@ import {
 } from "./storage";
 import { H, W, isFixed, safe, layout } from "./layout";
 import type { Engine } from "./fill";
-import { BAD_CHARS, FORMATS, KINDS, hasOptions, isActive, isRequired, slug, type Template, type Values, type Field, type Value } from "./model";
+import { BAD_CHARS, FORMATS, KINDS, SWIFT_BAD, SWIFT_BAD_ONE_LINE, amountText, answerProblem, choicesOf, hasOptions, isActive, isRequired, slug, swiftRefused, swiftSay, type Template, type Values, type Field, type Value } from "./model";
 import { download as saveFile, h, NS } from "./dom";
+import { decimalsOf } from "./lists";
 import { GUARANTEE, sampleFor } from "./samples";
 import { initPack } from "./pack";
 import { embedPictures, flushDraft, keepStorage, loadDraft, readTemplate, saveDraft, templateFileName, templateText } from "./persist";
@@ -103,7 +104,7 @@ function fillIn(eng: Engine, t: Template, values: Values) {
     if (q.kind === "check") set(q.id, v === true ? "Yes" : "Off");
     else if (q.kind === "checks") (q.options ?? []).forEach((o, i) => set(`${q.id}__${i}`, Array.isArray(v) && v.includes(o) ? "Yes" : "Off"));
     else if (q.kind === "radio") set(q.id, (q.options ?? []).map(safe).find(o => v !== undefined && o === safe(String(v))) ?? "Off");
-    else if (q.kind === "select") { const o = safe(String(v ?? "")); set(q.id, doc.getField(q.id)?.options.includes(o) ? o : ""); }
+    else if (q.kind === "select") { const o = safe(String(v ?? "")); set(q.id, (q.optionsBy ? choicesOf(q, values).map(safe) : doc.getField(q.id)?.options ?? []).includes(o) ? o : ""); } // (a cascading drop-down: the list for the parent's answer)
     else set(q.id, typeof v === "string" ? safe(v).slice(0, q.max || undefined) : "");
   }
 }
@@ -399,6 +400,7 @@ function input(f: Field): HTMLElement {
   const v = values[f.id];
   const set = (x: Value) => {
     values[f.id] = x;
+    cascade(f.id); // drop-downs whose choices depend on this answer: new list, a pick that no longer fits is cleared
     if (isFixed(t) && applyCopy()) syncInputs(); // a copied form: fill in with, hidden / locked answers cleared, an answer that needs another one
     dropQr();
     paint();
@@ -412,7 +414,16 @@ function input(f: Field): HTMLElement {
         rows: 3,
         value: (v as string) ?? "",
         ...(f.max ? { maxLength: f.max } : {}),
-        oninput: (e: Event) => set(val(e)),
+        oninput: (e: Event) => {
+          const el = e.target as HTMLTextAreaElement;
+          if (f.swiftSet) { // "Enforce SWIFT character set": line breaks are fine in a paragraph box; the refused characters are named
+            const bad = swiftRefused(el.value, true);
+            if (bad.length) { el.value = el.value.replace(new RegExp(SWIFT_BAD, "g"), ""); el.setCustomValidity(`${f.label}: ${swiftSay(bad)}.`); el.reportValidity(); }
+            el.setCustomValidity("");
+          }
+          set(el.value);
+        },
+        onblur: (e: Event) => { const el = e.target as HTMLTextAreaElement, problem = answerProblem(f, el.value, values); el.setCustomValidity(problem ? `${f.label} ${problem}.` : ""); el.closest("[data-q]")?.classList.toggle("missing", !!problem); if (problem) el.reportValidity(); },
       });
     case "date":
       return h("input", {
@@ -433,7 +444,7 @@ function input(f: Field): HTMLElement {
         "select",
         { id: f.id, onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
         h("option", { value: "" }, "Choose…"),
-        ...(f.options ?? []).map(o => h("option", { value: o, selected: v === o }, o)),
+        ...choicesOf(f, values).map(o => h("option", { value: o, selected: v === o }, o)),
       );
     case "radio":
     case "checks":
@@ -470,11 +481,16 @@ function input(f: Field): HTMLElement {
         value: (v as string) ?? "",
         ...(f.max ? { maxLength: f.max } : {}),
         ...(f.format
-          ? { inputMode: f.format === "amount" ? "decimal" : f.format === "phone" ? "tel" : "numeric" }
+          ? { inputMode: f.format === "amount" ? "decimal" : f.format === "phone" ? "tel" : ["swift", "letters", "alnum"].includes(f.format) ? "text" : "numeric" }
           : {}),
         oninput: (e: Event) => {
           const el = e.target as HTMLInputElement;
-          if (f.format) el.value = el.value.replace(new RegExp(FORMATS[f.format].bad, "g"), ""); // same keys the bank's form accepts
+          if (f.format) el.value = (FORMATS[f.format].upper ? el.value.toUpperCase() : el.value).replace(new RegExp(FORMATS[f.format].bad, "g"), ""); // same keys the bank's form accepts (SWIFT BIC, letters: capitals as typed)
+          else if (f.swiftSet) { // "Enforce SWIFT character set": the refused characters are named, and not taken
+            const bad = swiftRefused(el.value, false);
+            el.setCustomValidity(bad.length ? `${f.label}: ${swiftSay(bad)}.` : "");
+            if (bad.length) { el.value = el.value.replace(new RegExp(SWIFT_BAD_ONE_LINE, "g"), ""); el.reportValidity(); el.setCustomValidity(""); }
+          }
           if (isFixed(t)) el.value = copyTyping(f, el.value); // a copied form: capitals, the SWIFT set, nothing before the answer it needs, the shared length limit
           set(el.value);
         },
@@ -482,9 +498,9 @@ function input(f: Field): HTMLElement {
         onblur: (e: Event) => {
           const el = e.target as HTMLInputElement;
           if (isFixed(t) && f.decimals !== undefined) { const shown = withDecimals(el.value, f.decimals); if (shown !== el.value) { el.value = shown; set(shown); } } // always this many decimals
-          const
-            wrong = !!f.format && el.value !== "" && !FORMATS[f.format].ok.test(el.value);
-          el.setCustomValidity(wrong ? `${f.label} ${FORMATS[f.format!].say}.` : "");
+          if (f.currency && el.value !== "") { const shown = amountText(el.value, decimalsOf(String(values[f.currency] ?? ""))); if (shown !== el.value && !answerProblem(f, el.value, values)) { el.value = shown; set(shown); } } // the currency's ISO 4217 decimals, thousands separators
+          const problem = answerProblem(f, el.value, values), wrong = !!problem; // the format, the currency's decimals, the fewest characters
+          el.setCustomValidity(wrong ? `${f.label} ${problem}.` : "");
           el.closest("[data-q]")?.classList.toggle("missing", wrong);
           if (wrong) el.reportValidity();
         },
@@ -627,11 +643,23 @@ function syncInputs() {
 }
 /** What may be typed in a copied form's text box: capitals, the SWIFT set (unless it has a format), nothing before the answer it needs, and its share of a limit two lines have together. */
 function copyTyping(f: Field, text: string): string {
-  let out = f.format ? text : text.toUpperCase().replace(new RegExp(BAD_CHARS, "g"), "");
+  let out = f.format ? text : text.toUpperCase().replace(new RegExp(f.swiftSet ? SWIFT_BAD_ONE_LINE : BAD_CHARS, "g"), "");
   const need = f.needs && allFields().find(q => q.id === f.needs);
   if (need && blank(need)) return "";
   if (f.with && f.total) out = out.slice(0, Math.max(0, f.total - String(values[f.with] ?? "").length));
   return out;
+}
+/** After `id` changed: every drop-down whose choices depend on it gets the list for the new answer, and a pick that is not in it is cleared (then the drop-downs that depend on that one, in turn). */
+function cascade(id: string, seen = new Set<string>()) {
+  if (seen.has(id)) return;
+  seen.add(id);
+  for (const c of allFields()) {
+    if (c.optionsBy?.field !== id) continue;
+    const list = choicesOf(c, values), el = document.getElementById(c.id) as HTMLSelectElement | null;
+    if (typeof values[c.id] === "string" && values[c.id] !== "" && !list.includes(values[c.id] as string)) delete values[c.id];
+    el?.replaceChildren(h("option", { value: "" }, "Choose…"), ...list.map(o => h("option", { value: o, selected: values[c.id] === o }, o)));
+    cascade(c.id, seen);
+  }
 }
 /** A number with a fixed count of decimals and thousands separators ("1234.5" is "1,234.50"); anything else is left as it is. */
 function withDecimals(text: string, decimals: number): string {

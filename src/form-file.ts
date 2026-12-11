@@ -66,6 +66,7 @@ function section(s: Section) {
 
 const check = (c: Check) =>
   c.t === "order" ? `${c.s ? "after" : "not_before"}(${[c.a, c.b, c.m].map(py).join(", ")})`
+  : c.t === "cmp" ? py(c) // studio-only (lc-form's form file has no such check): written as the check itself
   : c.t === "range" ? `in_range(${[c.a, c.lo, c.hi, c.m].map(py).join(", ")})`
   : `account_length(${[c.a, c.b, c.by, c.m].map(py).join(", ")})`;
 

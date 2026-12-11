@@ -11,8 +11,8 @@ import {
   titleDrop, titleLead, safe, QR_BLOCK, qrFrame, width, wrap, STYLE_DEFAULT, STYLE_RANGE, styleOf, readShape, SHAPE_MAX, SHAPE_SIZE, SHAPE_SW, type Box, type Laid, type RGB, type Widget,
 } from "./layout";
 import {
-  BUTTONS, FORMATS, KINDS, hasOptions, locate, allFields, rulesOf, dependents, wouldCycle, uniqueId, moveField, renameField, removeField, uniqueBlockId, removeBlock,
-  cloneFields, cloneSections, lineRun, type Field, type Block, type Rule, type Section, type Template, type ButtonName, type Check,
+  BUTTONS, DATE_OPS, FORMATS, KINDS, TODAY, hasOptions, locate, allFields, rulesOf, dependents, wouldCycle, uniqueId, moveField, renameField, removeField, uniqueBlockId, removeBlock,
+  cloneFields, cloneSections, lineRun, type Field, type Block, type Rule, type Section, type Template, type ButtonName, type Check, type DateOp,
   type HeaderSizes, type Spot, type Kind, type PageShape, type ShapeKind, type Values,
 } from "./model";
 import { imageUrl, putImage, storeStatus, LISTS, CAPTION_MAX, cleanButtons, cleanRule, cleanSizes, readStyle } from "./storage";
@@ -325,7 +325,7 @@ type Drop = { si: number; qi: number; page: number; x: number; y: number; h: num
 type Dragged = { kind: "field"; id: string } | { kind: "new"; make: () => Field | Section } | { kind: "section"; si: number } | { kind: "text"; ti: number } | { kind: "button" } | { kind: "block"; make: () => Block } | { kind: "shape"; id: string } | { kind: "newshape"; make: () => PageShape } | { kind: "qr" } | { kind: "newqr" };
 
 const WIDTHS: [string, number | undefined][] = [["Auto", undefined], ["1/4", 3], ["1/3", 4], ["1/2", 6], ["2/3", 8], ["3/4", 9], ["Full", 12]];
-const FORMAT_NAMES: Record<string, string> = { number: "Whole number", amount: "Amount", phone: "Phone", account: "Account no.", cif: "C.I.F. (7 digits)", ref12: "Reference (12 digits)", fx8: "FX contract (8 digits)", fx2: "FX sequence (2 digits)", swift: "SWIFT address" };
+const FORMAT_NAMES: Record<string, string> = { number: "Numbers only (0-9)", amount: "Amount", phone: "Phone", account: "Account no.", cif: "C.I.F. (7 digits)", ref12: "Reference (12 digits)", fx8: "FX contract (8 digits)", fx2: "FX sequence (2 digits)", swift: "SWIFT BIC", letters: "Letters only (A-Z)", alnum: "Letters and numbers (A-Z, 0-9)" };
 const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 
 let host: CanvasHost, root: HTMLElement, laid: Laid | undefined, sel: Sel, zoom = 1, tab: "props" | "review" = "props", showAllLogic = false, preview = false;
@@ -2634,15 +2634,18 @@ function formPanel(): Node[] {
 function checksEditor(): Node[] {
   const f = t(), fields = allFields(f);
   const name = (id: string) => `${num(id)} ${fields.find(q => q.id === id)?.label ?? id}`;
-  const say = (c: Check) => c.t === "order" ? `${name(c.a)} ${c.s ? "is after" : "is not before"} ${name(c.b)}`
+  const ofB = (id: string) => (id === TODAY ? "today's date" : name(id));
+  const say = (c: Check) => c.t === "order" ? `${name(c.a)} ${c.s ? "is after" : "is on or after"} ${name(c.b)}`
+    : c.t === "cmp" ? `${name(c.a)} is ${DATE_OPS[c.op]} ${ofB(c.b)}`
     : c.t === "range" ? `${name(c.a)} is from ${c.lo} to ${c.hi}` : `${name(c.a)} has the length set for ${name(c.b)}`;
   const list = (f.checks ?? []).map((c, i) => h("div", { className: "cv-rule" },
     h("div", {}, h("strong", {}, say(c)), h("small", {}, `Otherwise: "${c.m}"`)),
     h("button", { type: "button", className: "cv-x", title: "Remove this check", "aria-label": "Remove this check", onclick: () => edit(x => { x.checks!.splice(i, 1); if (!x.checks!.length) delete x.checks; }) }, "×")));
   const dates = fields.filter(q => q.kind === "date"), numbers = fields.filter(q => q.kind === "text" && q.format && /amount|number/.test(q.format));
   const pick = (qs: Field[]) => h("select", {}, ...qs.map(q => h("option", { value: q.id }, `${num(q.id)} ${q.label}`)));
-  const kind = h("select", {}, h("option", { value: "after" }, "Date is after"), h("option", { value: "not_before" }, "Date is not before"), h("option", { value: "range" }, "Number is from … to …"));
-  const a = pick(dates), b = pick(dates), lo = h("input", { type: "number", value: "0", "aria-label": "From" }), hi = h("input", { type: "number", value: "100", "aria-label": "To" });
+  const kind = h("select", { "aria-label": "Kind of check" }, ...(Object.keys(DATE_OPS) as DateOp[]).map(op => h("option", { value: op }, `Date is ${DATE_OPS[op]}`)), h("option", { value: "range" }, "Number is from … to …"));
+  const pickB = () => h("select", { "aria-label": "Compared with" }, h("option", { value: TODAY }, "Today's date"), ...dates.map(q => h("option", { value: q.id }, `${num(q.id)} ${q.label}`)));
+  const a = pick(dates), b = pickB(), lo = h("input", { type: "number", value: "0", "aria-label": "From" }), hi = h("input", { type: "number", value: "100", "aria-label": "To" });
   const msg = h("input", { placeholder: "Message when it fails", "aria-label": "Message" });
   const extra = h("div", { className: "cv-inline" }, b);
   kind.onchange = () => {
@@ -2652,12 +2655,49 @@ function checksEditor(): Node[] {
   };
   const add = h("button", { type: "button", onclick: () => {
     if (!a.value) return;
-    const m = msg.value.trim() || "Please check this answer.";
-    const c: Check = kind.value === "range" ? { t: "range", a: a.value, lo: +lo.value, hi: +hi.value, m } : { t: "order", a: a.value, b: b.value, s: kind.value === "after" ? 1 : 0, m };
+    const op = kind.value as DateOp, m = msg.value.trim() || (kind.value === "range" ? "Please check this answer." : `must be ${DATE_OPS[op]} ${ofB(b.value)}`);
+    const c: Check = kind.value === "range" ? { t: "range", a: a.value, lo: +lo.value, hi: +hi.value, m }
+      : (op === "ge" || op === "gt") && b.value !== TODAY ? { t: "order", a: a.value, b: b.value, s: op === "gt" ? 1 : 0, m } // (the older kind: the form file has it)
+      : { t: "cmp", a: a.value, b: b.value, op, m };
     edit(x => { (x.checks ??= []).push(c); });
   } }, "Add check");
   const none = h("p", { className: "cv-lead" }, "None. A check compares answers when the person presses Check form, e.g. an expiry date after the issue date.");
   return [...(list.length ? list : [none]), h("div", { className: "cv-new-rule" }, kind, a, extra, msg, add)];
+}
+
+/** "Validate as currency amount": a switch and the form's currency question; the amount then follows that currency's ISO 4217 decimals (JPY 0, KWD 3, others 2). */
+function currencyControls(f: Field): Node[] {
+  const cands = allFields(t()).filter(q => q.id !== f.id && (q.kind === "select" || q.kind === "radio" || q.kind === "text") && (/currenc/i.test(`${q.id} ${q.label}`) || (q.options ?? []).includes("USD")));
+  const on = f.currency !== undefined;
+  return [
+    h("label", { className: "cv-tick", ...(!cands.length && !on ? { title: "Add a currency question (a drop-down of currency codes) first" } : {}) }, h("input", { type: "checkbox", checked: on, disabled: !cands.length && !on, onchange: (e: Event) => edit(() => {
+      if ((e.target as HTMLInputElement).checked) { f.currency = cands[0]?.id; if (!f.format) f.format = "amount"; } else delete f.currency;
+    }) }), h("span", {}, "Validate as currency amount", h("small", {}, cands.length || on ? "The decimals follow the currency (JPY KRW VND IDR none, KWD BHD OMR JOD TND three, others two); too many is wrong." : "Needs a currency question on the form."))),
+    ...(on ? [h("label", { className: "cv-field" }, h("span", {}, "Currency question"), h("select", { "aria-label": "Currency question", onchange: (e: Event) => edit(() => { f.currency = (e.target as HTMLSelectElement).value; }) },
+      ...(cands.some(q => q.id === f.currency) ? cands : [...cands, { id: f.currency!, label: "(missing)" } as Field]).map(q => h("option", { value: q.id, selected: f.currency === q.id }, `${num(q.id)} ${q.label || q.id}`))))] : []),
+  ];
+}
+
+/** "Choices depend on": a drop-down takes its choices from a table keyed on another question's answer: one row per option of the parent, its own choices one per line. */
+function cascadeGroup(f: Field): Node {
+  const parents = allFields(t()).filter(q => q.id !== f.id && (q.kind === "select" || q.kind === "radio") && q.options?.length);
+  const by = f.optionsBy, parent = by && parents.find(q => q.id === by.field);
+  return group("Choices depend on",
+    h("p", { className: "cv-lead" }, "Fill this drop-down from another answer, e.g. the branches of the bank picked above. With no answer above, it shows its own list; changing the answer above clears a pick that is no longer in the list."),
+    h("label", { className: "cv-field" }, h("span", {}, "Depends on"), h("select", { "aria-label": "Choices depend on", onchange: (e: Event) => edit(() => {
+      const v = (e.target as HTMLSelectElement).value;
+      if (!v) delete f.optionsBy; else if (f.optionsBy?.field !== v) f.optionsBy = { field: v, lists: {} };
+    }) }, h("option", { value: "" }, "(nothing: always the same list)"), ...parents.map(q => h("option", { value: q.id, selected: by?.field === q.id }, `${num(q.id)} ${q.label || q.id}`)))),
+    ...(by && !parent ? [h("p", { className: "cv-lead cv-warn" }, `The question it depended on (${by.field}) is no longer a drop-down or pick-one with options.`)] : []),
+    ...(by && parent ? [
+      h("div", { className: "cv-table", role: "group", "aria-label": "Choices for each answer above" },
+        ...parent.options!.map(o => h("label", { className: "cv-field cv-row" }, h("span", {}, `When "${o}"`),
+          h("textarea", { rows: 3, "aria-label": `Choices when ${parent.label} is ${o}`, placeholder: "one choice per line", value: (by.lists[o] ?? []).join("\n"),
+            onchange: (e: Event) => edit(() => { const lines = (e.target as HTMLTextAreaElement).value.split("\n").map(x => x.trim()).filter(Boolean); if (lines.length) by.lists[o] = lines; else delete by.lists[o]; }) })))),
+      h("small", {}, `An answer with no row (or no answer yet) shows this drop-down's own list: ${f.options?.length ? `${f.options.length} choices` : "none"}.`),
+    ] : []),
+    ...(by ? [h("button", { type: "button", className: "cv-small", onclick: () => edit(() => { delete f.optionsBy; }) }, "Clear: choices no longer depend on another answer")] : []),
+  );
 }
 
 /** A number box that sets (or, blank, removes) a value, kept between min and max. */
@@ -2872,17 +2912,23 @@ function questionPanel(f: Field): Node[] {
         ...Object.keys(LISTS).map(n => h("button", { type: "button", className: "cv-small", onclick: () => edit(() => { f.options = [...LISTS[n as keyof typeof LISTS]]; }) }, LIST_NAMES[n] ?? n))) : "",
       f.kind === "text" || f.kind === "long" ? h("label", { className: "cv-field" }, h("span", {}, "Most characters"), h("input", { type: "number", min: "1", value: f.max ?? "", placeholder: "35",
         onchange: (e: Event) => edit(() => { const v = parseInt((e.target as HTMLInputElement).value, 10); if (v > 0) f.max = v; else delete f.max; }) })) : "",
+      f.kind === "text" || f.kind === "long" ? h("label", { className: "cv-field" }, h("span", {}, "Fewest characters"), h("input", { type: "number", min: "1", value: f.min ?? "", placeholder: "no minimum", "aria-label": "Fewest characters",
+        onchange: (e: Event) => edit(() => { const v = parseInt((e.target as HTMLInputElement).value, 10); if (v > 0) f.min = v; else delete f.min; }) }), h("small", {}, "Checked when the box is left or Check form is pressed. A blank answer is for Mandatory.")) : "",
+      f.kind === "text" || f.kind === "long" ? h("label", { className: "cv-tick" }, h("input", { type: "checkbox", checked: f.swiftSet === true, onchange: (e: Event) => edit(() => { if ((e.target as HTMLInputElement).checked) f.swiftSet = true; else delete f.swiftSet; }) }),
+        h("span", {}, "Enforce SWIFT character set", h("small", {}, "Only letters, digits, space and / - ? : ( ) . , ' + (and line breaks in a paragraph box). A refused character is named."))) : "",
+      ...(f.kind === "text" ? currencyControls(f) : []),
       // typing rules in plain words (what the person can type, key by key)
       ...(f.kind === "text" ? [
         h("label", { className: "cv-field" }, h("span", {}, "Type here only after answering"), h("select", { "aria-label": "Needs another answer first", onchange: (e: Event) => edit(() => { const v = (e.target as HTMLSelectElement).value; if (v) f.needs = v; else delete f.needs; }) },
           h("option", { value: "" }, "(anytime)"), ...allFields(t()).filter(q => q.id !== f.id && q.kind !== "check").map(q => h("option", { value: q.id, selected: f.needs === q.id }, `${num(q.id)} ${q.label || q.id}`)))),
-        h("label", { className: "cv-field" }, h("span", {}, "Decimals shown (amounts)"), h("input", { type: "number", min: "0", max: "4", value: f.decimals ?? "", placeholder: "as typed",
+        h("label", { className: "cv-field" }, h("span", {}, f.currency ? "Decimals shown (not used: the currency decides)" : "Decimals shown (amounts)"), h("input", { type: "number", min: "0", max: "4", value: f.decimals ?? "", placeholder: "as typed",
           onchange: (e: Event) => edit(() => { const v = parseInt((e.target as HTMLInputElement).value, 10); if (v >= 0) f.decimals = v; else delete f.decimals; }) })),
         h("label", { className: "cv-field" }, h("span", {}, "Shares its length limit with"), h("select", { "aria-label": "Shares its length limit with", onchange: (e: Event) => edit(() => { const v = (e.target as HTMLSelectElement).value; if (v) { f.with = v; f.total ??= 65; } else { delete f.with; delete f.total; } }) },
           h("option", { value: "" }, "(nothing)"), ...allFields(t()).filter(q => q.id !== f.id && q.kind === "text").map(q => h("option", { value: q.id, selected: f.with === q.id }, `${num(q.id)} ${q.label || q.id}`)))),
         f.with ? h("label", { className: "cv-field" }, h("span", {}, "Both together at most (characters)"), h("input", { type: "number", min: "1", value: f.total ?? 65, onchange: (e: Event) => edit(() => { const v = parseInt((e.target as HTMLInputElement).value, 10); if (v > 0) f.total = v; }) })) : "",
       ] : []),
     ),
+    ...(f.kind === "select" ? [cascadeGroup(f)] : []),
     isFixed(t()) ? placeGroup() : group("Position and size",
       ...(!free ? [h("p", { className: "cv-locknote" }, "Locked: unlock it (outline or toolbar) to change its width, height or place.")] : []),
       segmented("Width", WIDTHS, g.cols, v => edit(() => { if (v) g.cols = v; else delete g.cols; }),

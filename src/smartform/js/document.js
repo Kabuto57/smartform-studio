@@ -23,7 +23,33 @@
 // =====================================================================================================================
 var lcModel = __MODEL__;
 var lcDeps = __DEPS__;
-var lcState = {v: {}, st: {}, r: {}, s: {}, checked: 0};
+var lcState = {v: {}, st: {}, r: {}, s: {}, o: {}, checked: 0};
+// ISO 4217: the decimals of the currencies that do not have 2 (JPY 0, KWD 3 ...). The one table is src/lists.ts CURRENCY_DECIMALS; the build pastes it here.
+var lcCurDec = __CURDEC__;
+
+// lcDecimalsOf(code): how many decimals an amount in this currency has ("" or a code that is not in the table: 2).
+function lcDecimalsOf(code) {
+  return Object.prototype.hasOwnProperty.call(lcCurDec, code) ? lcCurDec[code] : 2;
+}
+
+// lcAmountText(text, decimals): "1234.5" with 2 decimals is "1,234.50"; "1234" with 0 is "1,234". Text that is not an amount, or has more decimals than
+// allowed, is returned as it is (the check refuses it).
+function lcAmountText(text, decimals) {
+  var plain = String(text).replace(/,/g, "");
+  if (!/^\d+(\.\d*)?$/.test(plain)) return text;
+  var parts = plain.split(".");
+  var fraction = parts.length > 1 ? parts[1] : "";
+  if (fraction.length > decimals) return text;
+  while (fraction.length < decimals) fraction += "0";
+  var whole = parts[0].replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return decimals ? whole + "." + fraction : whole;
+}
+
+// lcToday(): today's date (the local date of the machine, at midnight) as a Date: what a date check against "today" uses, in the PDF and in the Fill step.
+function lcToday() {
+  var now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+}
 
 // ---------------------------------------------------------------------------------------------------------------------
 // lcRules(d, src)
@@ -49,6 +75,9 @@ function lcRules(d, src) {
   // The characters an answer may contain (letters, digits, space and . , - / ( ) ' : ? + # & @ % and line breaks). This
   // is written as a string, so the backslashes are doubled: it reads [^A-Za-z0-9 .,\-/()':?+#&@%\r\n] ("anything else").
   var OTHER_CHARACTERS = "[^A-Za-z0-9 .,\\-/()':?+#&@%\\r\\n]";
+  // "Enforce SWIFT character set" (a question with swift: 1): only letters, digits, space and . , - / ( ) ' : ? + (and line breaks in a paragraph box).
+  var SWIFT_CHARACTERS = "[^A-Za-z0-9 .,\\-/()':?+\\r\\n]";
+  var SWIFT_CHARACTERS_ONE_LINE = "[^A-Za-z0-9 .,\\-/()':?+]";
 
   var model = lcModel;        // the rules table (see the top of this script)
   var state = lcState;        // what the last run saw
@@ -213,8 +242,8 @@ function lcRules(d, src) {
   // --- Is the typed answer wrong? --------------------------------------------------------------------------------
 
   // The characters in text that are not allowed, each once, in order of appearance ([] when all are fine).
-  function disallowedCharacters(text) {
-    var found = text.match(new RegExp(OTHER_CHARACTERS, "g")) || [];
+  function disallowedCharacters(text, swiftSet, paragraph) {
+    var found = text.match(new RegExp(swiftSet ? (paragraph ? SWIFT_CHARACTERS : SWIFT_CHARACTERS_ONE_LINE) : OTHER_CHARACTERS, "g")) || [];
     var each = [];
     for (var k = 0; k < found.length; k++) {
       if (!has(each, found[k])) each.push(found[k]);
@@ -239,13 +268,28 @@ function lcRules(d, src) {
     }
     if (!question.check || !text) return "";
 
-    var disallowed = disallowedCharacters(text);
+    var disallowed = disallowedCharacters(text, question.swift, question.kind == "long");
+    if (disallowed.length && question.swift) {
+      // names exactly which characters are refused
+      var named = [];
+      for (var c = 0; c < disallowed.length; c++) named.push(/[\r\n]/.test(disallowed[c]) ? "a line break" : '"' + disallowed[c] + '"');
+      return named.join(" ") + (named.length > 1 ? " are" : " is") + " not allowed: SWIFT messages carry only letters, digits, space and / - ? : ( ) . , ' +";
+    }
     if (disallowed.length) return "remove " + disallowed.join(" ") + " (letters, digits and . , - / ( ) ' : ? + # & @ % only)";
 
     if (question.kind == "date") return parseDate(text) ? "" : "not a real date (DD/MM/YYYY)";
 
     // question.check is [pattern, message], or just the number 1 ("allowed characters only", which was checked above).
     if (question.check.length && !new RegExp(question.check[0]).test(text)) return question.check[1];
+
+    // cur: "Validate as currency amount": the amount has no more decimals than its currency has (ISO 4217; no currency picked yet: 2).
+    if (question.cur) {
+      var decimals = lcDecimalsOf(v(question.cur));
+      var dot = text.indexOf(".");
+      if (dot >= 0 && text.length - dot - 1 > decimals) return decimals ? "has too many decimals: " + (v(question.cur) || "an amount") + " has " + decimals : "must be a whole amount: " + v(question.cur) + " has no decimals";
+    }
+    // min: the fewest characters (a blank answer is the business of "mandatory", not of min)
+    if (question.min && text.length < question.min) return "must have at least " + question.min + " characters (now " + text.length + ")";
     return "";
   }
 
@@ -333,6 +377,19 @@ function lcRules(d, src) {
         }
       }
 
+      // Rule 7b ("cmp"): date a against date b, or against today's date (b is "@today"): op ge = on or after, gt = after, le = on or before, lt = before.
+      //         e.g. {t: "cmp", a: "expiry_date", b: "@today", op: "gt", m: "must be after today's date"}
+      if (check.t == "cmp") {
+        var dateFrom = parseDate(v(check.a));
+        var dateTo = check.b == "@today" ? lcToday() : parseDate(v(check.b));
+        if (dateFrom && dateTo) {
+          var from = dateFrom.getTime();
+          var to = dateTo.getTime();
+          var fine = check.op == "ge" ? from >= to : check.op == "gt" ? from > to : check.op == "le" ? from <= to : from < to;
+          if (!fine) problems[check.a] = check.m;
+        }
+      }
+
       // Rule 8 ("range"): number a must be between lo and hi.
       //         e.g. {t: "range", a: "tolerance", lo: 0, hi: 10, m: "must be between 0 and 10"}, tolerance 15 -> that message
       if (check.t == "range") {
@@ -383,6 +440,30 @@ function lcRules(d, src) {
       cleared = true;
     }
     delete state.v[boxName];   // the next change of this box is new to the next run
+  }
+
+  // A drop-down whose choices depend on another answer (by: [parent question, {parent answer: [choices]}], opts: its own choices): sets its list to the
+  // one for the parent's answer now (no answer, or one the table does not list: its own opts, else none). A pick that is not in the new list is cleared.
+  function cascade(id, question) {
+    var field = d.getField(id);
+    if (!field) return;
+    var parent = val(question.by[0]);
+    var list = question.opts || [];
+    if (typeof parent == "string" && parent !== "" && Object.prototype.hasOwnProperty.call(question.by[1], parent)) list = question.by[1][parent];
+    var key = list.join("\n");
+    var keep = String(field.value);
+    if (keep == OFF) keep = "";
+    if (state.o[id] !== key) {
+      state.o[id] = key;
+      if (list.length) field.setItems(list);
+      else field.clearItems();
+      if (keep !== "" && has(list, keep)) field.value = keep;   // (changing the list may have dropped the pick)
+    }
+    if (keep !== "" && !has(list, keep)) {
+      field.value = "";
+      delete state.v[id];
+      cleared = true;   // a second pass re-checks what reads this answer
+    }
   }
 
   // Is this question answered? (a tick box: ticked)
@@ -483,8 +564,10 @@ function lcRules(d, src) {
 
       for (id in model) {
         question = model[id];
-        if (!question.hasRule && !question.check && !question.activeIf && !question.showIf && !question.set && !question.move) continue;   // no rule, no format: nothing to do
+        if (!question.hasRule && !question.check && !question.activeIf && !question.showIf && !question.set && !question.move && !question.by) continue;   // no rule, no format: nothing to do
         if (onlyThese && !onlyThese[id]) continue;                                  // this change can't affect it
+
+        if (question.by) cascade(id, question);   // its choices follow the parent's answer
 
         // Step 1: does the question apply? (activeIf in the form file, e.g. "only when Term is picked")
         // showIf: hidden (box and label), not mandatory, not checked and its answer cleared, unless one of these holds.
