@@ -295,7 +295,7 @@ export function minHeightFor(wanted: number, content: number): number | undefine
 //           The code and the right-hand panel are resized by dragging their edge.
 // The layout keeps to the smart forms' grid: a question's width is a share of 12 columns, a section is auto, full
 // or half width, and may start a new page. That is all that can be changed, so every form stays in the house style.
-// Keys: Delete removes, Esc deselects, Alt+Up/Down moves, Ctrl/Cmd+C copies, Ctrl/Cmd+V pastes, Ctrl/Cmd+D duplicates, Ctrl/Cmd+Z undoes (Shift: redoes).
+// Keys: Delete removes, Esc deselects, Alt+Up/Down moves, Alt+Right adds a question beside the selected one and Alt+Enter one below it, Ctrl/Cmd+C copies, Ctrl/Cmd+V pastes, Ctrl/Cmd+D duplicates, Ctrl/Cmd+Z undoes (Shift: redoes).
 //   Right-click (or Shift+F10 / the menu key) opens a menu: Copy, Paste, Duplicate, Lock, Delete; on empty page space, Paste here.
 //   The Pages tab: each thumbnail has a "..." menu (duplicate the page, move it, delete it).
 // Page items: the Design group also adds a Rectangle, Ellipse, Line or Text box (page items, Template.shapes): drag or click to add, 8 handles (2 end points for a line), arrow keys, Lock, Hide, in front of / behind the form,
@@ -570,6 +570,81 @@ function addField(f: Field) {
     sel = { si, id: f.id };
   }, false, true);
   said(f.id);
+  focusLabel();
+}
+/** The quick actions of a selected question: "beside" adds a new text question on the same line right after it, "below" one on a new line under it (under the whole box when it has lines).
+ *  Placed by hand: beside takes the free room to its right in the card (else both share the room, 60 points each at least, else a message); below moves what is under it down and grows the card.
+ *  Flowing: beside takes the rest of its row (else half of the widest question in it), below is a row of its own. Then the user is taken there (see reveal). */
+function quickAdd(dir: "beside" | "below") {
+  const s = sel, lead = s?.id ? locate(t(), laid?.leaders[s.id] ?? s.id) : undefined; // (a later line of a box with lines acts as its first line)
+  if (!s || !lead || preview || picking) return;
+  const group = t().sections[lead.si].fields.filter(g => g.id === lead.field.id || laid?.leaders[g.id] === lead.field.id), last = group[group.length - 1], lastAt = locate(t(), last.id)!, name = lead.field.label.length > 30 ? `${lead.field.label.slice(0, 28)}…` : lead.field.label || "the question";
+  const nf = newField("text");
+  nf.label = "New field"; nf.id = uniqueId(t(), nf.label); // (short: it fits beside its box even in a narrow one)
+  const GAP = dir === "beside" ? 8 : 4, MIN = 60, fixedForm = isFixed(t()) && laid;
+  const L = laid;
+  let apply: ((f: Template) => void) | undefined;
+  if (fixedForm && L) {
+    const c0 = L.sections.find(x => x.si === s.si && L.questions.some(q => q.id === lead.field.id && q.page === x.page)), q = L.questions.find(x => x.id === lead.field.id), a = lead.field.at;
+    if (!c0 || !q || !a) return toast("That question is not on a page yet.");
+    const c = c0, top = c.y + c.h, ids = new Set(group.map(g => g.id)), mine = L.questions.filter(x => ids.has(x.id) && x.page === c.page);
+    const lowY = Math.min(q.y, ...mine.map(x => x.y)), hh = heightOf(nf), likeText = ["text", "date", "select", "long"].includes(lead.field.kind);
+    const others = [...L.questions.filter(x => !ids.has(x.id) && x.page === c.page), ...L.texts.filter(x => x.page === c.page)];
+    if (dir === "beside") {
+      const band = others.filter(b => b.y < q.y + q.h && b.y + b.h > q.y + q.h - hh && b.x + b.w > q.x + q.w + 0.5); // (what is in the new box's line, at its right)
+      const limit = Math.min(c.x + c.w - 4, ...band.map(b => b.x - GAP)), x0 = q.x + q.w + GAP;
+      let nx = x0, nw = Math.min(widthOf("text"), limit - x0), selW = a.w;
+      if (nw < MIN) { // no room at its right: the two share the room from its left edge to the limit
+        const total = limit - q.x;
+        if (!likeText || total < 2 * MIN + GAP) return toast(`There is no room beside ${name}: make it narrower or use + Row below.`);
+        nw = Math.floor(((total - GAP) / 2) * 2) / 2; selW = Math.floor((total - GAP - nw) * 2) / 2; nx = q.x + selW + GAP;
+        if (group.some(g => g.at && width(safe(g.label), 7) + 10 + 24 > selW)) return toast(`There is no room beside ${name}: its label would not fit. Make the box narrower first or use + Row below.`);
+      }
+      nf.at = { x: half(nx - c.x), y: a.y, w: nw };
+      apply = f => { if (selW !== a.w) for (const g of f.sections[s.si].fields) if (group.some(x => x.id === g.id) && g.at && g.at.w === a.w) { g.at.w = selW; if (g.at.lab) g.at.lab = Math.min(g.at.lab, Math.ceil(width(safe(g.label), 7)) + 10); } }; // (a label column wider than its words shrinks to them, so the narrowed box keeps its room)
+    } else {
+      const gBot = top - lowY, ny = gBot + GAP, dy = hh + GAP, nw = Math.min(likeText ? a.w : widthOf("text"), c.x + c.w - 4 - (c.x + a.x));
+      nf.at = { x: a.x, y: half(ny), w: Math.max(MIN, nw) };
+      const nr = { l: c.x + a.x, r: c.x + a.x + nf.at.w }, sec = t().sections[s.si];
+      const rect = (id: string) => L.questions.find(x => x.id === id && x.page === c.page);
+      const moving = sec.fields.filter(g => { // (under the group, or reaching down into the new line where it is)
+        const r = g.at && !ids.has(g.id) ? rect(g.id) : undefined;
+        return !!r && (top - (r.y + r.h) >= gBot - 1 || (top - r.y > ny && r.x < nr.r && r.x + r.w > nr.l));
+      }), texts = L.texts.filter(x => x.page === c.page && x.x >= c.x - 1 && x.x < c.x + c.w && x.y >= c.y - 1 && top - (x.y + x.h) >= gBot - 1);
+      const need = Math.max(ny + hh, ...moving.map(g => top - rect(g.id)!.y + dy), ...texts.map(x => top - x.y + dy)) + 4;
+      const movingIds = new Set(moving.map(g => g.id)), tis = new Set(texts.map(x => x.ti));
+      apply = f => {
+        const sc = f.sections[s.si];
+        for (const g of sc.fields) if (movingIds.has(g.id) && g.at) g.at.y = half(g.at.y + dy);
+        (f.texts ?? []).forEach((x, ti) => { if (tis.has(ti)) x.frame.y -= dy; });
+        growSection(f, sc, need);
+      };
+    }
+  } else if (dir === "beside") { // flowing: the rest of its row, else half of the widest question in it (all the row's questions keep their widths in columns)
+    const row = laid?.rows.find(r => r.ids.includes(gridOf(lead.field).id));
+    if (!row) return toast(`There is no room beside ${name}: use + Row below.`);
+    const cells = row.ids.map((id, i) => ({ f: locate(t(), id)?.field, n: row.cols[i] })), rem = row.of - cells.reduce((a, x) => a + x.n, 0);
+    const donor = cells.reduce((b, x) => (x.n > b.n ? x : b), cells.find(x => x.f?.id === gridOf(lead.field).id) ?? cells[0]);
+    if (rem < 3 && donor.n < 6) return toast(`There is no room beside ${name}: the row is full. Use + Row below.`);
+    const give = rem >= 3 ? Math.min(rem, 6) : Math.floor(donor.n / 2);
+    nf.cols = give;
+    apply = () => { for (const x of cells) if (x.f) x.f.cols = x === donor && rem < 3 ? x.n - give : x.n; };
+  } else nf.cols = 12; // flowing: a row of its own
+  let ix = outsideLines(t().sections[s.si].fields, lastAt.qi + 1);
+  if (!fixedForm && dir === "below") { // after the last of the row it is in, never in the middle of it
+    const row = laid?.rows.find(r => r.ids.includes(gridOf(lead.field).id)), end = row && locate(t(), row.ids[row.ids.length - 1]);
+    if (end && end.si === s.si) { const fs = t().sections[s.si].fields; let k = end.qi + 1; while (fs[k] && laid?.leaders[fs[k].id] === end.field.id) k++; ix = outsideLines(fs, k); }
+  }
+  edit(f => {
+    apply?.(f);
+    f.sections[s.si].fields.splice(ix, 0, nf);
+    if (nf.at) growSection(f, f.sections[s.si], nf.at.y + heightOf(nf) + 4);
+    sel = { si: s.si, id: nf.id };
+  }, false, true);
+  const grew = document.getElementById("cvToast")?.classList.contains("show") && document.getElementById("cvToast")!.textContent!.startsWith("There was no room") ? ` ${document.getElementById("cvToast")!.textContent}` : "";
+  const at = laid?.questions.find(x => x.id === nf.id), lows = laid?.questions.filter(x => group.some(g => g.id === x.id) && x.page === at?.page).map(x => x.y) ?? [];
+  const beside = dir === "below" && !fixedForm && at && lows.length && at.y + at.h > Math.min(...lows) + 1; // (the layout sets a short question beside a box with lines, or beside an address, instead of under it)
+  toast(beside ? `Added after ${name}: on a flowing form a short question next to a box with lines sits beside it. Use Width to make it a row of its own.` : `Added ${dir} ${name}${grew ? `.${grew}` : ""}`);
   focusLabel();
 }
 function addSection(s: Section, at = sel ? sel.si + 1 : t().sections.length) {
@@ -1204,6 +1279,7 @@ function itemsFor(s: NonNullable<Sel>): MenuItem[] {
     { label: "Copy", kbd: `${MOD}C`, run: copySel },
     { label: "Paste", kbd: `${MOD}V`, run: () => paste(), off: pasteWhy() },
     { label: "Duplicate", kbd: `${MOD}D`, run: duplicate, off: dupWhy(s) },
+    ...(s.id ? [{ label: "Add field beside", kbd: "Alt+→", run: () => quickAdd("beside") }, { label: "Add row below", kbd: "Alt+Enter", run: () => quickAdd("below") }] : []),
     ...(s.id && linesAct(s.id) ? [{ label: linesAct(s.id)!.label, run: linesAct(s.id)!.run, off: off("question-lines") ? whyNot() : undefined }] : []),
     { label: isLocked(s) ? "Unlock" : "Lock", run: () => toggleLock(s) },
     { label: "Delete", kbd: "Del", danger: true, run: deleteSelection, off: !s.id && off("section-delete") ? whyNot() : undefined },
@@ -1800,7 +1876,7 @@ function statText(): string {
 }
 
 function drawHandles() {
-  document.querySelectorAll(".cv-handle, .cv-float").forEach(el => el.remove());
+  document.querySelectorAll(".cv-handle, .cv-float, .cv-quick").forEach(el => el.remove());
   const dock = document.getElementById("cvSelBar")!;
   const over = dock.parentElement!;
   dock.replaceChildren();
@@ -1855,6 +1931,12 @@ function drawHandles() {
       handle("e", "Drag the right edge to set the section width (snaps to the 12-column grid)");
     }
     if (laid!.sections.filter(x => x.si === sel!.si).length === 1) handle("s", "Drag to make the section taller (blank space at the bottom)"); // a section split over pages has no one bottom edge
+  }
+  if (f) { // the quick actions, soft and small, at the outline's lower right corner (never in the PDF: they are in the page overlay)
+    const q = hit("cv-quick", box.x + box.w, box.y, 0, 0, {}), b = (label: string, title: string, dir: "beside" | "below") => h("button", { type: "button", title, onclick: () => quickAdd(dir) }, label);
+    q.onpointerdown = e => e.stopPropagation();
+    q.append(b("+ Field beside", "Add a question on the same line, right after this one (Alt+Right)", "beside"), b("+ Row below", "Add a question on a new line under this one (Alt+Enter)", "below"));
+    ov.append(q);
   }
   dock.replaceChildren(toolbar());
   over.hidden = false;
@@ -3560,5 +3642,6 @@ function keys(e: KeyboardEvent) {
   else if (mod && e.key.toLowerCase() === "d" && sel) { e.preventDefault(); duplicate(); }
   else if (!mod && !e.altKey && headSel && isMovable(headSel) && /^Arrow/.test(e.key)) { e.preventDefault(); arrowHead(e, headSel); }
   else if (!mod && !e.altKey && sel && /^Arrow/.test(e.key)) { e.preventDefault(); arrow(e); }
+  else if (e.altKey && !mod && sel?.id && (e.key === "ArrowRight" || e.key === "Enter")) { e.preventDefault(); quickAdd(e.key === "Enter" ? "below" : "beside"); } // (Alt+Down already moves the selection)
   else if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && sel) { e.preventDefault(); nudge(e.key === "ArrowUp" ? -1 : 1); }
 }
