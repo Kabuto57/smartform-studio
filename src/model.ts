@@ -67,6 +67,7 @@ export interface Field {
   swiftSet?: boolean;    // "Enforce SWIFT character set": only A-Z a-z 0-9 space / - ? : ( ) . , ' + (and line breaks in a paragraph box); the refused character is named
   currency?: string;     // "Validate as currency amount": the id of the currency question; the amount has that currency's ISO 4217 decimals (lists.ts CURRENCY_DECIMALS)
   optionsBy?: OptionsBy; // a drop-down: its choices depend on the answer to another question (a cascade)
+  look?: Profile;        // this question's overrides of the profile (answer box and tick boxes), by key; absent keys follow the section's, then the form's profile
 }
 
 /** A drop-down's choices by the answer of a parent question (a drop-down or pick-one): `lists[parent answer]` = the choices. With no answer to the parent, or an answer the table does not
@@ -120,6 +121,7 @@ export interface Section {
   buttons?: ButtonName[]; // smart forms: a row of buttons at its bottom right
   blocks?: Block[];    // static design blocks (images, headings, dividers, spacers); NOT questions, so they stay out of `fields`
   style?: Style;       // this section's own header colours and spacing (see Style)
+  look?: Profile;      // this section's overrides of the form's style profile (its container and answer boxes), by key; absent keys follow the profile
 }
 
 /** A fixed copy's printed words (a heading, a paragraph, a caption): drawn at `frame` (`size` points, `bold`), never a question and never listed
@@ -175,6 +177,17 @@ export interface Style {
   sectionGap?: number; questionGap?: number; sectionPad?: number;   // between sections, between a section's questions, inside a section's box (0..60)
   textColor?: string; bandColor?: string; bandText?: string; borderColor?: string;
 }
+/** STYLE PROFILE (design tokens): the look every section and question of a form follows unless it overrides a key. `preset` names the starting point;
+ *  a key given beside it wins over the preset. Absent = Classic grid (the look before profiles). Drawn by profileOf (layout.ts); read by readProfile (storage.ts).
+ *  Colours are "#RRGGBB" (never near the mandatory red); sizes in points. A section's or question's `look` is the same shape and overrides only what it names. */
+export type PresetName = "classic" | "soft";
+export interface Profile {
+  preset?: PresetName;
+  secRadius?: number; secFill?: string; secBorder?: string; secBorderW?: number; secShadow?: boolean; // section container: corner radius, fill, border colour and width, a soft drop shadow
+  boxRadius?: number; boxBorder?: string; boxBorderW?: number; boxFill?: string; boxHeight?: number;  // answer boxes: corner radius, border colour and width, fill, height (0 = by the answer text)
+  headBold?: boolean; labelColor?: string; labelBeside?: boolean;                                       // typography: heading weight, label colour, label beside its box (else above it)
+  tickSize?: number; tickBorder?: string;                                                              // tick boxes and pick-ones: size and border colour
+}
 /** A whole form. */
 /** One row of the `payloadKeys` table: the payload key `key` takes the answers of the boxes `from` (one box: its answer as it is, a plain rename; several: joined with a space, blank ones skipped); those boxes leave the payload. A row with no `key` only removes its boxes. */
 export interface PayloadKey { key?: string; from: string[] }
@@ -221,6 +234,7 @@ export interface Template {
   rule?: RuleEdit;       // the rule under the header row, when edited
   sizes?: HeaderSizes;   // the page-1 header texts' font sizes, when edited
   style?: Style;         // sizes, spacing and colours of the whole form, when edited
+  profile?: Profile;     // the form's style profile (design tokens); absent = the Classic grid preset
   qrBlock?: Frame;       // a fixed copy: the QR codes and their two buttons sit in this block of a page (where the old form has its paper barcodes) instead of a page of their own
   quiet?: boolean;       // a fixed copy: no red box on a blank mandatory question until Check form is pressed (as the old form shows it only on Confirm & Print)
   header?: { copy?: string; date?: boolean }; // a fixed copy's page header: a small label under the title block ("ORIGINAL COPY") and the application date box

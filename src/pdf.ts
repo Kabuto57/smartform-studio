@@ -1725,6 +1725,12 @@ export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: 
   };
   const frame = (w: BWidget, wd: number, ht: number) => {
     let out = "";
+    if (w.r && !w.under) { // rounded corners (the style profile's answer boxes)
+      const r = Math.min(w.r, wd / 2, ht / 2), b = w.border ? w.bw ?? 0 : 0;
+      if (w.bg) out += `${rgbText(w.bg)} rg ${bezier(0, 0, wd, ht, r, false)} f `;
+      if (b) out += `${rgbText(w.border!)} RG ${fmt(b)} w ${bezier(b / 2, b / 2, wd - b, ht - b, Math.max(0, r - b / 2), false)} S `;
+      return out;
+    }
     if (w.bg) out += `${rgbText(w.bg)} rg 0 0 ${fmt(wd)} ${fmt(ht)} re f `;
     if (w.under && w.border && w.bw) return out + `${rgbText(w.border)} RG ${fmt(w.bw)} w 0 ${fmt(w.bw / 2)} m ${fmt(wd)} ${fmt(w.bw / 2)} l S `; // a line to write on: the bottom edge only
     if (w.border && w.bw) out += `${rgbText(w.border)} RG ${fmt(w.bw)} w ${fmt(w.bw / 2)} ${fmt(w.bw / 2)} ${fmt(wd - w.bw)} ${fmt(ht - w.bw)} re S `;

@@ -10,11 +10,12 @@
 //   src/smartform/edited.ts            IS THIS FORM STILL THE SMART FORM IT CAME FROM? An edited form (a country version, edits i
 
 import { NS } from "./dom";
-import { H, HEADER_SIZE, STYLE_DEFAULT, STYLE_RANGE, W, hexRGB, readShapes, tooRed } from "./layout";
+import { H, HEADER_SIZE, PRESETS, PROFILE_COLORS, PROFILE_FLAGS, PROFILE_RANGE, PROFILE_SCOPE, STYLE_DEFAULT, STYLE_RANGE, W, hexRGB, readShapes, tooRed } from "./layout";
 import {
   slug, validLines, type Template, type Block, type ButtonEdit, type Field, type HeaderButtons, type HeaderSizes, type Logo, type Rule, type RuleEdit, type Section,
   type Style, type Values,
 } from "./model";
+import type { Profile } from "./model";
 import DATA from "./smartforms.json";
 import LC_ORIGINAL from "./designs/lc-original.json";
 
@@ -498,6 +499,7 @@ export function cleanForm(raw: unknown): Template {
   }
   for (const [k, clean] of [["buttons", cleanButtons], ["rule", cleanRule], ["sizes", cleanSizes]] as const) { const v = k in raw ? clean(raw[k]) : undefined; if (v) (out as unknown as Obj)[k] = v; else delete out[k]; }
   { const st = cleanStyle(raw.style); if (st) out.style = st; else delete out.style; }
+  cleanLooks(out, raw);
   if ("shapes" in raw) { const r = readShapes(raw.shapes).shapes; if (r.length) out.shapes = r; else delete out.shapes; } // page items: only the well-formed ones, in range, capped per page
   if ("payloadKeys" in raw) { // the QR payload's key names: rows of a key (letters, digits, _; none = just remove the boxes) and the box ids it takes, else dropped
     const rows = Array.isArray(raw.payloadKeys) ? raw.payloadKeys.filter((r): r is Obj => isObj(r) && (r.key === undefined || (typeof r.key === "string" && /^\w{1,60}$/.test(r.key))) && Array.isArray(r.from) && r.from.length > 0 && r.from.length <= 20 && r.from.every(i => typeof i === "string")).slice(0, 200) : [];
@@ -594,4 +596,48 @@ let stock: Map<string, (typeof SMART_FORMS)[number]> | undefined;
 export function stockForm(t: Template) {
   stock ??= new Map(SMART_FORMS.map(f => [canonical(f.form), f]));
   return stock.get(canonical({ ...t, file: undefined, pdfName: undefined }));
+}
+
+// ---- THE STYLE PROFILE (design tokens): a form's `profile`, a section's or a question's `look`
+/** A profile read from anywhere (the UI, a template file, a changes file): numbers clamped into their ranges, colours only "#RRGGBB" (lower case) and never near the mandatory red, flags true / false,
+ *  the preset one of the known names; a value equal to the preset's is kept (the preset may change later), other keys dropped. `scope`: a section's or a question's `look` may only set the keys
+ *  that do not change the layout. `notes` says what was ignored, for the Review list. */
+export function readProfile(x: unknown, scope: "form" | "section" | "question" = "form"): { profile?: Profile; notes: string[] } {
+  const notes: string[] = [];
+  if (x === undefined || x === null) return { notes };
+  if (!isObj(x)) return { notes: ["the style profile is not an object, so it was ignored"] };
+  const o: Obj = {}, allowed = scope === "form" ? undefined : (PROFILE_SCOPE[scope] as readonly string[]);
+  for (const k of Object.keys(x)) {
+    const v = x[k], name = k.slice(0, 40);
+    if (k === "preset") {
+      if (scope !== "form") notes.push(`"preset" is the form's, so it was ignored here`);
+      else if (typeof v === "string" && Object.hasOwn(PRESETS, v)) { if (v !== "classic") o.preset = v; }
+      else notes.push(`preset must be one of ${Object.keys(PRESETS).join(", ")}, so it was ignored`);
+      continue;
+    }
+    const isNum = Object.hasOwn(PROFILE_RANGE, k), isCol = (PROFILE_COLORS as readonly string[]).includes(k), isFlag = (PROFILE_FLAGS as readonly string[]).includes(k);
+    if (!isNum && !isCol && !isFlag) { notes.push(`"${name}" is not a style profile setting, so it was ignored`); continue; }
+    if (allowed && !allowed.includes(k)) { notes.push(`${k} cannot be set for ${scope === "section" ? "a section" : "a question"} (it changes the layout), so it was ignored`); continue; }
+    if (isNum) {
+      const [lo, hi] = PROFILE_RANGE[k as keyof typeof PROFILE_RANGE];
+      if (typeof v !== "number" || !Number.isFinite(v)) { notes.push(`${k} must be a number from ${lo} to ${hi}, so it was ignored`); continue; }
+      const n = Math.min(hi, Math.max(lo, Math.round(v * 100) / 100));
+      if (n !== v) notes.push(`${k} ${v} was kept within ${lo} to ${hi} (now ${n})`);
+      o[k] = n;
+    } else if (isCol) {
+      if (!hexRGB(v)) { notes.push(`${k} must be a colour like #1a2b3c, so it was ignored`); continue; }
+      if (tooRed(v)) { notes.push(`${k} ${v} is too close to the red that means mandatory, so it was ignored`); continue; }
+      o[k] = (v as string).toLowerCase();
+    } else if (typeof v === "boolean") o[k] = v;
+    else notes.push(`${k} must be true or false, so it was ignored`);
+  }
+  if (notes.length > NOTES_MAX) notes.splice(NOTES_MAX, notes.length, `... and ${notes.length - NOTES_MAX} more`);
+  return { profile: Object.keys(o).length ? (o as Profile) : undefined, notes };
+}
+export function cleanProfile(x: unknown, scope: "form" | "section" | "question" = "form") { return readProfile(x, scope).profile; } // (a function: cleanForm runs at load, before a const here would exist)
+/** Cleans the profile, every section's `look` and every question's `look` of a form read from outside (in place). */
+export function cleanLooks(f: Template, raw: Obj) {
+  const set = (o: { look?: Profile }, v: unknown, scope: "section" | "question") => { const p = cleanProfile(v, scope); if (p) o.look = p; else delete o.look; };
+  for (const s of f.sections) { set(s, (s as unknown as Obj).look, "section"); for (const q of s.fields) set(q, (q as unknown as Obj).look, "question"); }
+  const p = cleanProfile(raw.profile); if (p) f.profile = p; else delete f.profile;
 }

@@ -5,7 +5,7 @@
 // Shapes are kept as objects (not PDF drawing commands), and it also records where each section and question was
 // drawn (`sections`, `questions`), for the canvas to select and drag.
 import METRICS from "./metrics.json";
-import { BUTTONS, LINES_MAX, choicesOf, allChoicesOf, validLines, activeRules, isActive, isRequired, type Block, type Field, type Frame, type HeaderButtons, type HeaderSizes, type Logo, type MoveRule, type PageShape, type Rule, type RuleEdit, type Section, type Style, type Template, type Values } from "./model";
+import { BUTTONS, LINES_MAX, choicesOf, allChoicesOf, validLines, activeRules, isActive, isRequired, type Block, type Field, type Frame, type HeaderButtons, type HeaderSizes, type Logo, type MoveRule, type PageShape, type Rule, type RuleEdit, type Section, type Style, type Template, type Values, type PresetName, type Profile } from "./model";
 
 // ---- 1. Settings (layout.py section 1)
 export const W = 595.28, H = 841.89, M = 42;
@@ -13,7 +13,7 @@ export const BOTTOM = 30;
 export const PAGE_ROOM = H - 34 - BOTTOM; // room for content on a page after its header (lc-form's PAGE_ROOM)
 export type RGB = readonly [number, number, number];
 export const RED: RGB = [0.8, 0, 0], INK: RGB = [0, 0, 0], GREY: RGB = [0.35, 0.35, 0.35], RULE: RGB = [0.75, 0.75, 0.75];
-export const WHITE: RGB = [1, 1, 1], ACCENT: RGB = [0, 0, 0], TINT: RGB = [0.88, 0.88, 0.88], BANK_SHADE: RGB = [0.95, 0.95, 0.95];
+export const SHADOW: RGB = [0.9, 0.91, 0.93], WHITE: RGB = [1, 1, 1], ACCENT: RGB = [0, 0, 0], TINT: RGB = [0.88, 0.88, 0.88], BANK_SHADE: RGB = [0.95, 0.95, 0.95];
 export const LABEL = 6.5, TEXT = 8.5, OPT = 7.5, BOX = 13, COLUMNS = 12, COLUMN_GAP = 4, PAD = 6, BAND = 18, SECTION_GAP = 5, INDENT = 13, SIGN_OFF = 46;
 export const BUTTON_W = 110, BUTTON_H = 18, BUTTON_ROW = BUTTON_H + 6;
 
@@ -52,7 +52,7 @@ export type Shape =
   | { t: "rect"; x: number; y: number; w: number; h: number; fill?: RGB; border?: RGB; bw?: number; dash?: boolean; r?: number } // r: rounded corners (a page item)
   | { t: "ellipse"; x: number; y: number; w: number; h: number; fill?: RGB; border?: RGB; bw?: number } // (a page item)
   | { t: "image"; ref: string; x: number; y: number; w: number; h: number; alt?: string }; // y is the bottom edge; ref is the image's hash
-export interface Look { border?: RGB; bw?: number; bg?: RGB | null; hidden?: boolean; state?: string; caption?: string; flags?: number; under?: boolean; arrow?: boolean } // under: only the bottom edge of the border is drawn (a line to write on)
+export interface Look { /* r: rounded corners (the style profile's answer boxes) */ border?: RGB; bw?: number; bg?: RGB | null; hidden?: boolean; state?: string; caption?: string; flags?: number; under?: boolean; arrow?: boolean; r?: number } // under: only the bottom edge of the border is drawn (a line to write on)
 /** One clickable box of a field: rect = [x1, y1, x2, y2] (PDF points, y up from the page bottom). */
 export interface Widget extends Look { page: number; rect: [number, number, number, number] }
 export interface PdfField {
@@ -124,9 +124,13 @@ const todayText = () => { const t = new Date(); return `${String(t.getDate()).pa
 function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): Laid {
   // a fixed copy's starting answers: `default` (the word "today" on a date is the day the form is made), unless the answers already say
   const answers: Values = { ...Object.fromEntries(form.sections.flatMap(s => s.fields).filter(q => q.default !== undefined && !(q.id in given)).map(q => [q.id, q.default === "today" ? todayText() : q.default!])), ...given };
-  const ST = styleOf(form), SECTION_GAP = ST.gap, LABEL = ST.label, TEXT = ST.text, BOX = Math.max(13, TEXT + 4.5), LH = Math.round(LABEL * 12) / 10, LB = LABEL === 6.5 ? 6.2 : LABEL * 0.95; // the form's look (the module's constants when nothing is set); a taller answer text makes the boxes taller
+  const ST = styleOf(form), SECTION_GAP = ST.gap, LABEL = ST.label, TEXT = ST.text, BOX = Math.max(13, TEXT + 4.5, styleProfile(form).boxHeight), LH = Math.round(LABEL * 12) / 10, LB = LABEL === 6.5 ? 6.2 : LABEL * 0.95; // the form's look (the module's constants when nothing is set); a taller answer text makes the boxes taller
   const out: Laid = { pages: [], fields: [], links: [], sections: [], texts: [], questions: [], blocks: [], deco: [], rows: [], leaders: {}, qrExtra: [], lastQuestionPage: 0, spare: 0, headerShift: 0, qr: { page: 0, slots: [], button: [0, 0] } };
   const questions = form.sections.flatMap(s => s.fields);
+  // the form's style profile (design tokens), resolved for a section / a question; a placed-by-hand copy keeps the bank's own look (the classic one)
+  const secOfQ = new Map(form.sections.flatMap(s => s.fields.map(q => [q, s] as const)));
+  const PF = (s?: Section, q?: Field) => (isFixed(form) ? PROFILE_CLASSIC : styleProfile(form, s ?? (q && secOfQ.get(q)), q)), P0 = PF(), HB = P0.headBold;
+  const TK = P0.tickSize, TD = (TK - 8) / 2; // a tick box or round is drawn this big, centred on its 8 pt slot
   const byId = new Map(questions.map(q => [q.id, q]));
   // questions combined into one box with lines: the first holds the rest (each stays its own field); a "(line 2)" question after a text question joins it too
   const groups = new Map<string, Field[]>(), followers = new Set<string>();
@@ -187,10 +191,12 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
   const need = (q: Field) => isRequired(q, answers);
   const always = (q: Field) => need(q) && !!q.required;
   const starred = (q: Field) => !!q.required || !!q.requiredIf?.length; // room is kept for the * of a question that may be mandatory
-  const lookOf = (q: Field): Look => {
-    const l: Look = need(q) && isBlank(answers[q.id]) ? { border: RED, bw: 1.25, bg: WHITE } : { border: INK, bw: 0.75, bg: WHITE }; // a blank mandatory box is red (a copied form too: no wait for Check form)
-    return activeRules(q).length ? (isActive(q, answers) || !(["text", "long", "date", "select"].includes(q.kind)) ? { ...l, bg: null } : need(q) && isBlank(answers[q.id]) ? { ...l, bg: OFF_FILL } : { border: OFF_LINE, bw: 0.75, bg: OFF_FILL }) : l;
+  const lookOf = (q: Field, tick = false): Look => {
+    const pf = PF(undefined, q), edge = tick ? pf.tickBorder : pf.boxBorder, rr = !tick && pf.boxRadius ? { r: pf.boxRadius } : {}; // (a tick box stays square, a pick-one round)
+    const l: Look = need(q) && isBlank(answers[q.id]) ? { border: RED, bw: 1.25, bg: pf.boxFill, ...rr } : { border: edge, bw: pf.boxBorderW, bg: pf.boxFill, ...rr }; // a blank mandatory box is red (a copied form too: no wait for Check form)
+    return activeRules(q).length ? (isActive(q, answers) || !(["text", "long", "date", "select"].includes(q.kind)) ? { ...l, bg: null } : need(q) && isBlank(answers[q.id]) ? { ...l, bg: OFF_FILL } : { border: OFF_LINE, bw: 0.75, bg: OFF_FILL, ...rr }) : l;
   };
+  const tickW = (f: PdfField, x: number, y: number, look: Look) => addWidget(f, x - TD, y - TD, TK, TK, look);
 
   function placeBox(q: Field, x: number, y: number, w: number, h: number, look: Look = lookOf(q)) {
     const answer = answers[q.id], str = typeof answer === "string" ? answer : "";
@@ -223,8 +229,8 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     return lines;
   }
   const labH = (lines: string[]) => (lines.length ? lines.length * LH + 1.2 : 0);
-  function drawLabel(lines: string[], x: number, y: number, star: boolean) {
-    lines.forEach((l, i) => txt(l, x, y - LB - i * LH, LABEL));
+  function drawLabel(lines: string[], x: number, y: number, star: boolean, color?: RGB) {
+    lines.forEach((l, i) => txt(l, x, y - LB - i * LH, LABEL, false, color));
     if (star && lines.length) txt("*", x + width(lines[lines.length - 1], LABEL) + 1.5, y - LB - (lines.length - 1) * LH, 7.5, true, RED);
   }
 
@@ -236,12 +242,22 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
   const fullCol = (W - 2 * M - 2 * PAD - 11 * COLUMN_GAP) / 12;
   const capBox = (q: Field, w: number) => (q.box && q.box < 12 && ["text", "long", "date", "select"].includes(q.kind) ? Math.min(w, q.box * fullCol + (q.box - 1) * COLUMN_GAP) : w);
   const cellLines = (it: It, w: number) => labelLines(itLabel(it), itStar(it), w);
-  function drawCell(it: It, x: number, y: number, w: number, lines: string[], lh: number) {
-    drawLabel(lines, x, y, itNeed(it));
-    const h = boxH(it), by = y - lh - h, bw = capBox(it.q, w);
+  /** The room a cell's one-line label takes when the profile puts labels beside their boxes (0 = above, as always: a long label, a paragraph, a group). */
+  const sideOf = (it: It, w: number) => { const ls = P0.labelBeside && !it.items && ["text", "date", "select"].includes(it.q.kind) ? cellLines(it, w) : []; const lw = ls.length === 1 ? width(ls[0], LABEL) + (itStar(it) ? 7 : 0) + 4 : 0; return lw <= 0.45 * w ? lw : 0; };
+  function drawCell(it: It, x: number, y: number, w: number, lines: string[], lh: number, side = 0) {
+    const h = boxH(it), by = y - lh - h, lc = PF(undefined, it.q).labelColor;
+    if (side) { // the label beside its box (the profile's label placement): one line, level with the box, the box after it
+      const l = lines[0] ?? "", base = by + h / 2 - LABEL * 0.35, bw = capBox(it.q, w - side);
+      txt(l, x, base, LABEL, false, lc);
+      if (itStar(it) && l) txt("*", x + width(l, LABEL) + 1.5, base, 7.5, true, RED);
+      placeBox(it.q, x + side, by, bw, h); reg(it.q.id, x, by, side + bw, h);
+      return;
+    }
+    drawLabel(lines, x, y, itNeed(it), lc);
+    const bw = capBox(it.q, w);
     if (it.items) {
       const grp = it.items, open = grp.some(g => need(g) && isBlank(answers[g.id])), off = !open && !!activeRules(grp[0]).length && !isActive(grp[0], answers);
-      rc(x, by, bw, h, open ? { border: RED, bw: 1.25 } : off ? { border: OFF_LINE, bw: 0.75 } : { border: INK, bw: 0.75 });
+      { const pf = PF(undefined, it.q), rr = pf.boxRadius ? { r: pf.boxRadius } : {}; rc(x, by, bw, h, open ? { border: RED, bw: 1.25, ...rr } : off ? { border: OFF_LINE, bw: 0.75, ...rr } : { border: pf.boxBorder, bw: pf.boxBorderW, ...rr }); }
       for (let k = 1; k < grp.length; k++) ln(x, by + h - k * BOX, x + bw, by + h - k * BOX, 0.4, off ? OFF_LINE : RULE);
       grp.forEach((g, k) => { placeBox(g, x, by + h - (k + 1) * BOX, bw, BOX, { bg: off ? OFF_FILL : null }); if (k) reg(g.id, x, by + h - (k + 1) * BOX, bw, BOX); });
       reg(it.q.id, x, by + h - BOX, bw, BOX + lh);
@@ -260,22 +276,22 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     const left = room - set.reduce((a, k) => a + (k ? k * cw + (k - 1) * gap : 0), 0), total = cells.reduce((a, c, i) => a + (set[i] ? 0 : c.w), 0);
     const ws = cells.map((c, i) => each || (set[i] ? set[i] * cw + (set[i] - 1) * gap : (Math.max(left, 40 * set.filter(k => !k).length) * c.w) / total));
     const nCols = ws.map((x, i) => set[i] || Math.max(1, Math.round((x + gap) / (cw + gap))));
-    const lines = cells.map((c, i) => cellLines(c.it, ws[i])), lh = Math.max(minLab, ...lines.map(labH));
+    const lines = cells.map((c, i) => cellLines(c.it, ws[i])), sides = cells.map((c, i) => sideOf(c.it, ws[i])), lh = Math.max(minLab, ...lines.map((l, i) => (sides[i] ? 0 : labH(l))));
     const h = lh + Math.max(...cells.map(c => boxH(c.it)));
-    return { h, sep: "light", ids: cells.map(c => c.it.q.id), cols: nCols, max: nCols.map((_, i) => 12 - nCols.reduce((a, c, j) => a + (j === i ? 0 : c), 0)), paint: (x, y) => { let cx = x; cells.forEach((c, i) => { drawCell(c.it, cx, y, ws[i], lines[i], lh); cx += ws[i] + gap; }); } };
+    return { h, sep: "light", ids: cells.map(c => c.it.q.id), cols: nCols, max: nCols.map((_, i) => 12 - nCols.reduce((a, c, j) => a + (j === i ? 0 : c), 0)), paint: (x, y) => { let cx = x; cells.forEach((c, i) => { drawCell(c.it, cx, y, ws[i], lines[i], lh, sides[i]); cx += ws[i] + gap; }); } };
   }
   /** Questions one under another in a column (the name / address blocks). */
   function stackOf(its: It[], w: number | number[], gap = 3) {
     const wi = (i: number) => (typeof w === "number" ? w : w[i]);
-    const lines = its.map((it, i) => cellLines(it, wi(i))), hs = its.map((it, i) => labH(lines[i]) + boxH(it));
-    return { h: hs.reduce((a, b) => a + b, 0) + gap * (its.length - 1), paint: (x: number, y: number) => { its.forEach((it, i) => { drawCell(it, x, y, wi(i), lines[i], labH(lines[i])); y -= hs[i] + gap; }); } };
+    const lines = its.map((it, i) => cellLines(it, wi(i))), sides = its.map((it, i) => sideOf(it, wi(i))), hs = its.map((it, i) => (sides[i] ? 0 : labH(lines[i])) + boxH(it));
+    return { h: hs.reduce((a, b) => a + b, 0) + gap * (its.length - 1), paint: (x: number, y: number) => { its.forEach((it, i) => { drawCell(it, x, y, wi(i), lines[i], sides[i] ? 0 : labH(lines[i]), sides[i]); y -= hs[i] + gap; }); } };
   }
   // ---- rows of small things: choices, ticks, a label and its box (the mockups' `.row`: 9 pt between items, a label sits 2 pt before its box)
   const radioField = new Map<string, PdfField>();
   const SPACE = (w: number): Atom => ({ w, paint: () => {} });
   const label = (q: Field | undefined, text: string, bold = false): Atom => {
     const s = safe(text);
-    return { w: width(s, LABEL, bold) + (q && s && need(q) ? 7 : 0) + 2, paint: (x, y) => { txt(s, x, y - 8.8, LABEL, bold); if (q && s && need(q)) txt("*", x + width(s, LABEL, bold) + 1.5, y - 8.8, 7.5, true, RED); } };
+    return { w: width(s, LABEL, bold) + (q && s && need(q) ? 7 : 0) + 2, paint: (x, y) => { txt(s, x, y - 8.8, LABEL, bold, q && PF(undefined, q).labelColor); if (q && s && need(q)) txt("*", x + width(s, LABEL, bold) + 1.5, y - 8.8, 7.5, true, RED); } };
   };
   /** Atoms one after another as one atom (a question's label and choices that must stay on one line); `id` registers the whole as that question's hit box. */
   const seq = (atoms: Atom[], gap = GAP_X, id?: string): Atom => {
@@ -290,13 +306,13 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
   }
   /** One choice: its round (or square) box at (x, y) and its words (`lines`, one or more) beside it. */
   function drawOpt(q: Field, i: number, x: number, y: number, lines: string[]) {
-    const o = (q.options ?? [])[i], look = lookOf(q), cy = y - 10.5 - (Math.max(1, lines.length) - 1) * 4.5; // the box sits level with the middle of its words
+    const o = (q.options ?? [])[i], look = lookOf(q, true), cy = y - 10.5 - (Math.max(1, lines.length) - 1) * 4.5; // the box sits level with the middle of its words
     if (q.kind === "radio") {
       if (!radioField.has(q.id)) radioField.set(q.id, addField(q.id, "radio", { tooltip: q.label, required: always(q), options: (q.options ?? []).map(safe), value: typeof answers[q.id] === "string" && (q.options ?? []).includes(answers[q.id] as string) ? (q.options ?? []).indexOf(answers[q.id] as string) : null }));
-      addWidget(radioField.get(q.id)!, x, cy, 8, 8, { state: String(i), ...look, bg: look.bg ?? WHITE, ...hideFlags(q) }); // (hidden at open while its showIf does not hold, even where no script runs)
+      tickW(radioField.get(q.id)!, x, cy, { state: String(i), ...look, bg: look.bg ?? WHITE, ...hideFlags(q) }); // (hidden at open while its showIf does not hold, even where no script runs)
     } else {
       const a = answers[q.id];
-      addWidget(addField(`${q.id}__${i}`, "check", { tooltip: `${q.label}: ${o}`, value: Array.isArray(a) && a.includes(o) }), x, cy, 8, 8, { ...look, ...hideFlags(q) });
+      tickW(addField(`${q.id}__${i}`, "check", { tooltip: `${q.label}: ${o}`, value: Array.isArray(a) && a.includes(o) }), x, cy, { ...look, ...hideFlags(q) });
     }
     if (q.showIf?.length) lines.forEach((l, k) => labBox(q, i + 1, l, x + 11, y - 9.1 - k * 9, OPT)); // hides with the question
     else lines.forEach((l, k) => txt(l, x + 11, y - 9.1 - k * 9, OPT));
@@ -304,7 +320,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
   const optionAtoms = (q: Field): Atom[] => (q.options ?? []).map((o, i) => ({ w: 11 + width(safe(o), OPT), paint: (x, y) => drawOpt(q, i, x, y, [safe(o)]) }));
   const tickWidth = (q: Field, bold: boolean) => 11 + width(safe(q.label), OPT, bold) + (need(q) ? 7 : 0);
   const tickAtom = (q: Field, bold = false): Atom => ({ w: tickWidth(q, bold), paint: (x, y) => {
-    addWidget(addField(q.id, "check", { tooltip: q.label, required: always(q), value: answers[q.id] === true }), x, y - 10.5, 8, 8, lookOf(q));
+    tickW(addField(q.id, "check", { tooltip: q.label, required: always(q), value: answers[q.id] === true }), x, y - 10.5, lookOf(q, true));
     txt(safe(q.label), x + 11, y - 9.1, OPT, bold);
     if (need(q)) txt("*", x + 11 + width(safe(q.label), OPT, bold) + 1.5, y - 9.1, 8, true, RED);
     reg(q.id, x, y - BOX, tickWidth(q, bold), BOX);
@@ -469,7 +485,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     const nameLines = wrap(q.label, OPT, w - 11 - 7, bold), oneLine = nameLines.length === 1;
     // the tick box and its name over several lines
     const tall = (x: number, y: number, bw: number, nw = bw) => {
-      addWidget(addField(q.id, "check", { tooltip: q.label, required: always(q), value: answers[q.id] === true }), x, y - 10.5, 8, 8, lookOf(q));
+      tickW(addField(q.id, "check", { tooltip: q.label, required: always(q), value: answers[q.id] === true }), x, y - 10.5, lookOf(q, true));
       nameLines.forEach((l, k) => txt(l, x + 11, y - 9.1 - k * 9, OPT, bold));
       if (need(q)) txt("*", x + 11 + width(nameLines[nameLines.length - 1], OPT, bold) + 1.5, y - 9.1 - (nameLines.length - 1) * 9, 8, true, RED);
       reg(q.id, x, y - nameLines.length * 9 - 4, nw, nameLines.length * 9 + 4);
@@ -493,7 +509,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     if (!rest.length && !inline.length) { const f = flow([tickAtom(q, bold)], w); return mk(f.h, (x, y) => f.paint(x, y)); }
     const wide = nameLen > nameCol || rest.some(k => groups.has(k.id) || k.kind === "long");
     if (wide && inline.length && oneLine) { // a long name: its first follow-ups on the name's own row (a 9 pt gap after the tick box), the rest under it
-      const tick: Atom = { w: 8, paint: (x, y) => { addWidget(addField(q.id, "check", { tooltip: q.label, required: always(q), value: answers[q.id] === true }), x, y - 10.5, 8, 8, lookOf(q)); } };
+      const tick: Atom = { w: 8, paint: (x, y) => { tickW(addField(q.id, "check", { tooltip: q.label, required: always(q), value: answers[q.id] === true }), x, y - 10.5, lookOf(q, true)); } };
       const name: Atom = { w: width(safe(q.label), OPT, true) + (starred(q) ? 7 : 0), paint: (x, y) => { txt(safe(q.label), x, y - 9.1, OPT, true); if (need(q)) txt("*", x + width(safe(q.label), OPT, true) + 1.5, y - 9.1, 8, true, RED); reg(q.id, x - 17, y - BOX, width(safe(q.label), OPT, true) + 17, BOX); } };
       const head = flow([tick, name, ...inlineAtoms(true)], w), sub = stackSubs(followParts(rest, w - INDENT, shown, 26), 3);
       return mk(head.h + (sub.h ? 2 + sub.h : 0), (x, y) => { head.paint(x, y); sub.paint(x + INDENT, y - head.h - 2); });
@@ -508,7 +524,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     const inl = inline.length ? flow(inlineAtoms(false), dw) : undefined, subs = followParts(rest, dw, shown, 26);
     const det = stackSubs([...(inl ? [inl] : []), ...subs], 3);
     const name = (x: number, y: number) => {
-      addWidget(addField(q.id, "check", { tooltip: q.label, required: always(q), value: answers[q.id] === true }), x, y - 10.5, 8, 8, lookOf(q));
+      tickW(addField(q.id, "check", { tooltip: q.label, required: always(q), value: answers[q.id] === true }), x, y - 10.5, lookOf(q, true));
       nl.forEach((l, k) => txt(l, x + 13, y - 9.1 - k * 9, OPT, true));
       if (need(q)) txt("*", x + 13 + width(nl[nl.length - 1], OPT, true) + 1.5, y - 9.1 - (nl.length - 1) * 9, 8, true, RED);
       reg(q.id, x, y - nH, wide ? w : nameCol, nH);
@@ -702,7 +718,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
   const headWords = (t: string, w: number, pad: number) => {
     const lines: string[] = [];
     let line = "";
-    for (const word of t.split(" ")) { const next = line ? `${line} ${word}` : word; if (line && width(next, SS, true) + SLS * next.length > w - 16 - 2 * pad) { lines.push(line); line = word; } else line = next; }
+    for (const word of t.split(" ")) { const next = line ? `${line} ${word}` : word; if (line && width(next, SS, HB) + SLS * next.length > w - 16 - 2 * pad) { lines.push(line); line = word; } else line = next; }
     return [...lines, line];
   };
   const headH = (t: string, w: number, pad: number) => { const n = headWords(t, w, pad).length; return n > 1 ? 7 + n * SLEAD : HEAD; };
@@ -724,20 +740,25 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     let boxTop = top;
     const firstPage = page;
     const title = titleOf(s);
-    const BORDER = L.border ?? INK, chip = L.bandText ?? INK; // the heading's band (a filled strip when set), its words and number chip, the section's border
+    const sp = PF(s), BORDER = sp.secBorder ?? L.border ?? INK, chip = L.bandText ?? INK; // the heading's band (a filled strip when set), its words and number chip, the section's border
     const drawHead = (cont: boolean) => {
       const t = cont ? `${title} (CONTINUED)` : title, tx = area.x + PAD + 16, lines = headWords(t, area.w, PAD), hh = lines.length > 1 ? 7 + lines.length * SLEAD : HEAD;
       if (L.band) rc(area.x, top - hh, area.w, hh, { fill: L.band });
       rc(area.x + PAD, top - (hh - 11) / 2 - 11, 11, 11, { fill: chip });
       const ns = String(no);
       txt(ns, area.x + PAD + (11 - width(ns, 7, true)) / 2, top - (hh - 11) / 2 - 8.4, 7, true, L.band ?? (lum(chip) < 0.55 ? WHITE : INK));
-      const hs = Math.min(SS, (SS * (area.w - 2 * PAD - 16)) / Math.max(...lines.map(l => width(l, SS, true) + SLS * l.length))); // letter-spaced, as in the mockups
-      lines.forEach((l, k) => out.pages[page].push({ t: "text", s: l, x: tx, y: top - (hh - lines.length * SLEAD) / 2 - SBASE - k * SLEAD, size: hs, bold: true, color: chip, ls: 0.06 * hs }));
+      const hs = Math.min(SS, (SS * (area.w - 2 * PAD - 16)) / Math.max(...lines.map(l => width(l, SS, HB) + SLS * l.length))); // letter-spaced, as in the mockups
+      lines.forEach((l, k) => out.pages[page].push({ t: "text", s: l, x: tx, y: top - (hh - lines.length * SLEAD) / 2 - SBASE - k * SLEAD, size: hs, bold: HB, color: chip, ls: 0.06 * hs }));
       ln(area.x, top - hh, area.x + area.w, top - hh, 0.5, BORDER);
       top -= hh + TOP_PAD;
     };
+    let mark = out.pages[page].length; // where this page's piece of the section starts in the drawing: its shadow and fill go in here, under everything else of it
     const outline = () => {
-      rc(area.x, top, area.w, boxTop - top, { border: BORDER, bw: 0.75 });
+      const rr = sp.secRadius ? { r: sp.secRadius } : {}, under: Shape[] = [];
+      if (sp.secShadow) under.push({ t: "rect", x: area.x + 0.6, y: top - 1, w: area.w, h: boxTop - top, fill: SHADOW, ...rr });
+      if (sp.secFill) under.push({ t: "rect", x: area.x, y: top, w: area.w, h: boxTop - top, fill: sp.secFill, ...rr });
+      out.pages[page].splice(mark, 0, ...under);
+      rc(area.x, top, area.w, boxTop - top, { border: BORDER, bw: sp.secBorderW, ...rr });
       out.sections.push({ si: index, page, x: area.x, y: top, w: area.w, h: boxTop - top });
     };
     if (s.bankOnly) rc(area.x, boxTop - (bottom !== undefined ? Math.max(whole, boxTop - bottom) : whole), area.w, bottom !== undefined ? Math.max(whole, boxTop - bottom) : whole, { fill: BANK_SHADE });
@@ -751,6 +772,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
       if (mayBreak && !keep && top - gap - p.h - BOT_PAD < BOTTOM) {
         outline();
         newPage();
+        mark = out.pages[page].length;
         boxTop = top;
         drawHead(true);
         first = true;
@@ -765,7 +787,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     }
 
     if (s.buttons?.length) {
-      if (mayBreak && top - BUTTON_ROW - BOT_PAD < BOTTOM) { outline(); newPage(); boxTop = top; drawHead(true); }
+      if (mayBreak && top - BUTTON_ROW - BOT_PAD < BOTTOM) { outline(); newPage(); mark = out.pages[page].length; boxTop = top; drawHead(true); }
       const x0 = inner.x + inner.w - s.buttons.length * (BUTTON_W + 6) + 6;
       s.buttons.forEach((name, k) => {
         const f = addField(`__s${index + 1}_${name.replace(/-/g, "_")}`, "button", { size: 8, script: name });
@@ -1175,6 +1197,48 @@ export function styleOf(form: Template, s?: Section) {
     question: n("questionGap", o.questionGap ?? f.questionGap), pad: n("sectionPad", o.sectionPad ?? f.sectionPad),
     color: col(f.textColor, true), border: col(f.borderColor, true), band, bandText: bandText ?? (band ? (lum(band) < 0.55 ? WHITE : INK) : undefined) };
 }
+/** THE STYLE PROFILE (design tokens). PRESETS: the starting looks; Classic is the look before profiles (every token at its old value, so a form with no profile draws exactly as it did).
+ *  A form's `profile` (its preset and the keys beside it), a section's `look` and a question's `look` are layered in that order, later wins; a bad key is ignored here (storage.ts says so). */
+export const PRESETS: Record<PresetName, Profile> = {
+  classic: {},
+  soft: { secRadius: 6, secFill: "#f4f5f7", secBorder: "#d6d9df", secBorderW: 0.5, secShadow: true, boxRadius: 3, boxBorder: "#aeb5c2", boxBorderW: 0.75, boxFill: "#ffffff", boxHeight: 15, tickBorder: "#8791a3" },
+};
+export const PRESET_NAMES: Record<PresetName, string> = { classic: "Classic grid", soft: "Soft cards" };
+export const PROFILE_RANGE = { secRadius: [0, 16], secBorderW: [0, 3], boxRadius: [0, 8], boxBorderW: [0.25, 3], boxHeight: [0, 40], tickSize: [6, 10] } as const;
+export const PROFILE_COLORS = ["secFill", "secBorder", "boxBorder", "boxFill", "labelColor", "tickBorder"] as const;
+export const PROFILE_FLAGS = ["secShadow", "headBold", "labelBeside"] as const;
+/** The keys a section's `look` and a question's `look` may set (the rest change the layout, so only the form's profile has them). */
+export const PROFILE_SCOPE = {
+  section: ["secRadius", "secFill", "secBorder", "secBorderW", "secShadow", "boxRadius", "boxBorder", "boxBorderW", "boxFill", "labelColor", "tickBorder"],
+  question: ["boxRadius", "boxBorder", "boxBorderW", "boxFill", "labelColor", "tickBorder"],
+} as const;
+export const PROFILE_CLASSIC = resolveProfile([]);
+const PROFILE_KEYS = [...Object.keys(PROFILE_RANGE), ...PROFILE_COLORS, ...PROFILE_FLAGS];
+/** The valid keys of one layer: numbers clamped into range, colours "#RRGGBB" and not near the mandatory red, flags true / false. */
+function tidyProfile(x: unknown): Profile {
+  const o: Record<string, unknown> = {};
+  if (!x || typeof x !== "object") return o;
+  for (const k of PROFILE_KEYS) {
+    const v = (x as Record<string, unknown>)[k];
+    if (Object.hasOwn(PROFILE_RANGE, k)) { const [lo, hi] = PROFILE_RANGE[k as keyof typeof PROFILE_RANGE]; if (typeof v === "number" && Number.isFinite(v)) o[k] = clamp(v, lo, hi, lo); }
+    else if ((PROFILE_COLORS as readonly string[]).includes(k)) { if (hexRGB(v) && !tooRed(v)) o[k] = (v as string).toLowerCase(); }
+    else if (typeof v === "boolean") o[k] = v;
+  }
+  return o;
+}
+function resolveProfile(layers: unknown[]) {
+  const p: Profile = Object.assign({}, ...layers.map(tidyProfile));
+  const boxBorder = hexRGB(p.boxBorder) ?? INK;
+  return { secRadius: p.secRadius ?? 0, secFill: hexRGB(p.secFill), secBorder: hexRGB(p.secBorder), secBorderW: p.secBorderW ?? 0.75, secShadow: p.secShadow ?? false,
+    boxRadius: p.boxRadius ?? 0, boxBorder, boxBorderW: p.boxBorderW ?? 0.75, boxFill: hexRGB(p.boxFill) ?? WHITE, boxHeight: p.boxHeight ?? 0,
+    headBold: p.headBold ?? true, labelColor: hexRGB(p.labelColor), labelBeside: p.labelBeside ?? false, tickSize: p.tickSize ?? 8, tickBorder: hexRGB(p.tickBorder) ?? boxBorder };
+}
+/** The look of a form's sections and questions with the tokens filled in: the preset, the form's own keys, then the section's and the question's overrides. */
+export function styleProfile(form: Template, s?: Section, q?: Field) {
+  const f = form.profile, preset = f?.preset && Object.hasOwn(PRESETS, f.preset) ? f.preset : "classic";
+  return resolveProfile([PRESETS[preset], f, pick(s?.look, PROFILE_SCOPE.section), pick(q?.look, PROFILE_SCOPE.question)]);
+}
+const pick = (x: unknown, keys: readonly string[]) => (x && typeof x === "object" ? Object.fromEntries(keys.filter(k => k in x).map(k => [k, (x as Record<string, unknown>)[k]])) : undefined);
 /** Line height of a wrapped title (17 at 14pt), and how far a title bigger than 14pt moves down to clear the rule. */
 export const titleLead = (size: number) => Math.round((size * 1.2 + 0.2) * 100) / 100;
 export const titleDrop = (size: number) => Math.max(0, size - 14) * 0.75;

@@ -5,9 +5,9 @@
 //   src/canvas/version-diff.ts         Plain-words differences between a saved version's form and the working copy, for the Versi
 //   src/canvas/versions-panel.ts       The Versions tab (left panel, beside Pages): this form's saved versions in the selected sc
 
-import { LOCAL_FILES, DESIGNS, cleanBlock, cleanButtons, cleanField, cleanLogo, cleanRule, cleanSizes, cleanStyle, readStyle, isHash, LISTS, versionsOf, defaultOf, saveVersion, makeDefault, renameVersion, deleteVersion, NAME_MAX, problem, type SmartForm, type Version } from "./storage";
+import { LOCAL_FILES, DESIGNS, cleanBlock, cleanButtons, cleanField, cleanLogo, cleanRule, cleanSizes, cleanStyle, readStyle, cleanLooks, cleanProfile, readProfile, isHash, LISTS, versionsOf, defaultOf, saveVersion, makeDefault, renameVersion, deleteVersion, NAME_MAX, problem, type SmartForm, type Version } from "./storage";
 import {
-  KINDS, hasOptions, slug, allFields, locate, removeBlock, removeField, wouldCycle, LINES_MAX, validLines, type Block, type Field, type HeaderButtons, type PageShape, type HeaderSizes, type Kind, type Logo, type Rule, type RuleEdit, type Section, type Style,
+  KINDS, hasOptions, slug, allFields, locate, removeBlock, removeField, wouldCycle, LINES_MAX, validLines, type Block, type Field, type HeaderButtons, type PageShape, type HeaderSizes, type Kind, type Logo, type Profile, type Rule, type RuleEdit, type Section, type Style,
   type Template,
   MENU_CODE,
 } from "./model";
@@ -93,16 +93,17 @@ export interface QuestionChange {
   lines?: string[] | null;        // text: the questions straight after it drawn in its box, one ruled line each (each stays its own field); null or []: separate again
   requiredIf?: Rule[] | null;     // "mandatory when": any one rule holding makes it required (replaces plain required); null or []: no condition
   activeIf?: Rule[] | null;       // "locked until": the question is open only while one of these rules holds; null or []: no condition
+  look?: Profile | null;          // the question's own style (answer box and tick tokens, see Profile); null: follow the profile
 }
 /** Caps on a rule list read from a file (the canvas never makes more than a few). */
 export const RULES_MAX = { rules: 20, values: 50, chars: 200 } as const;
 /** A design block put into a section (see the header): the block itself, the section key it goes in, and its index among that section's blocks. */
 export type BlockChange = Block & { section: string; at: number };
 const spanOk = (v: unknown) => typeof v === "number" && Number.isInteger(v) && v >= 3 && v <= 12;
-export interface SectionChange { width?: "auto" | "half" | "full"; span?: number | null; min_height?: number | null; title?: string; note?: string; hide?: true; style?: Style }
+export interface SectionChange { width?: "auto" | "half" | "full"; span?: number | null; min_height?: number | null; title?: string; note?: string; hide?: true; style?: Style; look?: Profile }
 export type NewSectionKind = "questions" | "bank" | "signature";
 /** A whole section this version added: where it goes (after the section with key `after`, "" first), what it is, and its questions and design blocks. */
-export interface NewSection { key: string; after: string; kind: NewSectionKind; title: string; note?: string; width?: "half" | "full"; span?: number; min_height?: number; fields: Field[]; blocks?: Block[]; style?: Style }
+export interface NewSection { key: string; after: string; kind: NewSectionKind; title: string; note?: string; width?: "half" | "full"; span?: number; min_height?: number; fields: Field[]; blocks?: Block[]; style?: Style; look?: Profile }
 /** The most new sections a file holds, the most questions and blocks in each, and the longest key. */
 export const NEW_SECTION_MAX = { sections: 50, fields: 200, blocks: 50, key: 200 } as const;
 /** Longest section title and note under its heading a changes file holds (what the canvas boxes allow too). */
@@ -110,7 +111,7 @@ export const SECTION_MAX = { title: 120, note: 500 } as const;
 export interface Move { id: string; after?: string; section?: string }  // just after a question, or at the start of a section (by its key)
 export interface AddedQuestion { after?: string; question: Field }  // no "after": at the start of the form
 /** The form's header texts (see the header). `code` is without the country's suffix. */
-export interface FormHeader { title?: string; note?: string; issuer?: string; code?: string; buttons?: HeaderButtons; rule?: RuleEdit; sizes?: HeaderSizes; style?: Style }
+export interface FormHeader { title?: string; note?: string; issuer?: string; code?: string; buttons?: HeaderButtons; rule?: RuleEdit; sizes?: HeaderSizes; style?: Style; profile?: Profile }
 export const HEADER_MAX = { title: 200, note: 2000, issuer: 100, code: 100 } as const;
 /** "Form LC-01 · v1.0-HK" -> "Form LC-01 · v1.0": the base part of a form code. */
 export const baseCode = (code: string | undefined) => code?.replace(/(v\d+(?:\.\d+)*)-[A-Z]{2}(?![\d.])/, "$1");
@@ -192,13 +193,14 @@ function readQuestion(q: unknown, w: string) {
     throw new Error(`${w} needs "id", "label" and a "kind" (${Object.keys(KINDS).join(", ")})`);
   if (q.max !== undefined && !whole(q.max)) throw new Error(`${w}.max must be a whole number above 0`);
   if (q.half !== undefined && typeof q.half !== "boolean") throw new Error(`${w}.half must be true or false`);
+  if (q.look !== undefined && !obj(q.look)) throw new Error(`${w}.look must be an object`);
   if (q.ask !== undefined && (typeof q.ask !== "string" || q.ask.length > FIELD_CAPS.label)) throw new Error(`${w}.ask must be text of up to ${FIELD_CAPS.label} characters`);
   if (q.required !== undefined && typeof q.required !== "boolean") throw new Error(`${w}.required must be true or false`);
   if (q.options !== undefined && !strings(q.options)) throw new Error(`${w}.options must be a list of choices`);
   if (hasOptions(q.kind as Kind) && !(strings(q.options) && q.options.length)) throw new Error(`${w}: a "${q.kind}" question needs "options", a list of choices`);
 }
 /** The question keys of a Field a new section may hold (anything else is dropped when read). */
-const FIELD_KEYS = ["id", "label", "kind", "options", "half", "required", "requiredIf", "activeIf", "max", "min", "format", "swiftSet", "currency", "optionsBy", "cols", "box", "beside", "words", "lines", "height", "ask"] as const;
+const FIELD_KEYS = ["id", "label", "kind", "options", "half", "required", "requiredIf", "activeIf", "max", "min", "format", "swiftSet", "currency", "optionsBy", "cols", "box", "beside", "words", "lines", "height", "ask", "look"] as const;
 const FIELD_CAPS = { id: 200, label: 1000, option: 500, options: 500, format: 40 } as const;
 /** A new section's question as it is kept: the known parts only, rules checked, text capped. */
 function readNewQuestion(q: unknown, w: string): Field {
@@ -218,7 +220,8 @@ function readNewQuestion(q: unknown, w: string): Field {
 /** A new section from a file: the shape and the caps (whether its questions' keys are free is checked when the section is put in). */
 function readNewSection(x: unknown, w: string): NewSection {
   if (!obj(x)) throw new Error(`${w} must be an object`);
-  only(w, x, ["key", "after", "kind", "title", "note", "width", "span", "min_height", "fields", "blocks", "style"]);
+  only(w, x, ["key", "after", "kind", "title", "note", "width", "span", "min_height", "fields", "blocks", "style", "look"]);
+  if (x.look !== undefined && !obj(x.look)) throw new Error(`${w}.look must be an object`);
   if (x.style !== undefined && !obj(x.style)) throw new Error(`${w}.style must be an object`);
   if (typeof x.key !== "string" || !x.key || x.key.length > NEW_SECTION_MAX.key) throw new Error(`${w}.key must be text of 1 to ${NEW_SECTION_MAX.key} characters`);
   if (typeof x.after !== "string" || x.after.length > NEW_SECTION_MAX.key) throw new Error(`${w}.after must be the key of the section before it ("" for first)`);
@@ -235,6 +238,7 @@ function readNewSection(x: unknown, w: string): NewSection {
   if (x.span !== undefined) out.span = x.span as number;
   if (x.min_height !== undefined) out.min_height = x.min_height;
   if (x.style !== undefined) out.style = x.style as Style; // (cleaned, and noted, when applied)
+  if (x.look !== undefined) out.look = x.look as Profile;
   if (x.blocks !== undefined) {
     if (!Array.isArray(x.blocks) || x.blocks.length > NEW_SECTION_MAX.blocks) throw new Error(`${w}.blocks must be a list of up to ${NEW_SECTION_MAX.blocks} design blocks`);
     out.blocks = x.blocks.map((b, i) => {
@@ -278,7 +282,8 @@ export function readCountry(raw: unknown, base = false): CountryFile {
     if (ch.form !== undefined) {
       const w = `${at}.form`;
       if (!obj(ch.form)) throw new Error(`${w} must be { "title": ..., "note": ..., "issuer": ..., "code": ... }`);
-      only(w, ch.form, ["title", "note", "issuer", "code", "buttons", "rule", "sizes", "style"]);
+      only(w, ch.form, ["title", "note", "issuer", "code", "buttons", "rule", "sizes", "style", "profile"]);
+      if (ch.form.profile !== undefined && !obj(ch.form.profile)) throw new Error(`${w}.profile must be an object`);
       if (ch.form.style !== undefined && !obj(ch.form.style)) throw new Error(`${w}.style must be an object`); // (what is wrong inside it is dropped when applied, and listed in Review)
       for (const [k, clean] of [["buttons", cleanButtons], ["rule", cleanRule], ["sizes", cleanSizes]] as const) { // read leniently: caps, clamps to the page, unknown keys dropped ({} = back to the form underneath)
         if (ch.form[k] === undefined) continue;
@@ -304,7 +309,8 @@ export function readCountry(raw: unknown, base = false): CountryFile {
     for (const [id, c] of Object.entries(ch.change ?? {})) {
       const w = `${at}.change[${JSON.stringify(id)}]`;
       if (!obj(c)) throw new Error(`${w} must be an object`);
-      only(w, c, ["label", "ask", "required", "max", "min", "options", "cols", "box", "height", "beside", "lines", "requiredIf", "activeIf"]);
+      only(w, c, ["label", "ask", "required", "max", "min", "options", "cols", "box", "height", "beside", "lines", "requiredIf", "activeIf", "look"]);
+      if (c.look !== undefined && c.look !== null && !obj(c.look)) throw new Error(`${w}.look must be an object, or null`);
       for (const k of ["requiredIf", "activeIf"] as const) if (c[k] !== undefined && c[k] !== null) c[k] = readRules(c[k], `${w}.${k}`);
       if (c.lines !== undefined && c.lines !== null && !(strings(c.lines) && c.lines.length < LINES_MAX && c.lines.every(x => x))) throw new Error(`${w}.lines must be a list of up to ${LINES_MAX - 1} question keys, or null`);
       for (const [k, lo, hi] of [["cols", 1, 12], ["box", 1, 12], ["height", 20, 600]] as const)
@@ -321,7 +327,8 @@ export function readCountry(raw: unknown, base = false): CountryFile {
     for (const [key, c] of Object.entries(ch.sections ?? {})) {
       const w = `${at}.sections[${JSON.stringify(key)}]`;
       if (!obj(c)) throw new Error(`${w} must be an object`);
-      only(w, c, ["width", "span", "min_height", "title", "note", "hide", "style"]);
+      only(w, c, ["width", "span", "min_height", "title", "note", "hide", "style", "look"]);
+      if (c.look !== undefined && !obj(c.look)) throw new Error(`${w}.look must be an object`);
       if (c.style !== undefined && !obj(c.style)) throw new Error(`${w}.style must be an object`);
       if (c.hide !== undefined && c.hide !== true) throw new Error(`${w}.hide must be true`);
       for (const [k, max] of Object.entries(SECTION_MAX)) {
@@ -376,6 +383,7 @@ export function applyChanges(base: Template, ch: FormChanges, where = "the form"
     if (c.required !== undefined) { delete f.required; delete f.requiredIf; if (c.required) f.required = true; } // as the canvas's Mandatory: No / Always replaces any condition
     if (c.max !== undefined) { if (c.max === null) delete f.max; else f.max = c.max; }
     if (c.min !== undefined) { if (c.min === null) delete f.min; else f.min = c.min; }
+    if (c.look !== undefined) { const r = readProfile(c.look, "question"); stale.push(...r.notes.map(n => `${where}: "${id}" look: ${n}`)); if (r.profile) f.look = r.profile; else delete f.look; }
     if (c.options !== undefined) {
       const o = typeof c.options === "string" ? listNamed(c.options) : c.options;
       if (o) f.options = [...o]; else stale.push(`${where}: "${id}" uses the list "${c.options as string}", which does not exist`);
@@ -442,7 +450,8 @@ export function applyChanges(base: Template, ch: FormChanges, where = "the form"
     if (f.requiredIf?.length) delete f.required; // a condition replaces plain "required"
   }
   if (ch.form) { // the header's texts (an empty issuer or code removes it)
-    const { title, note, issuer, code, buttons, rule, sizes, style } = ch.form;
+    const { title, note, issuer, code, buttons, rule, sizes, style, profile } = ch.form;
+    if (profile !== undefined) { const r = readProfile(profile); stale.push(...r.notes.map(n => `${where}: form style profile: ${n}`)); if (r.profile) form.profile = r.profile; else delete form.profile; }
     if (style !== undefined) { const r = readStyle(style); stale.push(...r.notes.map(n => `${where}: form style: ${n}`)); if (r.style) form.style = r.style; else delete form.style; }
     if (buttons !== undefined) { const b = cleanButtons(buttons); if (b) form.buttons = b; else delete form.buttons; }
     if (rule !== undefined) { const r = cleanRule(rule); if (r) form.rule = r; else delete form.rule; }
@@ -474,7 +483,9 @@ export function applyChanges(base: Template, ch: FormChanges, where = "the form"
     if (c.title !== undefined) s.title = c.title;
     if (c.note !== undefined) { if (c.note) s.note = c.note; else delete s.note; }
     if (c.style !== undefined) { const r = readStyle(c.style, true); stale.push(...r.notes.map(n => `${where}: section "${key}" style: ${n}`)); if (r.style) s.style = r.style; else delete s.style; }
+    if (c.look !== undefined) { const r = readProfile(c.look, "section"); stale.push(...r.notes.map(n => `${where}: section "${key}" look: ${n}`)); if (r.profile) s.look = r.profile; else delete s.look; }
   }
+  cleanLooks(form, form as unknown as Record<string, unknown>); // (a look inside an added question or section is read the same way)
   return { form, stale };
 }
 
@@ -505,6 +516,7 @@ function putSections(form: Template, ch: FormChanges, keys: Map<string, number>,
     if (n.span && !sec.signoff && n.span < 12) sec.span = n.span;
     if (n.min_height) sec.min_height = n.min_height;
     if (n.style !== undefined) { const r = readStyle(n.style, true); stale.push(...r.notes.map(m => `${where}: new section "${n.title}" style: ${m}`)); if (r.style) sec.style = r.style; }
+    if (n.look !== undefined) { const r = readProfile(n.look, "section"); stale.push(...r.notes.map(m => `${where}: new section "${n.title}" look: ${m}`)); if (r.profile) sec.look = r.profile; }
     for (const q of n.fields) {
       if (taken.has(q.id)) { stale.push(`${where}: the question "${q.id}" of the new section "${n.title}" is already on the form`); continue; }
       taken.add(q.id);
@@ -635,6 +647,7 @@ export function diffForm(base: Template, edited: Template): FormChanges {
     if (canon(f.activeIf ?? []) !== canon(b.activeIf ?? [])) c.activeIf = f.activeIf?.length ? structuredClone(f.activeIf) : null;
     if (f.max !== b.max) c.max = f.max ?? null;
     if (f.min !== b.min) c.min = f.min ?? null;
+    if (canon(cleanProfile(f.look, "question")) !== canon(cleanProfile(b.look, "question"))) c.look = cleanProfile(f.look, "question") ?? null;
     if (JSON.stringify(f.options) !== JSON.stringify(b.options) && f.options) c.options = listNameOf(f.options) ?? [...f.options];
     for (const k of ["cols", "box", "height", "beside"] as const) if (f[k] !== b[k]) c[k] = f[k] ?? null;
     if (JSON.stringify(f.lines ?? []) !== JSON.stringify(b.lines ?? [])) c.lines = f.lines?.length ? [...f.lines] : null;
@@ -653,6 +666,7 @@ export function diffForm(base: Template, edited: Template): FormChanges {
       if (s.title !== b.title) c.title = s.title.slice(0, SECTION_MAX.title);
       if ((s.note ?? "") !== (b.note ?? "")) c.note = (s.note ?? "").slice(0, SECTION_MAX.note);
       if (canon(cleanStyle(s.style, true)) !== canon(cleanStyle(b.style, true))) c.style = cleanStyle(s.style, true) ?? {};
+      if (canon(cleanProfile(s.look, "section")) !== canon(cleanProfile(b.look, "section"))) c.look = cleanProfile(s.look, "section") ?? {};
     }
     if (Object.keys(c).length) (out.sections ??= {})[key] = c;
   });
@@ -689,6 +703,7 @@ export function diffForm(base: Template, edited: Template): FormChanges {
     if (s.span) n.span = s.span;
     if (s.min_height) n.min_height = s.min_height;
     { const st = cleanStyle(s.style, true); if (st) n.style = st; }
+    { const lk = cleanProfile(s.look, "section"); if (lk) n.look = lk; }
     if (s.blocks?.length) n.blocks = structuredClone(s.blocks);
     (out.newSections ??= []).push(n);
   });
@@ -707,6 +722,7 @@ export function diffForm(base: Template, edited: Template): FormChanges {
   if (canon(edited.rule) !== canon(base.rule)) header.rule = edited.rule ?? {};
   if (canon(edited.sizes) !== canon(base.sizes)) header.sizes = edited.sizes ?? {};
   if (canon(cleanStyle(edited.style)) !== canon(cleanStyle(base.style))) header.style = cleanStyle(edited.style) ?? {};
+  if (canon(cleanProfile(edited.profile)) !== canon(cleanProfile(base.profile))) header.profile = cleanProfile(edited.profile) ?? {};
   if (Object.keys(header).length) out.form = header;
   if (canon(readShapes(edited.shapes).shapes) !== canon(readShapes(base.shapes).shapes)) out.shapes = readShapes(edited.shapes).shapes; // page items: the whole list when it differs
   if (base.logo || edited.logo || [base, edited].some(t => t.sections.some(s => s.blocks?.length))) { // design: the logo and the blocks, against the form as the changes so far make it
@@ -1015,7 +1031,7 @@ export const baseText = (c: CountryFile) => { const { country: _none, name: _nam
 // what it would record to turn the version into the working copy is read out as a list.
 
 const KEYS: Record<string, string> = { label: "wording", ask: "name when the wording is hidden", required: "mandatory", max: "most characters", options: "options", cols: "width", box: "answer box length", height: "paragraph height", beside: "label beside the box" };
-const HEAD: Record<string, string> = { title: "form title", note: "instructions", issuer: "issuer", code: "form code", buttons: "header buttons", rule: "header rule", style: "look (sizes, spacing, colours)" };
+const HEAD: Record<string, string> = { title: "form title", note: "instructions", issuer: "issuer", code: "form code", buttons: "header buttons", rule: "header rule", style: "look (sizes, spacing, colours)", profile: "style profile" };
 
 /** What differs in the working copy compared with the version's form (empty: nothing). */
 export function compareForms(version: Template, working: Template): string[] {
