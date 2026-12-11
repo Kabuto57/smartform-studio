@@ -23,7 +23,7 @@
     "x": 34.02,
     "y": 723.06,
     "w": 528.9,
-    "h": 640.4,
+    "h": 662.4,
     "edges": "trbl"
    }
   },
@@ -2219,7 +2219,7 @@
      "ask": "Full set of Clean on Board marine bills of lading made out to",
      "at": {
       "x": 0.04,
-      "y": 52.12,
+      "y": 74.12,
       "w": 212.6
      }
     },
@@ -2254,7 +2254,7 @@
      "ask": "Full set of bills of lading: made out to",
      "at": {
       "x": 233.92,
-      "y": 52.44,
+      "y": 74.44,
       "w": 291.97
      }
     },
@@ -2291,7 +2291,7 @@
      "ask": "Full set of bills of lading: made out to (choice)",
      "at": {
       "x": 20.39,
-      "y": 60.86,
+      "y": 82.86,
       "w": 255.67
      },
      "spots": [
@@ -2364,7 +2364,7 @@
      "ask": "Full set of bills of lading: freight Prepaid or Collect",
      "at": {
       "x": 308.07,
-      "y": 62.38,
+      "y": 84.38,
       "w": 146.95
      },
      "spots": [
@@ -2421,7 +2421,7 @@
      "ask": "Full set of bills of lading: Notify party",
      "at": {
       "x": 20.39,
-      "y": 70.61,
+      "y": 92.61,
       "w": 504.55,
       "lab": 40.75
      }
@@ -2432,7 +2432,7 @@
     "x": 34.02,
     "y": 289.92,
     "w": 527.24,
-    "h": 119.02,
+    "h": 141.02,
     "edges": "tb"
    }
   },
@@ -2507,12 +2507,43 @@
    "fields": [
     {
      "id": "drafts",
-     "label": "Drafts for 100% invoice value at",
+     "label": "Drafts for",
      "kind": "check",
      "at": {
       "x": 0,
       "y": 1.43,
-      "w": 136.06
+      "w": 42
+     },
+     "ask": "Drafts"
+    },
+    {
+     "id": "Drafts_Percent",
+     "label": "",
+     "kind": "text",
+     "format": "number",
+     "max": 3,
+     "ask": "Drafts: percentage of invoice value",
+     "requiredIf": [
+      {
+       "field": "drafts",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "activeIf": [
+      {
+       "field": "drafts",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "line": true,
+     "at": {
+      "x": 43,
+      "y": 1.63,
+      "w": 20
      }
     },
     {
@@ -2539,9 +2570,9 @@
      ],
      "ask": "Drafts: Sight, Term or Date",
      "at": {
-      "x": 120.59,
+      "x": 132.59,
       "y": 0.24,
-      "w": 304.59
+      "w": 292.59
      },
      "spots": [
       [
@@ -2553,7 +2584,7 @@
        0
       ],
       [
-       282.93,
+       270.93,
        -0.5
       ]
      ],
@@ -2583,7 +2614,7 @@
      "max": 3,
      "ask": "Drafts: Term",
      "at": {
-      "x": 206.02,
+      "x": 218.02,
       "y": 1.63,
       "w": 30.82
      }
@@ -2604,9 +2635,9 @@
      ],
      "ask": "Drafts: days after",
      "at": {
-      "x": 244.01,
+      "x": 256.01,
       "y": 0.23,
-      "w": 158.83,
+      "w": 146.83,
       "lab": 35.59
      }
     },
@@ -2629,6 +2660,39 @@
       "y": 0,
       "w": 80.52
      }
+    },
+    {
+     "id": "term_prepay",
+     "label": "",
+     "kind": "radio",
+     "ask": "If term LC: prepay the acceptance or not",
+     "options": [
+      "You may prepay the acceptance of this term LC at the cost of beneficiary",
+      "You may not prepay the acceptance of this term LC"
+     ],
+     "requiredIf": [
+      {
+       "field": "drafts_at",
+       "values": [
+        "Term"
+       ]
+      }
+     ],
+     "at": {
+      "x": 50,
+      "y": 14,
+      "w": 257
+     },
+     "spots": [
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       11.3
+      ]
+     ]
     }
    ],
    "frame": {
@@ -2636,7 +2700,7 @@
     "x": 34.2,
     "y": 271.65,
     "w": 527.11,
-    "h": 17.84,
+    "h": 39.84,
     "edges": "b"
    }
   },
@@ -2646,7 +2710,7 @@
    "frame": {
     "page": 0,
     "x": 34.02,
-    "y": 253.07,
+    "y": 231.07,
     "w": 527.11,
     "h": 12.59,
     "edges": "b"
@@ -2786,7 +2850,7 @@
    "frame": {
     "page": 0,
     "x": 34.2,
-    "y": 202.31,
+    "y": 180.31,
     "w": 527.11,
     "h": 29.92,
     "edges": "tb"
@@ -2937,7 +3001,7 @@
    "frame": {
     "page": 0,
     "x": 34.46,
-    "y": 171.02,
+    "y": 149.02,
     "w": 527.24,
     "h": 24.66,
     "edges": "b"
@@ -3007,7 +3071,7 @@
    "frame": {
     "page": 0,
     "x": 34.2,
-    "y": 147.57,
+    "y": 125.57,
     "w": 527.11,
     "h": 36.07,
     "edges": "b"
@@ -3079,7 +3143,7 @@
    "frame": {
     "page": 0,
     "x": 306.82,
-    "y": 126.24,
+    "y": 104.24,
     "w": 254.09,
     "h": 11.87
    }
@@ -3235,7 +3299,7 @@
    "frame": {
     "page": 0,
     "x": 34.96,
-    "y": 108.66,
+    "y": 86.66,
     "w": 527.4,
     "h": 21.4
    }
@@ -4103,6 +4167,13 @@
    "b": "latest_shipment_date",
    "s": 0,
    "m": "Expiry date cannot be earlier than latest shipment date."
+  },
+  {
+   "t": "range",
+   "a": "Drafts_Percent",
+   "lo": 1,
+   "hi": 100,
+   "m": "Percentage of invoice value must be from 1 to 100."
   }
  ],
  "quiet": true,
@@ -4516,7 +4587,7 @@
    "frame": {
     "page": 0,
     "x": 192.8,
-    "y": 210.39,
+    "y": 188.39,
     "w": 204.09,
     "h": 9.43,
     "size": 6
@@ -4528,7 +4599,7 @@
    "frame": {
     "page": 0,
     "x": 37.47,
-    "y": 251.59,
+    "y": 229.59,
     "w": 101.66,
     "h": 9.92,
     "size": 7
@@ -4540,7 +4611,7 @@
    "frame": {
     "page": 0,
     "x": 192.94,
-    "y": 182.0,
+    "y": 160,
     "w": 204.09,
     "h": 9.38,
     "size": 6
@@ -4552,7 +4623,7 @@
    "frame": {
     "page": 0,
     "x": 275.4,
-    "y": 169.6,
+    "y": 147.6,
     "w": 264.51,
     "h": 9.92,
     "size": 7
@@ -4564,7 +4635,7 @@
    "frame": {
     "page": 0,
     "x": 125.16,
-    "y": 158.26,
+    "y": 136.26,
     "w": 155.91,
     "h": 9.92,
     "size": 7
@@ -4576,7 +4647,7 @@
    "frame": {
     "page": 0,
     "x": 320.78,
-    "y": 158.26,
+    "y": 136.26,
     "w": 103.46,
     "h": 9.92,
     "size": 7
@@ -4588,7 +4659,7 @@
    "frame": {
     "page": 0,
     "x": 51.21,
-    "y": 136.06,
+    "y": 114.06,
     "w": 505.88,
     "h": 9.92,
     "size": 7
@@ -4600,7 +4671,7 @@
    "frame": {
     "page": 0,
     "x": 51.21,
-    "y": 125.67,
+    "y": 103.67,
     "w": 79.83,
     "h": 9.92,
     "size": 7
@@ -4623,7 +4694,7 @@
    "frame": {
     "page": 0,
     "x": 51.97,
-    "y": 98.26,
+    "y": 76.26,
     "w": 62.36,
     "h": 9.92,
     "size": 7
@@ -4945,6 +5016,30 @@
     "size": 8
    },
    "layer": 40
+  },
+  {
+   "text": "% invoice value at",
+   "frame": {
+    "page": 0,
+    "x": 99.7,
+    "y": 270.78,
+    "w": 57,
+    "h": 9.92,
+    "size": 7
+   },
+   "layer": 21
+  },
+  {
+   "text": "If term LC:",
+   "frame": {
+    "page": 0,
+    "x": 45.4,
+    "y": 258.21,
+    "w": 36,
+    "h": 9.92,
+    "size": 7
+   },
+   "layer": 21
   }
  ],
  "payloadKeys": [
@@ -5408,6 +5503,18 @@
    "key": "HS_Code",
    "from": [
     "hs_code"
+   ]
+  },
+  {
+   "key": "Special_Paragraph_Other_Documents",
+   "from": [
+    "doc_other"
+   ]
+  },
+  {
+   "key": "Checkbox_All_Bank_Charges_Outside_Issuing",
+   "from": [
+    "bank_charges"
    ]
   }
  ]
