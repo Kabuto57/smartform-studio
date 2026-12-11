@@ -1485,9 +1485,13 @@ function drawPages() {
       if (f && rulesOf(f).length) box.classList.add("cond");
       if (f?.optionsBy) { const by = f.optionsBy, n = Object.keys(by.lists).length; box.append(h("span", { className: "cv-cpill", "aria-hidden": "true" }, `depends on ${locate(t(), by.field)?.field.label.trim() || by.field} · ${n} list${n === 1 ? "" : "s"}`)); }
       const says = f ? ruleSentences(f, rulesCtx(f)) : [];
-      if (f && says.length) { // the badge: this question has rules (the editor only, never the PDF); hover reads them, a click opens the Rules & checks tab
-        box.append(h("button", { type: "button", className: "cv-rbadge", title: says.join("\n"), "aria-label": `${says.length} rule${says.length === 1 ? "" : "s"} on ${num(q.id)}: ${says.join("; ")}. Open Rules and checks.`,
-          onpointerdown: (e: Event) => e.stopPropagation(), onclick: (e: Event) => { e.stopPropagation(); if (picking) return; qTab = "rules"; select({ si: q.si, id: q.id }); } }, "R"));
+      if (f && says.length) { // the rule dot: this question has rules (the editor only, never the PDF); drawn on the selected question, on the one under the pointer, and on all with "Show all conditions" (CSS); hover reads the rules, a click opens the Rules & checks tab
+        // anchored to the answer box's top-right corner (else the question's area), kept inside the page: a radio row's area runs past the page's right edge, which put the old badges outside it
+        const { box: bx } = partRects(q, f), rx = Math.min((bx ? bx.x + bx.w : q.x + q.w), W - 8), ry = bx ? bx.y + bx.h : q.y + q.h;
+        const dot = h("button", { type: "button", className: "cv-rbadge", title: says.join("\n"), "aria-label": `${says.length} rule${says.length === 1 ? "" : "s"} on ${num(q.id)}: ${says.join("; ")}. Open Rules and checks.`,
+          onpointerdown: (e: Event) => e.stopPropagation(), onclick: (e: Event) => { e.stopPropagation(); if (picking) return; qTab = "rules"; select({ si: q.si, id: q.id }); } });
+        Object.assign(dot.style, { left: pct(rx - (q.x - 2), q.w + 4), top: pct(q.y + q.h + 1 - ry, q.h + 2) });
+        box.append(dot);
       }
       if (locked.has(qLock(q.id))) box.classList.add("locked");
       if (f) { // its two parts: the wording and the answer box (inert until the question is selected, or Alt is held)
@@ -1737,6 +1741,7 @@ function paintSelection() {
 /** Condition highlights, no lines: for the selected question and the one the pointer is over, a red outline + "IF" tag on the questions that decide it and a red outline + "THEN" tag on those it decides; "Show all conditions" adds calm dashed outlines for every rule. The tag sits just outside the box, wherever it covers no wording and no other box. */
 function drawLogic() {
   document.querySelectorAll(".cv-chip, .cv-arrows").forEach(el => el.remove());
+  document.getElementById("cvScroll")?.classList.toggle("show-all", showAllLogic); // (the rule dots: all of them, quietly)
   document.querySelectorAll(".cv-cas").forEach(el => el.classList.remove("cv-cas"));
   document.querySelectorAll(".cv-tr, .cv-de, .cv-atr, .cv-ade").forEach(el => el.classList.remove("cv-tr", "cv-de", "cv-atr", "cv-ade"));
   if (!laid || preview) return;

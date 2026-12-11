@@ -522,9 +522,11 @@ input.cv-ver-name { font-weight: 400; border: 1px solid var(--ctl-line); border-
 .rt-mi { justify-content: flex-start; text-align: left; border: 0; background: none; min-height: 30px; padding: 0 8px; font-weight: 500; }
 .rt-mi:hover, .rt-mi:focus-visible { background: var(--hover); }
 /* the badge on a question that has rules: on the page only (an overlay; the PDF never has it) */
-.cv-rbadge { position: absolute; top: -9px; right: -7px; z-index: 5; min-height: 0; height: 14px; min-width: 14px; padding: 0 4px; border-radius: 7px; border: 1px solid var(--proof-mid); background: var(--bg); color: var(--proof); font: 700 9px/12px Arial, sans-serif; cursor: pointer; }
-.cv-rbadge:hover, .cv-rbadge:focus-visible { background: var(--proof); color: var(--on-accent, #fff); }
-.cv.preview .cv-rbadge, .picking .cv-rbadge { display: none; }
+.cv-rbadge { position: absolute; display: none; z-index: 5; width: 12px; height: 12px; min-height: 0; min-width: 0; padding: 0; margin: -6px 0 0 -6px; box-sizing: border-box; border: 3px solid transparent; background: var(--proof) padding-box; border-radius: 50%; cursor: pointer; } /* a 6px dot in a 12px hit area, the same size at every zoom; only on the selected question, the one under the pointer, or all with "Show all conditions" */
+.cv-q.sel .cv-rbadge, .cv-q:hover .cv-rbadge, .cv-scroll.show-all .cv-rbadge { display: block; }
+.cv-scroll.show-all .cv-q:not(.sel):not(:hover) .cv-rbadge { opacity: .6; }
+.cv-rbadge:hover, .cv-rbadge:focus-visible { outline: 2px solid var(--proof-mid); outline-offset: 0; }
+.cv.preview .cv-rbadge, .picking .cv-q .cv-rbadge { display: none; }
 /* a drop-down's choices depend on another: dashed connector, pill and highlight on the page (editor only) */
 .cv-cpath { fill: none; stroke: var(--proof); stroke-width: 1.2; stroke-dasharray: 5 4; opacity: .8; }
 .cv-cpill { position: absolute; left: 4px; bottom: -8px; z-index: 4; max-width: 90%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; padding: 0 6px; border-radius: 7px; background: var(--bg); border: 1px solid var(--proof-mid); color: var(--proof); font: 700 9px/12px Arial, sans-serif; }
