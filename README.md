@@ -264,7 +264,10 @@ No files are tracked here any more: `local/` is only for your own forms (dev ser
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
 | `qr-pack.test.mjs` | 3.1 | `npm test`: a payload with a 10,000-character Goods Description is packed into several codes; each parses on its own, is within capacity, and the codes merge back to the answers. | Optional |
-| **tests: 1 file** | **3.1** | | |
+| `golden-layout.test.mjs` | 6 | `npm test`: builds every form (14 SmartForms + 2 designs) and compares hashes of its layout, PDF page content, widgets and scripts/stored form with `tests/golden/<form>.json`. A mismatch names the form and the part. | Optional |
+| `golden/*.json` | 5 | The committed snapshots. | Optional |
+| **tests: 3 files** | **14** | | |
+
 
 ## Copy to a laptop by hand
 
@@ -441,3 +444,7 @@ Settable per question (inspector group **Box**: Rounded on/off, radius, fill, bo
 **Alignment guides.** Dragging or resizing a question, section, printed text, page item or the QR section on a page shows dotted lines where its left, centre, right, top or bottom lines up with another item on the page (any section), a section's edge, or the page margins, and snaps to them within 5 pt. Hold Alt or Cmd to drag freely. The functions are `snapBox`, `targets`, `snap` in `src/editor.ts`.
 
 **`src/designs/lc-compact-a.json`** now has `profile` (soft cards, radius 3 boxes) and no answer-box shapes, light-rule shapes or section-card shapes (23 cards became the sections' own look; a different fill is a section `look.secFill`). Field ids, keys, rules, `payloadKeys` and positions are unchanged; `ring` stays for any mandatory box without a rounded look.
+
+### Golden snapshots
+
+A change that intends to alter a form's output must update its golden file in the same commit: run `GOLDEN_UPDATE=1 npm test` (it rewrites `tests/golden/` and prints which forms and parts changed), check the list is what you meant, and commit the files. Today's date is frozen inside the test, so the hashes do not change from day to day. `GOLDEN_SRC=<folder>` builds from another copy of the project against these snapshots.
