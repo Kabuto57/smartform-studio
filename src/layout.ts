@@ -151,7 +151,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
   // drawing primitives
   const txt = (s: string, x: number, y: number, size: number, bold = false, color: RGB = ST.color ?? INK, p = page) => { out.pages[p].push({ t: "text", s, x, y, size, bold, color }); };
   const ln = (x1: number, y1: number, x2: number, y2: number, w: number, color: RGB, p = page) => { out.pages[p].push({ t: "line", x1, y1, x2, y2, w, color }); };
-  const rc = (x: number, y: number, w: number, h: number, o: { fill?: RGB; border?: RGB; bw?: number; dash?: boolean }) => { out.pages[page].push({ t: "rect", x, y, w, h, ...o }); };
+  const rc = (x: number, y: number, w: number, h: number, o: { fill?: RGB; border?: RGB; bw?: number; dash?: boolean; r?: number }) => { out.pages[page].push({ t: "rect", x, y, w, h, ...o }); };
   const reg = (id: string, x: number, y: number, w: number, h: number) => { out.questions.push({ id, si: curSi, page, x, y, w, h }); };
 
   // the logo's numbers made safe: a height the header band holds (12..24 pt), and a pixel size that is real or the image counts as missing
@@ -201,8 +201,24 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
   };
   const tickW = (f: PdfField, x: number, y: number, look: Look) => addWidget(f, x - TD, y - TD, TK, TK, look);
 
-  function placeBox(q: Field, x: number, y: number, w: number, h: number, look: Look = lookOf(q)) {
+  /** A rounded answer box is ONE thing made from the question's look: a static rounded page shape (fill, border) with its inner rules, under a transparent field, and the red outline `<id>__ring` over it
+   *  while a mandatory answer is wrong (Acrobat cannot round a field's own border, and redraws a field's own fill and border square). (x, y, w, h): the box; `rules`: the y of each inner rule. */
+  function softBox(q: Field, pf: NonNullable<ReturnType<typeof boxLook>>, x: number, y: number, w: number, h: number, rules: number[] = []) {
+    const r = Math.min(pf.boxRadius, w / 2, h / 2);
+    rc(x, y, w, h, { fill: pf.boxFill, border: pf.boxBorder, bw: pf.boxBorderW, r });
+    for (const ry of rules) ln(x, ry, x + w, ry, 0.5, pf.boxRule);
+    if (!ringed(form, q)) return;
+    addWidget(addField(`${q.id}__ring`, "text", { readOnly: true, value: "" }), x, y, w, h, { border: RED, bw: 0.75, bg: null, r, ...(need(q) && isBlank(answers[q.id]) ? {} : { flags: 34 }) });
+  }
+  /** The field in a flowed form's rounded box sits this far inside it, so Acrobat's own highlight of the field stays inside the rounded shape. (A hand-placed form's box grows out of the field instead: BOX_PAD.) */
+  const INSET_X = 2, INSET_Y = 1;
+  function placeBox(q: Field, x: number, y: number, w: number, h: number, look: Look = lookOf(q), inGroup = false) {
     const answer = answers[q.id], str = typeof answer === "string" ? answer : "";
+    const rounded = boxLook(form, q);
+    if (rounded) {
+      look = { ...look, border: undefined, bw: 0, bg: null, r: undefined };
+      if (!isFixed(form)) { if (!inGroup) softBox(q, rounded, x, y, w, h); x += INSET_X; w -= 2 * INSET_X; y += INSET_Y; h -= 2 * INSET_Y; }
+    }
     if (q.kind === "select") {
       const choices = choicesOf(q, answers); // a cascading drop-down: the list for the parent's answer (its own options when there is none)
       const value = str && choices.includes(str) ? safe(str) : null;
@@ -260,9 +276,11 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     const bw = capBox(it.q, w);
     if (it.items) {
       const grp = it.items, open = grp.some(g => need(g) && isBlank(answers[g.id])), off = !open && !!activeRules(grp[0]).length && !isActive(grp[0], answers);
-      { const pf = PF(undefined, it.q), rr = pf.boxRadius ? { r: pf.boxRadius } : {}; rc(x, by, bw, h, open ? { border: RED, bw: 1.25, ...rr } : off ? { border: OFF_LINE, bw: 0.75, ...rr } : { border: pf.boxBorder, bw: pf.boxBorderW, ...rr }); }
-      for (let k = 1; k < grp.length; k++) ln(x, by + h - k * BOX, x + bw, by + h - k * BOX, 0.4, off ? OFF_LINE : RULE);
-      grp.forEach((g, k) => { placeBox(g, x, by + h - (k + 1) * BOX, bw, BOX, { bg: off ? OFF_FILL : null }); if (k) reg(g.id, x, by + h - (k + 1) * BOX, bw, BOX); });
+      const one = boxLook(form, it.q);
+      if (one) softBox(it.q, one, x, by, bw, h, grp.slice(1).map((_, k) => by + h - (k + 1) * BOX)); // (one rounded box, light rules between the lines)
+      else { const pf = PF(undefined, it.q), rr = pf.boxRadius ? { r: pf.boxRadius } : {}; rc(x, by, bw, h, open ? { border: RED, bw: 1.25, ...rr } : off ? { border: OFF_LINE, bw: 0.75, ...rr } : { border: pf.boxBorder, bw: pf.boxBorderW, ...rr });
+        for (let k = 1; k < grp.length; k++) ln(x, by + h - k * BOX, x + bw, by + h - k * BOX, 0.4, off ? OFF_LINE : RULE); }
+      grp.forEach((g, k) => { placeBox(g, x, by + h - (k + 1) * BOX, bw, BOX, { bg: off ? OFF_FILL : null }, true); if (k) reg(g.id, x, by + h - (k + 1) * BOX, bw, BOX); });
       reg(it.q.id, x, by + h - BOX, bw, BOX + lh);
     } else { placeBox(it.q, x, by, bw, h); reg(it.q.id, x, by, bw, h + lh); }
   }
@@ -945,6 +963,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
   }
 
   // ---- the fixed layout (a copy of a form that was drawn by hand): every section has a `frame`, every question an `at`; nothing flows
+  const cardUnder: Shape[][] = []; // a hand-placed form's section cards, by page
   function drawFixed() {
     const starFor = (q: Field) => (form.quiet ? !!q.required && need(q) : need(q)); // a quiet copy draws the * only where the old form's words have it: always-mandatory questions
     const capLines = (q: Field, i: number) => { const c = q.captions?.[i] ?? (q.options ?? [])[i]; return c ? [safe(c)] : []; }; // the words beside a choice (a copy may draw none: its words are drawn elsewhere)
@@ -960,6 +979,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     }
     const fieldLook = (q: Field): Look => { // the old forms' boxes: no outline, the reader's own field tint; greyed when locked; a thin red outline while a mandatory one is blank
       const l = lookOf(q);
+      if (boxLook(form, q)) return { bw: 0, bg: null }; // a rounded box: the page draws it (softBox below), the field is transparent
       if ((form.ring?.r ?? 0) > 0 && q.line) return { bw: 0, bg: null }; // `ring`: the answer boxes are drawn by the page (a rounded white box), so a box has no border of its own, not even an underline, and the red outline is the ring below
       if (ringed(form, q)) return { bw: 0, bg: l.bg === OFF_FILL ? OLD_GREY : TINT_BLUE };
       if (q.line) return l.border === RED ? { ...l, bw: 0.75, bg: null } : { border: INK, bw: 0.5, bg: null, under: true }; // an underlined box: a line to write on (the box's own border, so it hides and moves with it), no tint, locked or not
@@ -993,6 +1013,14 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
       if (!(h > 0)) h = Math.max(20, ...s.fields.map(q => (q.at?.y ?? 0) + (q.at?.h ?? BOXH))) + 4;
       out.sections.push({ si, page, x, y: top - h, w: f.w, h });
       if (s.bankOnly) rc(x, top - h, f.w, h, { fill: BANK_SHADE });
+      if (form.profile) { // a card section (a hand-placed form with a profile): a rounded light container drawn from the section's own frame, so it moves and resizes with it
+        const sp = styleProfile(form, s), r = Math.min(sp.secRadius, f.w / 2, h / 2);
+        if (sp.secCard && !s.bankOnly && !s.ellipse && (sp.secFill || (sp.secBorderW > 0 && sp.secBorder))) {
+          const under = (cardUnder[page] ??= []); // (under everything else on the page, the page items behind the form included)
+          if (sp.secShadow) under.push({ t: "rect", x: x + 0.6, y: top - h - 1, w: f.w, h, fill: SHADOW, r });
+          under.push({ t: "rect", x, y: top - h, w: f.w, h, ...(sp.secFill && { fill: sp.secFill }), ...(sp.secBorder && sp.secBorderW > 0 && { border: sp.secBorder, bw: sp.secBorderW }), r });
+        }
+      }
       if (s.ellipse) for (let k = 0; k < 40; k++) { // the frame is an ellipse (as many short lines)
         const a1 = (2 * Math.PI * k) / 40, a2 = (2 * Math.PI * (k + 1)) / 40, cx = x + f.w / 2, cy = top - h / 2;
         ln(cx + (f.w / 2) * Math.cos(a1), cy + (h / 2) * Math.sin(a1), cx + (f.w / 2) * Math.cos(a2), cy + (h / 2) * Math.sin(a2), 0.6, ST.border ?? INK);
@@ -1053,15 +1081,30 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
         }
         reg(q.id, ax, bottom, aw, ay - bottom);
       }
-      s.fields.forEach((q, i) => { // the rounded red outline of a mandatory box (or of its whole group of lines): a read-only box under the answer boxes (first in the page's order, so it never takes a click), shown while the answer is blank
-        if (!ringed(form, q)) return;
-        const names = new Set([q.id, `${q.id}__list`, ...validLines(s.fields, i)]), own = out.fields.filter(f => names.has(f.name) && f.widgets.length);
+      for (const [lead, g] of groups) if (boxLook(form, g[0]) && out.questions.some(r => r.id === lead)) { // a rounded box with lines is ONE thing on the canvas: its first question's area is the whole box, the later lines are not areas of their own
+        const mine = out.questions.filter(r => g.some(x => x.id === r.id) && r.si === si);
+        if (mine.length < 2) continue;
+        const y1 = Math.min(...mine.map(r => r.y)), y2 = Math.max(...mine.map(r => r.y + r.h)), lr = mine.find(r => r.id === lead)!;
+        Object.assign(lr, { y: y1, h: y2 - y1 });
+        out.questions = out.questions.filter(r => r === lr || !mine.includes(r));
+      }
+      s.fields.forEach((q, i) => { // a rounded box (or the whole group of lines in one), and the rounded red outline of a mandatory box: read-only boxes under the answer boxes (first in the page's order, so they never take a click), the outline shown while the answer is blank
+        const rounded = boxLook(form, q), ringOnly = !rounded && ringed(form, q);
+        if ((!rounded && !ringOnly) || (rounded && followers.has(q.id))) return; // (a later line of a group is inside its first line's box)
+        const lines = rounded ? (groups.get(q.id) ?? []).slice(1).map(g => g.id) : validLines(s.fields, i), names = new Set([q.id, `${q.id}__list`, ...lines]), own = out.fields.filter(f => names.has(f.name) && f.widgets.length);
         if (!own.length) return;
         const rs = own.flatMap(f => f.widgets.map(w => w.rect)), x1 = Math.min(...rs.map(r => r[0])), y1 = Math.min(...rs.map(r => r[1])), x2 = Math.max(...rs.map(r => r[2])), y2 = Math.max(...rs.map(r => r[3]));
-        const ring = addField(`${q.id}__ring`, "text", { readOnly: true, value: "" });
-        const { r, x: ox = 0, y: oy = 0 } = form.ring!;
-        addWidget(ring, x1 - ox, y1 - oy, x2 - x1 + 2 * ox, y2 - y1 + 2 * oy, { border: RED, bw: 0.75, bg: null, r: Math.min(r, (x2 - x1) / 2 + ox, (y2 - y1) / 2 + oy), ...(need(q) && isBlank(answers[q.id]) ? {} : { flags: 34 }) });
-        out.fields.splice(out.fields.indexOf(own[0]), 0, out.fields.pop()!);
+        const first = out.fields.length;
+        if (rounded) { // the box grows out of the field: BOX_PAD points each side, and the lines' rules lie where one line's box ends
+          const bx = x1 - BOX_PAD_X, by = y1 - BOX_PAD_Y, bw = x2 - x1 + 2 * BOX_PAD_X, bh = y2 - y1 + 2 * BOX_PAD_Y;
+          const rules = lines.map(id => out.fields.find(f => f.name === id)?.widgets[0]?.rect[3]).filter((v): v is number => v !== undefined).sort((a, b) => b - a);
+          softBox(q, rounded, bx, by, bw, bh, rules);
+        } else {
+          const { r, x: ox = 0, y: oy = 0 } = form.ring!;
+          addWidget(addField(`${q.id}__ring`, "text", { readOnly: true, value: "" }), x1 - ox, y1 - oy, x2 - x1 + 2 * ox, y2 - y1 + 2 * oy, { border: RED, bw: 0.75, bg: null, r: Math.min(r, (x2 - x1) / 2 + ox, (y2 - y1) / 2 + oy), ...(need(q) && isBlank(answers[q.id]) ? {} : { flags: 34 }) });
+        }
+        const made = out.fields.splice(first); // (the new read-only box moves before the answer boxes)
+        out.fields.splice(out.fields.indexOf(own[0]), 0, ...made);
       });
     });
     placed.filter(x => x.at === form.sections.length).forEach(x => drawText(x.ti)); // (words on top of all)
@@ -1082,7 +1125,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
   }
 
   if (form.buttons) out.buttons = form.buttons;
-  if (isFixed(form)) { drawFixed(); putShapes(); if (!opt.noQr) { const qb = qrFrame(form.qrBlock); if (qb) drawQrBlock(qb); else drawQrPage(); drawQrExtra(); } return out; } // the copied pages, then the QR code page (the answers as JSON: Generate QR Code, Print Form) and its extra-codes template
+  if (isFixed(form)) { drawFixed(); putShapes(); out.pages = out.pages.map((pg, p) => [...(cardUnder[p] ?? []), ...pg]); if (!opt.noQr) { const qb = qrFrame(form.qrBlock); if (qb) drawQrBlock(qb); else drawQrPage(); drawQrExtra(); } return out; } // the copied pages, then the QR code page (the answers as JSON: Generate QR Code, Print Form) and its extra-codes template
   drawTitle();
   drawSections();
   out.lastQuestionPage = page;
@@ -1104,7 +1147,17 @@ export function noteLines(f: FixedFrame, note: string): string[] {
 }
 export const isFixed = (form: Template) => form.sections.length > 0 && form.sections.every(s => !!s.frame);
 /** A mandatory text, long, date or drop-down question of a fixed copy that has `ring`: its red outline is the rounded read-only box "<id>__ring" (drawFixed; the script shows and hides it), not the box's own red border. */
-export const ringed = (form: Template, q: Field) => (form.ring?.r ?? 0) > 0 && isFixed(form) && !!(q.required || q.requiredIf?.length) && ["text", "long", "date", "select"].includes(q.kind);
+export const ringed = (form: Template, q: Field) => (!!boxLook(form, q) || ((form.ring?.r ?? 0) > 0 && isFixed(form))) && !!(q.required || q.requiredIf?.length) && ["text", "long", "date", "select"].includes(q.kind);
+
+/** The points a hand-placed form's rounded box grows out of its field on each side (so the field sits inside the box and Acrobat's own highlight of it stays inside the rounded shape). */
+export const BOX_PAD_X = 3, BOX_PAD_Y = 0.75;
+/** A question drawn as ONE rounded box (the style profile's box tokens, resolved for it) or undefined. Needs a radius above 0 from the form's profile, its section's `look` or its own `look`; a hand-placed form only has it
+ *  when it has a `profile` (it opts in; every other form draws as before). Only text, paragraph, date and drop-down boxes. */
+export function boxLook(form: Template, q: Field) {
+  if (!["text", "long", "date", "select"].includes(q.kind) || (isFixed(form) && !form.profile)) return undefined;
+  const pf = styleProfile(form, form.sections.find(s => s.fields.includes(q)), q);
+  return pf.boxRadius > 0 ? pf : undefined;
+}
 
 /** The form laid out in the compact design (every smart form; see compact-design-spec.md). */
 export function layout(form: Template, answers: Values = {}, opt: { noQr?: boolean } = {}): Laid { return layOnce(form, answers, opt); }
@@ -1206,6 +1259,7 @@ export function shapeDraw(s: PageShape): Shape[] {
   }
   return out;
 }
+const CARD_FILL = [0.957, 0.961, 0.969] as unknown as RGB, BOX_RULE = [0.89, 0.898, 0.91] as unknown as RGB; // #f4f5f7, #e3e5e8
 const lum = (c: RGB) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
 /** The form's look with defaults filled in; `s`: a section, whose own band colours and spacing replace the form's. Bad numbers are clamped, bad colours ignored. */
 export function styleOf(form: Template, s?: Section) {
@@ -1220,16 +1274,16 @@ export function styleOf(form: Template, s?: Section) {
  *  A form's `profile` (its preset and the keys beside it), a section's `look` and a question's `look` are layered in that order, later wins; a bad key is ignored here (storage.ts says so). */
 export const PRESETS: Record<PresetName, Profile> = {
   classic: {},
-  soft: { secRadius: 6, secFill: "#f4f5f7", secBorder: "#d6d9df", secBorderW: 0.5, secShadow: true, boxRadius: 3, boxBorder: "#aeb5c2", boxBorderW: 0.75, boxFill: "#ffffff", boxHeight: 15, tickBorder: "#8791a3" },
+  soft: { secRadius: 6, secFill: "#f4f5f7", secBorder: "#d6d9df", secBorderW: 0.5, secShadow: true, boxRadius: 3, boxBorder: "#aeb5c2", boxBorderW: 0.75, boxFill: "#ffffff", boxHeight: 15, tickBorder: "#8791a3", boxRule: "#e3e5e8", secCard: true },
 };
 export const PRESET_NAMES: Record<PresetName, string> = { classic: "Classic grid", soft: "Soft cards" };
 export const PROFILE_RANGE = { secRadius: [0, 16], secBorderW: [0, 3], boxRadius: [0, 8], boxBorderW: [0.25, 3], boxHeight: [0, 40], tickSize: [6, 10] } as const;
-export const PROFILE_COLORS = ["secFill", "secBorder", "boxBorder", "boxFill", "labelColor", "tickBorder"] as const;
-export const PROFILE_FLAGS = ["secShadow", "headBold", "labelBeside"] as const;
+export const PROFILE_COLORS = ["secFill", "secBorder", "boxBorder", "boxFill", "boxRule", "labelColor", "tickBorder"] as const;
+export const PROFILE_FLAGS = ["secShadow", "secCard", "headBold", "labelBeside"] as const;
 /** The keys a section's `look` and a question's `look` may set (the rest change the layout, so only the form's profile has them). */
 export const PROFILE_SCOPE = {
-  section: ["secRadius", "secFill", "secBorder", "secBorderW", "secShadow", "boxRadius", "boxBorder", "boxBorderW", "boxFill", "labelColor", "tickBorder"],
-  question: ["boxRadius", "boxBorder", "boxBorderW", "boxFill", "labelColor", "tickBorder"],
+  section: ["secRadius", "secFill", "secBorder", "secBorderW", "secShadow", "secCard", "boxRadius", "boxBorder", "boxBorderW", "boxFill", "boxRule", "labelColor", "tickBorder"],
+  question: ["boxRadius", "boxBorder", "boxBorderW", "boxFill", "boxRule", "labelColor", "tickBorder"],
 } as const;
 export const PROFILE_CLASSIC = resolveProfile([]);
 const PROFILE_KEYS = [...Object.keys(PROFILE_RANGE), ...PROFILE_COLORS, ...PROFILE_FLAGS];
@@ -1248,8 +1302,10 @@ function tidyProfile(x: unknown): Profile {
 function resolveProfile(layers: unknown[]) {
   const p: Profile = Object.assign({}, ...layers.map(tidyProfile));
   const boxBorder = hexRGB(p.boxBorder) ?? INK;
-  return { secRadius: p.secRadius ?? 0, secFill: hexRGB(p.secFill), secBorder: hexRGB(p.secBorder), secBorderW: p.secBorderW ?? 0.75, secShadow: p.secShadow ?? false,
-    boxRadius: p.boxRadius ?? 0, boxBorder, boxBorderW: p.boxBorderW ?? 0.75, boxFill: hexRGB(p.boxFill) ?? WHITE, boxHeight: p.boxHeight ?? 0,
+  // a card: a rounded light container (on: the profile's radius and fill, else 8 pt and #f4f5f7; off: a plain section); unset follows the radius
+  const card = p.secCard, secRadius = card === false ? 0 : p.secRadius ?? (card ? 8 : 0), secFill = card === false ? undefined : hexRGB(p.secFill) ?? (card ? CARD_FILL : undefined);
+  return { secRadius, secFill, secBorder: hexRGB(p.secBorder), secBorderW: p.secBorderW ?? 0.75, secShadow: card === false ? false : p.secShadow ?? false, secCard: secRadius > 0 || !!secFill,
+    boxRadius: p.boxRadius ?? 0, boxBorder, boxBorderW: p.boxBorderW ?? 0.75, boxFill: hexRGB(p.boxFill) ?? WHITE, boxHeight: p.boxHeight ?? 0, boxRule: hexRGB(p.boxRule) ?? BOX_RULE,
     headBold: p.headBold ?? true, labelColor: hexRGB(p.labelColor), labelBeside: p.labelBeside ?? false, tickSize: p.tickSize ?? 8, tickBorder: hexRGB(p.tickBorder) ?? boxBorder };
 }
 /** The look of a form's sections and questions with the tokens filled in: the preset, the form's own keys, then the section's and the question's overrides. */

@@ -425,3 +425,19 @@ A form has one **style profile**: the look every section and question follows, s
 | lc-compact-a | `doc_other` (box id; the id was the key) | `Special_Paragraph_Other_Documents` (box id renamed; `other_documents_1` / `_2` follow it) |
 
 `bank_charges_for` still gives `All_Bank_Charges_Outside_Issuing` in lc-original; lc-compact-a already used `Checkbox_All_Bank_Charges_Outside_Issuing` / `All_Bank_Charges_Outside_Issuing`. `date_of_advising` stays replaced by `mode_of_advising`.
+
+## Rounded answer boxes as one thing, card sections, alignment guides (issue #28)
+
+**A rounded box is a look of the field.** Set `boxRadius` above 0 (form `profile`, a section's `look`, or one question's `look`) and a text, paragraph, date or drop-down box is drawn as ONE rounded entity. The studio generates everything from that setting:
+
+- in the PDF: a static rounded background (`boxFill`, `boxBorder`, `boxBorderW`) under the field, light rules inside a box of several lines (`boxRule`), and the #27 red outline `<id>__ring` while a mandatory answer is blank or wrong;
+- the field widget itself is transparent (no border, no fill, no `/MK`), so Acrobat has nothing to redraw as a square; it sits 2 pt (flowed forms) or 3 pt across and 0.75 pt up and down (hand-placed forms) inside the shape, so Acrobat's own field highlight stays inside the rounded box;
+- in the canvas: the same drawing, from the field; the box and its field select, move, resize, copy and delete together (a box with lines is the first question and the questions after it: they go as one).
+
+Settable per question (inspector group **Box**: Rounded on/off, radius, fill, border, thickness, inner rules, **Reset to profile**). A flowed form (the grid) follows its profile, so the preset **Soft cards** gives rounded boxes and card sections to every new section and question. A hand-placed form (every section has a `frame`) opts in by having a `profile` (a toggled **Rounded box** adds `{ "boxRadius": 0 }`); a form with none draws exactly as before. A question with `look: { "boxRadius": 0 }` keeps a plain box, a line to write on.
+
+**Card sections.** `secCard` (profile or a section's `look`; inspector **Card**) draws the section as a rounded light container (`secRadius`, `secFill`, `secBorder`; default 8 pt, #f4f5f7). On a hand-placed form the card is drawn from the section's `frame`, so it moves and resizes with the section. `secCard: false` makes a section plain. Preset **Soft cards** turns cards and rounded boxes on: on a Blank form choose it under Style profile, add a Section, then drag in Text, Paragraph, Date, Drop-down or Tick box fields; no shapes are drawn by hand.
+
+**Alignment guides.** Dragging or resizing a question, section, printed text, page item or the QR section on a page shows dotted lines where its left, centre, right, top or bottom lines up with another item on the page (any section), a section's edge, or the page margins, and snaps to them within 5 pt. Hold Alt or Cmd to drag freely. The functions are `snapBox`, `targets`, `snap` in `src/editor.ts`.
+
+**`src/designs/lc-compact-a.json`** now has `profile` (soft cards, radius 3 boxes) and no answer-box shapes, light-rule shapes or section-card shapes (23 cards became the sections' own look; a different fill is a section `look.secFill`). Field ids, keys, rules, `payloadKeys` and positions are unchanged; `ring` stays for any mandatory box without a rounded look.

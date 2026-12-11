@@ -185,7 +185,9 @@ export type PresetName = "classic" | "soft";
 export interface Profile {
   preset?: PresetName;
   secRadius?: number; secFill?: string; secBorder?: string; secBorderW?: number; secShadow?: boolean; // section container: corner radius, fill, border colour and width, a soft drop shadow
-  boxRadius?: number; boxBorder?: string; boxBorderW?: number; boxFill?: string; boxHeight?: number;  // answer boxes: corner radius, border colour and width, fill, height (0 = by the answer text)
+  secCard?: boolean;     // the section is a card (a rounded light container drawn from its frame; a hand-placed form draws it only with this on)
+  boxRadius?: number; boxBorder?: string; boxBorderW?: number; boxFill?: string; boxHeight?: number;  // answer boxes: corner radius, border colour and width, fill, height (0 = by the answer text). A radius above 0 makes the box ONE rounded entity (a hand-placed form: only when it has a `profile`)
+  boxRule?: string;      // the light rules inside a rounded box of several lines
   headBold?: boolean; labelColor?: string; labelBeside?: boolean;                                       // typography: heading weight, label colour, label beside its box (else above it)
   tickSize?: number; tickBorder?: string;                                                              // tick boxes and pick-ones: size and border colour
 }
@@ -373,6 +375,13 @@ export function validLines(fields: Field[], i: number): string[] {
 export function followerIds(fields: Field[]): Set<string> {
   return new Set(fields.flatMap((_, i) => validLines(fields, i)));
 }
+/** A question and the questions that share its box with lines (it alone when it heads none): they select, move, resize, copy and delete together. */
+export function boxGroup(t: Template, id: string): Field[] {
+  const at = locate(t, id);
+  if (!at) return [];
+  const fields = t.sections[at.si].fields;
+  return [at.field, ...validLines(fields, at.qi).map(i => fields.find(x => x.id === i)!)];
+}
 /** What "Combine into one box with lines" would take after fields[i]: the "(line N)" questions right after it, else the next question when it is a one-line text with the same width and box. */
 export function lineRun(fields: Field[], i: number): string[] {
   const f = fields[i];
@@ -494,6 +503,7 @@ export function cloneFields(t: Template, src: Field[]) {
       if (!c[k]!.length) delete c[k];
     }
     if (c.words) c.words = c.words.map(w => map.get(w) ?? w);
+    if (c.lines) { c.lines = c.lines.map(w => map.get(w)).filter((w): w is string => !!w); if (!c.lines.length) delete c.lines; } // the lines of a copied box are the copies of its lines (none: a plain box)
   }
   return { fields: made, map };
 }
