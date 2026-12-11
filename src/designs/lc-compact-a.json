@@ -7616,10 +7616,14 @@
  },
  "buttons": {
   "check": {
-   "hide": true
+   "size": 7,
+   "dx": -16,
+   "dy": 3
   },
   "reset": {
-   "hide": true
+   "size": 7,
+   "dx": -16,
+   "dy": 3
   }
  },
  "payloadKeys": [

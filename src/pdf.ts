@@ -1637,8 +1637,8 @@ function addScripts(form: Template, answers: Values, laid: ReturnType<typeof lay
     ([["check", "__check_form", "check-form"], ["reset", "__reset_form", "reset-form"]] as const).forEach(([which, name, file]) => {
       const boxes = edited.filter(b => b.which === which && !b.hidden);
       if (!boxes.length) return;
-      const button = addField(name, "button", { size: 8 });
-      for (const b of boxes) addWidget(button, b.page, b.x, b.y, b.w, b.h, { caption: b.caption, border: lay.ACCENT, bg: lay.ACCENT, bw: 0, action: js(forAttach(file, script(file), attach)), flags: 0 });
+      const button = addField(name, "button", { size: boxes[0].size ?? 8 });
+      for (const b of boxes) addWidget(button, b.page, b.x, b.y, b.w, b.h, { caption: b.caption, ...(b.size ? { ink: lay.SOFT_INK } : { border: lay.ACCENT, bg: lay.ACCENT }), bw: 0, action: js(forAttach(file, script(file), attach)), flags: 0 }); // (a small one: no fill or border, the rounded soft background is drawn on the page behind it)
     });
   }
   // "Generate QR Code" and "Print Form", under the QR code.
@@ -1777,7 +1777,7 @@ export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: 
     }
     if (f.type === "button") { // white caption, centred
       const caption = w.caption ?? "", look = appearance(wd, ht,
-        `${base}/Tx BMC q BT /Helv ${fmt(size)} Tf 1 g ${fmt((wd - lay.width(caption, size)) / 2)} ${fmt((ht - size * 0.72) / 2)} Td (${pdfString(caption)}) Tj ET Q EMC`);
+        `${base}/Tx BMC q BT /Helv ${fmt(size)} Tf ${w.ink ? `${rgbText(w.ink)} rg` : "1 g"} ${fmt((wd - lay.width(caption, size)) / 2)} ${fmt((ht - size * 0.72) / 2)} Td (${pdfString(caption)}) Tj ET Q EMC`);
       return { N: look, D: look };
     }
     return { N: appearance(wd, ht, "") };
@@ -1815,7 +1815,7 @@ export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: 
     } else if (f.type === "button") {
       d.FT = "Btn";
       flags |= PUSH_BUTTON;
-      d.DA = lit(`1 1 1 rg\n/Helvetica ${fmt(f.size ?? lay.TEXT)} Tf`);
+      d.DA = lit(`${f.widgets[0]?.ink ? rgbText(f.widgets[0].ink) : "1 1 1"} rg\n/Helvetica ${fmt(f.size ?? lay.TEXT)} Tf`);
     }
     if (f.events) d.AA = ctx.obj(Object.fromEntries(Object.entries(f.events).map(([k, code]) => [k, javascript(doc, f.scoped ? code : js(code))])));
     if (flags) d.Ff = flags;

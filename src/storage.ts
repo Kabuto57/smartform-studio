@@ -327,7 +327,7 @@ const nonZero = (n: number | undefined) => (n ? n : undefined);
 /** One header button's edit: the caption capped, the moves kept inside the page, unknown keys dropped, defaults (0, false, "") removed. */
 function cleanButton(x: unknown): ButtonEdit | undefined {
   if (!isObj(x)) return undefined;
-  const o = put({} as ButtonEdit, { caption: typeof x.caption === "string" && x.caption.trim() ? x.caption.slice(0, CAPTION_MAX) : undefined, dx: nonZero(within(x.dx, -W, W)), dy: nonZero(within(x.dy, -H, H)), hide: x.hide === true ? true : undefined });
+  const o = put({} as ButtonEdit, { caption: typeof x.caption === "string" && x.caption.trim() ? x.caption.slice(0, CAPTION_MAX) : undefined, dx: nonZero(within(x.dx, -W, W)), dy: nonZero(within(x.dy, -H, H)), hide: x.hide === true ? true : undefined, size: within(x.size, 6, 10) });
   return Object.keys(o).length ? o : undefined;
 }
 /** The header buttons' edits ("check", "reset"), or undefined when nothing is left. */

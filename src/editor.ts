@@ -7,7 +7,7 @@
 //   src/canvas/canvas.ts               THE CANVAS (studio, Design step, for every form drawn in the smart-form layout)
 
 import {
-  PAD, H, W, headerButtons, PAGE_ROOM, BAND, COLUMN_GAP, M, TEXT, HEADER_SIZE, headerSizes, isFixed, layout, noteLead, ruleY,
+  PAD, H, W, SOFT_INK, headerButtons, PAGE_ROOM, BAND, COLUMN_GAP, M, TEXT, HEADER_SIZE, headerSizes, isFixed, layout, noteLead, ruleY,
   titleDrop, titleLead, safe, QR_BLOCK, qrFrame, width, wrap, STYLE_DEFAULT, STYLE_RANGE, styleOf, readShape, SHAPE_MAX, SHAPE_SIZE, SHAPE_SW, type Box, type Laid, type RGB, type Widget,
 } from "./layout";
 import {
@@ -207,7 +207,8 @@ function widget(w: Widget, type: string, value: unknown, on: boolean, multiline?
     ? `<line x1="${n(x)}" y1="${Y(y + bw / 2)}" x2="${n(x + ww)}" y2="${Y(y + bw / 2)}"${stroke}/>` // a line to write on: only the bottom edge
     : `<rect x="${n(x)}" y="${Y(y + hh)}" width="${n(ww)}" height="${n(hh)}"${w.r ? ` rx="${n(w.r)}"` : ""} fill="${fill}"${stroke}/>`;
   if (type === "check" && on) s += `<path d="M${n(x + ww * 0.2)} ${Y(y + hh * 0.5)}l${n(ww * 0.22)} ${n(hh * 0.25)} ${n(ww * 0.38)} ${n(-hh * 0.55)}" fill="none" stroke="#000" stroke-width="1.2"/>`;
-  if (w.caption) s = `<rect x="${n(x)}" y="${Y(y + hh)}" width="${n(ww)}" height="${n(hh)}" fill="#000"/><text x="${n(x + ww / 2)}" y="${Y(y + (hh - 8 * 0.72) / 2)}" font-size="8" fill="#fff" text-anchor="middle">${esc(w.caption)}</text>`;
+  if (w.caption && w.ink) s = `<text x="${n(x + ww / 2)}" y="${Y(y + (hh - size * 0.72) / 2)}" font-size="${n(size)}" fill="${col(w.ink)}" text-anchor="middle">${esc(w.caption)}</text>`; // a small soft button: its rounded background is a page shape
+  else if (w.caption) s = `<rect x="${n(x)}" y="${Y(y + hh)}" width="${n(ww)}" height="${n(hh)}" fill="#000"/><text x="${n(x + ww / 2)}" y="${Y(y + (hh - 8 * 0.72) / 2)}" font-size="8" fill="#fff" text-anchor="middle">${esc(w.caption)}</text>`;
   if (typeof value === "string" && value && (type === "text" || type === "choice")) {
     const lines = multiline ? value.split("\n") : [value];
     s += lines.map((l, i) => `<text x="${n(x + 2)}" y="${Y(multiline ? y + hh - 2 - size - i * size * 1.2 : y + (hh - size * 0.72) / 2)}" font-size="${n(size)}">${esc(l)}</text>`).join("");
@@ -246,7 +247,7 @@ export function pagesSvg(laid: Laid, boxes = true): string[] {
       }
     for (const s of shapes) if (s.t === "text" && s.hint) body += `<text x="${n(s.x)}" y="${Y(s.y)}" font-size="${n(s.size)}" fill="${col(s.color)}">${esc(s.s)}</text>`; // the pale words of an empty "please specify" box
     if (boxes && laid.qr.single && p === laid.qr.page) body += widget({ page: p, rect: [laid.qr.button[0], laid.qr.button[1], laid.qr.button[0] + 300, laid.qr.button[1] + 22], caption: "Save and Print" }, "button", "", false); // a copied form's one QR button (a widget in the PDF)
-    for (const b of buttons.filter(b => b.page === p)) body += widget({ page: p, rect: [b.x, b.y, b.x + b.w, b.y + b.h], caption: b.caption }, "button", "", false);
+    for (const b of buttons.filter(b => b.page === p)) body += widget({ page: p, rect: [b.x, b.y, b.x + b.w, b.y + b.h], caption: b.caption, ...(b.size && { ink: SOFT_INK }) }, "button", "", false, undefined, b.size);
     return `<svg class="cv-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="Page ${p + 1}">${body}</svg>`;
   });
 }

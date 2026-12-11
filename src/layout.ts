@@ -52,7 +52,7 @@ export type Shape =
   | { t: "rect"; x: number; y: number; w: number; h: number; fill?: RGB; border?: RGB; bw?: number; dash?: boolean; r?: number } // r: rounded corners (a page item)
   | { t: "ellipse"; x: number; y: number; w: number; h: number; fill?: RGB; border?: RGB; bw?: number } // (a page item)
   | { t: "image"; ref: string; x: number; y: number; w: number; h: number; alt?: string }; // y is the bottom edge; ref is the image's hash
-export interface Look { /* r: rounded corners (the style profile's answer boxes) */ border?: RGB; bw?: number; bg?: RGB | null; hidden?: boolean; state?: string; caption?: string; flags?: number; under?: boolean; arrow?: boolean; r?: number } // under: only the bottom edge of the border is drawn (a line to write on)
+export interface Look { /* r: rounded corners (the style profile's answer boxes); ink: a button caption in this colour (default white) */ ink?: RGB; border?: RGB; bw?: number; bg?: RGB | null; hidden?: boolean; state?: string; caption?: string; flags?: number; under?: boolean; arrow?: boolean; r?: number } // under: only the bottom edge of the border is drawn (a line to write on)
 /** One clickable box of a field: rect = [x1, y1, x2, y2] (PDF points, y up from the page bottom). */
 export interface Widget extends Look { page: number; rect: [number, number, number, number] }
 export interface PdfField {
@@ -158,6 +158,8 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
   const logo = form.logo, logoOk = !!logo && sizeOk(logo.pw, logo.ph), logoH = clamp(logo?.h, 12, 24, 24);
   const logoW = logo ? (logoOk ? (logoH * logo.pw) / logo.ph : logoH) : 0;
   const logoLeft = !!logo && logo.align !== "right", logoGap = logoLeft ? logoW + 8 : 0; // header text moves right of a left logo
+  /** A small button's rounded soft background on page 1 (the PDF button on top has no fill: Acrobat buttons cannot be rounded). */
+  const softBacks = () => { for (const b of headerButtons(1, form.buttons)) if (b.size && !b.hidden) out.pages[0].push({ t: "rect", x: b.x, y: b.y, w: b.w, h: b.h, fill: SOFT_FILL, border: SOFT_LINE, bw: 0.5, r: 3 }); };
   function newPage(first = false) {
     page = out.pages.push([]) - 1;
     const issuer = safe(form.issuer).toUpperCase();
@@ -174,6 +176,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     const rule = form.rule; // an edited rule: its own thickness, a move up or down, or hidden (the content below does not move)
     if (!rule?.hide) ln(M, ruleY(rule), W - M, ruleY(rule), rule ? clamp(rule.w, 0.25, 6, first ? 1.5 : 0.5) : first ? 1.5 : 0.5, ACCENT);
     top = H - 34;
+    if (first) softBacks();
   }
 
   const addField = (name: string, type: PdfField["type"], more: Partial<PdfField> = {}) => {
@@ -948,6 +951,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     const FS = 7, BOXH = 10, texts = (f: FixedFrame | undefined) => ({ size: f?.size ?? FS, bold: !!f?.bold });
     const pages = Math.max(pageNo(form.pages ?? 1), ...form.sections.map(s => pageNo(s.frame?.page) + 1), ...(form.texts ?? []).map(x => pageNo(x.frame.page) + 1), qrFrame(form.qrBlock) ? pageNo(form.qrBlock!.page) + 1 : 0); // (the QR code section's page too)
     for (let i = 0; i < pages; i++) out.pages.push([]);
+    softBacks();
     const lg = form.logo as FixedLogo | undefined;
     if (lg && sizeOk(lg.pw, lg.ph) && lg.w > 0) { // the logo is on every page of a copy (the old form repeats its header)
       const box = { page: 0, x: lg.x, y: lg.y, w: lg.w, h: lg.h ?? 40 };
@@ -1264,9 +1268,17 @@ export const titleWidth = (code: string, codeSize = 7) => W - 2 * M - (code ? wi
 export const ruleY = (rule?: RuleEdit) => (rule ? Math.min(H - 4, Math.max(4, H - 29 + clamp(rule.dy, -H, H, 0))) : H - 29);
 /** "Check form" and "Reset form" at the top right of every page, as lc-form's step 2 adds them (on screen only), with the form's edits
  *  (caption, a move kept on the page, hidden: such a button is still listed, with `hidden`, so the canvas can offer it back). */
+/** A small soft button (edit `size`): as wide as its words need, twice the font size tall; it shows on page 1 only. */
+const smallW = (caption: string, size: number) => Math.ceil(width(caption, size) + 10);
+export const SOFT_FILL: RGB = [0.957, 0.961, 0.969], SOFT_LINE: RGB = [0.788, 0.804, 0.824], SOFT_INK: RGB = [0.2, 0.2, 0.2];
 export const headerButtons = (pages: number, edit?: HeaderButtons, shift = 0) =>
   ([["check", "Check form", W - M - 136 + 4], ["reset", "Reset form", W - M - 68 + 4]] as const).flatMap(([which, caption, x0]) => {
     const e = edit?.[which], y = Math.min(H - 13, Math.max(0, H - 25 + clamp(e?.dy, -H, H, 0)));
+    if (e?.size) { // small: the Check form button at the left margin, Reset form after it; dx / dy move them
+      const cap = e.caption || caption as string, w = smallW(cap, e.size), h = e.size * 2, c = edit?.check;
+      const home = which === "check" ? M : M + smallW(c?.caption || "Check form", c?.size ?? e.size) + 4; // ponytail: Reset follows a small Check; a regular-size Check leaves it at the same spot
+      return [{ page: 0, which, caption: cap, x: Math.min(W - w, Math.max(0, home + clamp(e.dx, -W, W, 0))), y, w, h, size: e.size, ...(e.hide && { hidden: true }) }];
+    }
     // on page 1 the buttons sit left of the application date (`shift`); on the other pages they keep the right-hand edge
     return Array.from({ length: pages }, (_, page) => ({ page, which, caption: e?.caption || caption as string, x: Math.min(W - 64, Math.max(0, x0 - (page === 0 ? shift : 0) + clamp(e?.dx, -W, W, 0))), y, w: 64, h: 13, ...(e?.hide && { hidden: true }) }));
   });

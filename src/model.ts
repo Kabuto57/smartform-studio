@@ -165,7 +165,7 @@ export type Check =
   | { t: "lengths"; a: string; b: string; by: Record<string, number[]>; m: string };
 
 /** How a header button (Check form, Reset form) differs from where lc-form puts it: a new caption, a move in points (right and up are +), or hidden. Unset: as lc-form has it. */
-export interface ButtonEdit { caption?: string; dx?: number; dy?: number; hide?: boolean }
+export interface ButtonEdit { caption?: string; dx?: number; dy?: number; hide?: boolean; size?: number } // size: a small soft button (rounded, light grey, dark text) of that font size, top left of page 1 only
 export interface HeaderButtons { check?: ButtonEdit; reset?: ButtonEdit }
 /** The rule under the header row: its thickness in points (all pages), a move up or down in points (up is +), or hidden. */
 export interface RuleEdit { w?: number; dy?: number; hide?: boolean }
