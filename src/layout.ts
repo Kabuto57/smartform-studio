@@ -1280,5 +1280,5 @@ export const headerButtons = (pages: number, edit?: HeaderButtons, shift = 0) =>
       return [{ page: 0, which, caption: cap, x: Math.min(W - w, Math.max(0, home + clamp(e.dx, -W, W, 0))), y, w, h, size: e.size, ...(e.hide && { hidden: true }) }];
     }
     // on page 1 the buttons sit left of the application date (`shift`); on the other pages they keep the right-hand edge
-    return Array.from({ length: pages }, (_, page) => ({ page, which, caption: e?.caption || caption as string, x: Math.min(W - 64, Math.max(0, x0 - (page === 0 ? shift : 0) + clamp(e?.dx, -W, W, 0))), y, w: 64, h: 13, ...(e?.hide && { hidden: true }) }));
+    return Array.from({ length: pages }, (_, page) => ({ page, which, caption: e?.caption || caption as string, x: Math.min(W - 64, Math.max(0, x0 - (page === 0 ? shift : 0) + clamp(e?.dx, -W, W, 0))), y, w: 64, h: 13, size: undefined as number | undefined, ...(e?.hide && { hidden: true }) }));
   });
