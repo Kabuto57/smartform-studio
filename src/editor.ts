@@ -2790,6 +2790,8 @@ function styleNum(si: number | undefined, key: string) {
   return h("label", { className: "cv-field" }, h("span", {}, `${STYLE_NUM[key]} (${lo} to ${hi} pt)`), h("input", { type: "number", min: String(lo), max: String(hi), step: "0.5", value: now ?? "", placeholder: `${STYLE_DEFAULT[key as keyof typeof STYLE_DEFAULT]}`, disabled: lock, "aria-label": STYLE_NUM[key],
     onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); setStyle(si, key, v === "" ? undefined : Number(v)); } }));
 }
+/** A section whose container is a card: its fill and border colours are edited with its other Colours. */
+const cardColours = (s: Section) => styleProfile(t(), s).secCard || (isFixed(t()) && !!t().profile);
 function styleCol(si: number | undefined, key: string) {
   const [label, dflt] = STYLE_COL[key], now = styleOfWho(si)?.[key] as string | undefined, lock = off("style");
   const hex = h("input", { type: "text", value: now ?? "", placeholder: "default", maxLength: 7, spellcheck: false, disabled: lock, "aria-label": `${label} as #RRGGBB`, className: "mono",
@@ -2800,14 +2802,19 @@ function styleCol(si: number | undefined, key: string) {
 /** The Style group: sizes, spacing and colours, each with its own reset. For a section (si): only its heading colours and spacing. */
 function styleGroup(si?: number): Node {
   const own = si !== undefined, lock = off("style");
-  const part = (title: string, keys: string[], col: boolean) => h("div", { className: "cv-sub", "data-style": title },
+  const sec = own ? t().sections[si!] : undefined, card = !!sec && cardColours(sec), CARD: [string, string][] = [["secFill", "Card fill"], ["secBorder", "Card border"]];
+  const part = (title: string, keys: string[], col: boolean, cardRows = false) => h("div", { className: "cv-sub", "data-style": title },
     h("p", { className: "cv-lead" }, title),
     ...keys.map(k => (col ? styleCol(si, k) : styleNum(si, k))),
-    h("button", { type: "button", className: "cv-small", disabled: lock || !keys.some(k => styleOfWho(si)?.[k] !== undefined), onclick: () => {
+    ...(cardRows ? CARD.map(([k, label]) => profileField({ scope: "section", o: sec! }, k, "c", label)) : []), // (the card's own colours sit with the heading colours: one place for a section's colours)
+    h("button", { type: "button", className: "cv-small", disabled: lock || !(keys.some(k => styleOfWho(si)?.[k] !== undefined) || (cardRows && CARD.some(([k]) => sec!.look?.[k as "secFill"] !== undefined))), onclick: () => {
       styleNote = undefined;
       const next: Record<string, unknown> = { ...styleOfWho(si) }; keys.forEach(k => delete next[k]);
       const r = readStyle(next, own);
-      edit(f => { const o = own ? f.sections[si!] : f; if (r.style) o.style = r.style; else delete o.style; });
+      edit(f => {
+        const o = own ? f.sections[si!] : f; if (r.style) o.style = r.style; else delete o.style;
+        if (cardRows && sec!.look) { for (const [k] of CARD) delete sec!.look[k as "secFill"]; if (!Object.keys(sec!.look).length) delete sec!.look; }
+      });
     } }, `Reset ${title.toLowerCase()} to default`));
   return group("Style",
     ...(own ? [] : [h("p", { className: "cv-lead" }, "Sizes, spacing and colours for the whole form. Arial throughout. Blank = the design's own value. A text, border or heading band colour near the mandatory red is refused: red keeps its meaning."),
@@ -2815,7 +2822,7 @@ function styleGroup(si?: number): Node {
       h("label", { className: "cv-field" }, h("span", {}, `Form title size (${HEADER_SIZE.title.min} to ${HEADER_SIZE.title.max} pt)`), h("input", { type: "number", id: "cvStyleTitle", min: String(HEADER_SIZE.title.min), max: String(HEADER_SIZE.title.max), step: "0.5", value: t().sizes?.title ?? "", placeholder: String(HEADER_SIZE.title.dflt), disabled: off("form-header"), "aria-label": "Form title size",
         onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); setSize("title", v === "" ? HEADER_SIZE.title.dflt : Number(v)); } }))]),
     part("Spacing", own ? ["questionGap", "sectionPad"] : ["sectionGap", "questionGap", "sectionPad"], false),
-    part("Colours", own ? ["bandColor", "bandText"] : ["textColor", "bandColor", "bandText", "borderColor"], true),
+    part("Colours", own ? ["bandColor", "bandText"] : ["textColor", "bandColor", "bandText", "borderColor"], true, card),
     ...(styleNote ? [h("p", { className: "cv-lead cv-warn", role: "alert", id: "cvStyleNote" }, styleNote)] : []),
     ...(own ? [h("small", {}, "Only for this section; blank = the form's.")] : []));
 }
@@ -2858,7 +2865,8 @@ function profileField(g: ProfTarget, key: string, kind: "n" | "c" | "f", label: 
 /** The Style profile group of the form (preset and tokens), and the "Look" group of a section or a question (only the tokens it overrides; "Reset to profile" gives them all back). */
 function profileGroup(g: ProfTarget): Node {
   const allowed = g.scope === "form" ? undefined : (PROFILE_SCOPE[g.scope] as readonly string[]), lock = off("style"), own = ownLook(g);
-  const parts = PROFILE_PARTS.map(([title, keys]) => ({ title, keys: keys.filter(([k]) => !allowed || allowed.includes(k)) })).filter(p => p.keys.length);
+  const inColours = (k: string) => g.scope === "section" && cardColours(g.o) && (k === "secFill" || k === "secBorder"); // (a card's fill and border are in the section's Colours: not asked twice)
+  const parts = PROFILE_PARTS.map(([title, keys]) => ({ title, keys: keys.filter(([k]) => (!allowed || allowed.includes(k)) && !inColours(k)) })).filter(p => p.keys.length);
   const preset = (g.scope === "form" ? g.o.profile?.preset : undefined) ?? "classic";
   const boxed = g.scope === "question" && ["text", "long", "date", "select"].includes(g.o.kind), eff = g.scope === "question" ? styleProfile(t(), g.s, g.o) : undefined;
   const rounded = boxed ? tickBox("Rounded box (the box and its field are one thing: they move, resize, copy and delete together)", (eff?.boxRadius ?? 0) > 0, v => { if (v && isFixed(t()) && !t().profile) edit(() => { t().profile = { boxRadius: 0 }; }); /* a hand-placed form opts in to rounded boxes by having a profile */ setProfile(g, "boxRadius", v ? (eff && eff.boxRadius > 0 ? eff.boxRadius : 3) : 0); }, undefined, lock) : undefined;

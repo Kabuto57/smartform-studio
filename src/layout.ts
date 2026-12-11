@@ -964,6 +964,9 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
 
   // ---- the fixed layout (a copy of a form that was drawn by hand): every section has a `frame`, every question an `at`; nothing flows
   const cardUnder: Shape[][] = []; // a hand-placed form's section cards, by page
+  /** A hand-placed section whose own colours name a heading band or heading words: the strip across the top of its frame, and the ink the words that sit in it take (printed text, page-item words, the section's own title). */
+  const STRIP = 12, strips: { s: Section; page: number; x: number; y: number; w: number; band?: RGB; ink?: RGB }[] = [];
+  const headInk = (page: number, x: number, top: number) => strips.find(t => t.page === page && x >= t.x - 1 && x <= t.x + t.w && top <= t.y + 1 && top > t.y - STRIP)?.ink;
   function drawFixed() {
     const starFor = (q: Field) => (form.quiet ? !!q.required && need(q) : need(q)); // a quiet copy draws the * only where the old form's words have it: always-mandatory questions
     const capLines = (q: Field, i: number) => { const c = q.captions?.[i] ?? (q.options ?? [])[i]; return c ? [safe(c)] : []; }; // the words beside a choice (a copy may draw none: its words are drawn elsewhere)
@@ -971,6 +974,12 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     const pages = Math.max(pageNo(form.pages ?? 1), ...form.sections.map(s => pageNo(s.frame?.page) + 1), ...(form.texts ?? []).map(x => pageNo(x.frame.page) + 1), qrFrame(form.qrBlock) ? pageNo(form.qrBlock!.page) + 1 : 0); // (the QR code section's page too)
     for (let i = 0; i < pages; i++) out.pages.push([]);
     softBacks();
+    for (const s of form.sections) {
+      const f = s.frame as FixedFrame | undefined;
+      if (!f || !(s.style?.bandColor || s.style?.bandText)) continue;
+      const st = styleOf({ ...form, style: undefined }, s); // (the section's own colours: the form's are not drawn on a hand-placed form)
+      if (st.band || st.bandText) strips.push({ s, page: pageNo(f.page), x: f.x, y: f.y, w: f.w, band: st.band, ink: st.bandText });
+    }
     const lg = form.logo as FixedLogo | undefined;
     if (lg && sizeOk(lg.pw, lg.ph) && lg.w > 0) { // the logo is on every page of a copy (the old form repeats its header)
       const box = { page: 0, x: lg.x, y: lg.y, w: lg.w, h: lg.h ?? 40 };
@@ -987,9 +996,9 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     };
     const moved = (m?: MoveRule) => (m?.when.length && isActive({ id: "", label: "", kind: "text", activeIf: m.when } as Field, answers) ? m.dy : 0); // up is +
     // printed words at `f`: with a showIf, one read-only box per line ("s<n>__note__lab", "s<n>__note__lab1" ...: the script shows and hides them with the block; a multi-line box would be drawn in a font of the viewer's choice), else plain text
-    const drawWords = (note: string, f: FixedFrame, showIf: Rule[] | undefined, move: MoveRule | undefined, n: number, x: number, ty: number) => {
+    const drawWords = (note: string, f: FixedFrame, showIf: Rule[] | undefined, move: MoveRule | undefined, n: number, x: number, ty: number, ink?: RGB) => {
       const { size, bold } = texts(f), lines = noteLines(f, note);
-      if (!showIf?.length) { for (const l of lines) { txt(l, x + 2, ty - size, size, bold); ty -= size * 1.25; } return; }
+      if (!showIf?.length) { for (const l of lines) { txt(l, x + 2, ty - size, size, bold, ink); ty -= size * 1.25; } return; }
       const shown = isActive({ id: "", label: "", kind: "text", activeIf: showIf } as Field, answers);
       lines.forEach((line, k) => {
         const base = ty - size * (1 + 1.25 * k) + moved(move);
@@ -1001,7 +1010,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
       page = pageNo(f.page); curSi = 0;
       const h = f.h > 0 ? f.h : 24;
       out.texts.push({ ti, page, x: f.x, y: f.y - h, w: f.w, h });
-      drawWords(it.text, f, it.showIf, it.move, form.sections.length + ti, f.x, f.y - 1);
+      drawWords(it.text, f, it.showIf, it.move, form.sections.length + ti, f.x, f.y - 1, headInk(page, f.x, f.y));
     };
     const placed = (form.texts ?? []).map((it, ti) => ({ ti, at: Math.min(it.layer ?? Infinity, form.sections.length) }));
     form.sections.forEach((s, si) => {
@@ -1021,6 +1030,11 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
           under.push({ t: "rect", x, y: top - h, w: f.w, h, ...(sp.secFill && { fill: sp.secFill }), ...(sp.secBorder && sp.secBorderW > 0 && { border: sp.secBorder, bw: sp.secBorderW }), r });
         }
       }
+      const strip = strips.find(t => t.s === s);
+      if (strip?.band) { // the heading band: across the top of the frame, its top corners as round as the card's, behind the heading words
+        const sp = form.profile ? styleProfile(form, s) : undefined, under = (cardUnder[page] ??= []), bh = Math.min(STRIP, h), r = sp?.secCard && !s.bankOnly && !s.ellipse ? Math.min(sp.secRadius, f.w / 2, bh / 2) : 0;
+        under.push({ t: "rect", x, y: top - bh, w: f.w, h: bh, fill: strip.band!, ...(r > 0 && { r }) }); if (r > 0) under.push({ t: "rect", x, y: top - bh, w: f.w, h: bh / 2, fill: strip.band! }); // (the square lower half: only the top corners round)
+      }
       if (s.ellipse) for (let k = 0; k < 40; k++) { // the frame is an ellipse (as many short lines)
         const a1 = (2 * Math.PI * k) / 40, a2 = (2 * Math.PI * (k + 1)) / 40, cx = x + f.w / 2, cy = top - h / 2;
         ln(cx + (f.w / 2) * Math.cos(a1), cy + (h / 2) * Math.sin(a1), cx + (f.w / 2) * Math.cos(a2), cy + (h / 2) * Math.sin(a2), 0.6, ST.border ?? INK);
@@ -1028,7 +1042,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
       for (const [side, [x1, y1, x2, y2]] of Object.entries({ t: [x, top, x + f.w, top], r: [x + f.w, top, x + f.w, top - h], b: [x, top - h, x + f.w, top - h], l: [x, top, x, top - h] }))
         if (f.edges?.includes(side)) ln(x1, y1, x2, y2, 0.6, ST.border ?? INK);
       let ty = top - 1;
-      if (s.title) { txt(safe(s.title), x + 2, ty - size, size, true); ty -= size * 1.25; }
+      if (s.title) { txt(safe(s.title), x + 2, ty - size, size, true, headInk(page, x, top)); ty -= size * 1.25; }
       if (s.note) drawWords(s.note, f, s.showIf, s.move, si, x, ty);
       const column = new Map<number, number>(); // labels beside their boxes line up: the widest label of the questions that start at the same left edge
       for (const q of s.fields) if (q.at && q.label && ["text", "date", "select"].includes(q.kind)) {
@@ -1119,7 +1133,8 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     for (const it of items) {
       const p = Math.min(it.frame.page, n - 1), f = it.frame, b = { x: f.x, y: f.y - f.h, w: f.w, h: f.h };
       out.deco.push({ id: it.id, page: p, ...b, ...(it.hidden && { hidden: true }), ...(it.locked && { locked: true }) });
-      if (!it.hidden) (it.behind ? under : over)[p].push(...shapeDraw(it));
+      const ink = it.kind === "text" ? headInk(p, f.x, f.y) : undefined; // (words of a page item in a section's heading band take the heading ink)
+      if (!it.hidden) (it.behind ? under : over)[p].push(...shapeDraw(it).map(d => (ink && d.t === "text" ? { ...d, color: ink } : d)));
     }
     out.pages = out.pages.map((pg, p) => [...under[p], ...pg, ...over[p]]);
   }
