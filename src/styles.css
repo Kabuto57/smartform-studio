@@ -97,6 +97,8 @@ button:hover, select:hover, .btn:hover { border-color: var(--ink); }
 @media (max-width: 1279px) { .cta .t { display: none; } }
 @media (max-width: 1180px) { #cvFit { display: none; } }
 @media (max-width: 1060px) { .top { gap: 6px; padding: 0 var(--s2); } .seg::before, .top .seg button { width: 64px; } .top > div { gap: var(--s1); } .top .steps button { padding: 0 6px; } }
+/* narrow window: the bar wraps onto more rows (nothing hidden, nothing overlaps); left group + Countries on the first row, the tools below */
+@media (max-width: 899px) { .top { display: flex; flex-wrap: wrap; align-items: center; padding-block: var(--s1); row-gap: var(--s1); } .top > .tl { flex: 1 1 0; } .top > .tm { flex: none; } .top > .tr { flex: 1 1 100%; flex-wrap: wrap; justify-content: flex-start; row-gap: var(--s1); } .tc { flex-wrap: wrap; } .tr .saved { margin-left: auto; } }
 /* what is being edited, and where the changes go */
 /* the status sentence is read by screen readers and shown as the country buttons' tooltip; it is not a row (see paintStatus in main.ts) */
 .editing { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
