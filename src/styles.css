@@ -218,6 +218,8 @@ input:invalid, select:invalid { box-shadow: none; }
 .opt { display: inline-block; margin: 4px 16px 4px 0; }
 
 .missing input:not([type="checkbox"]):not([type="radio"]), .missing select, .missing textarea { border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad); background: var(--accent-wash); }
+.bad-msg { display: block; font-size: 12px; font-weight: 600; color: var(--bad); margin-top: 3px; }
+.bad-msg { display: block; font-size: 12px; font-weight: 600; color: var(--bad); margin-top: 3px; }
 .missing .q-label, .missing.tick { color: var(--bad); }
 .missing .choices, .missing.tick input { outline: 2px solid var(--bad); outline-offset: 2px; }
 .when { flex-basis: 100%; color: var(--bad); font-size: 12px; }

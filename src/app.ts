@@ -109,6 +109,19 @@ function fillIn(eng: Engine, t: Template, values: Values) {
   }
 }
 
+/** Check form on the answers, by the same engine and script the PDF runs: the mandatory questions left blank, the wrong answers ("<question>: <what is wrong>") and the amounts in words it writes. */
+export async function checkForm(t: Template, values: Values) {
+  const stock = stockForm(t), eng = stock ? await (await import("./fill")).openForm(stock.file) : (await import("./fill")).openEdited(t, values);
+  fillIn(eng, t, values);
+  const { missing, bad } = eng.check(), words: Record<string, string> = {}, red = new Set<string>(); // red: the questions whose box the script painted as a problem (two questions may share a label)
+  for (const q of t.sections.flatMap(s => s.fields)) {
+    if (q.words) words[q.id] = eng.doc.getField(q.id)?.value ?? "";
+    const c = eng.doc.getField(q.id)?.strokeColor;
+    if (c?.[0] === "RGB" && c[1] === 1) red.add(q.id);
+  }
+  return { missing, bad, words, red };
+}
+
 /** Generate QR Code: the form's own checks first (the message lists what is missing or wrong), then the codes. A smart form that was edited
  *  (country version, changes-file edits, new questions or sections, rules) runs its own rules and writes its own payload, which also
  *  carries the questions' wording (smartform/labels-patch.js); an unedited one runs lc-form's script copy, byte for byte as before. */
@@ -401,7 +414,7 @@ function input(f: Field): HTMLElement {
   const set = (x: Value) => {
     values[f.id] = x;
     cascade(f.id); // drop-downs whose choices depend on this answer: new list, a pick that no longer fits is cleared
-    if (isFixed(t) && applyCopy()) syncInputs(); // a copied form: fill in with, hidden / locked answers cleared, an answer that needs another one
+    if (ruled() && applyCopy()) syncInputs(); // a copied form: fill in with, hidden / locked answers cleared, an answer that needs another one
     dropQr();
     paint();
     refresh();
@@ -418,12 +431,10 @@ function input(f: Field): HTMLElement {
           const el = e.target as HTMLTextAreaElement;
           if (f.swiftSet) { // "Enforce SWIFT character set": line breaks are fine in a paragraph box; the refused characters are named
             const bad = swiftRefused(el.value, true);
-            if (bad.length) { el.value = el.value.replace(new RegExp(SWIFT_BAD, "g"), ""); el.setCustomValidity(`${f.label}: ${swiftSay(bad)}.`); el.reportValidity(); }
-            el.setCustomValidity("");
+            if (bad.length) { el.value = el.value.replace(new RegExp(SWIFT_BAD, "g"), ""); flag(f, swiftSay(bad)); }
           }
           set(el.value);
         },
-        onblur: (e: Event) => { const el = e.target as HTMLTextAreaElement, problem = answerProblem(f, el.value, values); el.setCustomValidity(problem ? `${f.label} ${problem}.` : ""); el.closest("[data-q]")?.classList.toggle("missing", !!problem); if (problem) el.reportValidity(); },
       });
     case "date":
       return h("input", {
@@ -485,13 +496,16 @@ function input(f: Field): HTMLElement {
           : {}),
         oninput: (e: Event) => {
           const el = e.target as HTMLInputElement;
-          if (f.format) el.value = (FORMATS[f.format].upper ? el.value.toUpperCase() : el.value).replace(new RegExp(FORMATS[f.format].bad, "g"), ""); // same keys the bank's form accepts (SWIFT BIC, letters: capitals as typed)
+          if (f.format) { // same keys the bank's form accepts (SWIFT BIC, letters: capitals as typed); a key it refuses is said
+            const typed = FORMATS[f.format].upper ? el.value.toUpperCase() : el.value;
+            el.value = typed.replace(new RegExp(FORMATS[f.format].bad, "g"), "");
+            if (el.value !== typed) flag(f, FORMATS[f.format].say);
+          }
           else if (f.swiftSet) { // "Enforce SWIFT character set": the refused characters are named, and not taken
             const bad = swiftRefused(el.value, false);
-            el.setCustomValidity(bad.length ? `${f.label}: ${swiftSay(bad)}.` : "");
-            if (bad.length) { el.value = el.value.replace(new RegExp(SWIFT_BAD_ONE_LINE, "g"), ""); el.reportValidity(); el.setCustomValidity(""); }
+            if (bad.length) { el.value = el.value.replace(new RegExp(SWIFT_BAD_ONE_LINE, "g"), ""); flag(f, swiftSay(bad)); }
           }
-          if (isFixed(t)) el.value = copyTyping(f, el.value); // a copied form: capitals, the SWIFT set, nothing before the answer it needs, the shared length limit
+          if (ruled()) el.value = copyTyping(f, el.value); // a copied form: capitals, the SWIFT set, nothing before the answer it needs, the shared length limit
           set(el.value);
         },
         // and a whole answer in the right shape (no "1..5" amounts), said when leaving the box
@@ -499,10 +513,6 @@ function input(f: Field): HTMLElement {
           const el = e.target as HTMLInputElement;
           if (isFixed(t) && f.decimals !== undefined) { const shown = withDecimals(el.value, f.decimals); if (shown !== el.value) { el.value = shown; set(shown); } } // always this many decimals
           if (f.currency && el.value !== "") { const shown = amountText(el.value, decimalsOf(String(values[f.currency] ?? ""))); if (shown !== el.value && !answerProblem(f, el.value, values)) { el.value = shown; set(shown); } } // the currency's ISO 4217 decimals, thousands separators
-          const problem = answerProblem(f, el.value, values), wrong = !!problem; // the format, the currency's decimals, the fewest characters
-          el.setCustomValidity(wrong ? `${f.label} ${problem}.` : "");
-          el.closest("[data-q]")?.classList.toggle("missing", wrong);
-          if (wrong) el.reportValidity();
         },
       });
   }
@@ -537,7 +547,7 @@ function showQr(message?: string) {
 }
 
 function renderFill() {
-  if (isFixed(t)) seedCopy(); // a copied form starts with its own answers (Full Swift, 21, today ...)
+  if (ruled()) seedCopy(); // a copied form starts with its own answers (Full Swift, 21, today ...)
   $("#panel").replaceChildren(
     h(
       "p",
@@ -573,25 +583,29 @@ function renderFill() {
         },
         "Clear",
       ),
+      h("button", { type: "button", id: "checkBtn", onclick: () => void recheck(true) }, "Check form"),
       h("button", { type: "button", id: "qrBtn", onclick: makeQr }, "Generate QR Code"),
     ),
+    h("div", { id: "checkBox" }),
     h("div", { id: "qrBox" }),
     ...(isFixed(t) ? t.sections.filter(s => s.fields.length) : t.sections).map((s, si) => // a copied form: a section with no question is not listed, and one with no title is headed by its first question's label (else its `ask` words)
       h(
         "fieldset",
         { className: "sec" },
         h("legend", {}, h("span", { className: "num" }, String(si + 1)), s.title || (isFixed(t) ? s.fields[0]?.label || s.fields[0]?.ask : "")),
+        ...(s.note && !isFixed(t) && ruled() ? [h("p", { className: "note" }, s.note)] : []), // (a design's card note, as its PDF prints it)
         h(
           "div",
           { className: "grid" },
           ...s.fields.map(f =>
             f.kind === "check"
-              ? h("label", { className: "full tick", "data-q": f.id }, input(f), " ", f.label, star(f))
+              ? h("label", { className: "full tick", "data-q": f.id }, input(f), " ", f.label, star(f), badMsg())
               : h(
                   hasOptions(f.kind) ? "div" : "label",
                   { className: f.half ? "q" : "q full", "data-q": f.id, ...(hasOptions(f.kind) ? {} : { for: f.id }) },
                   h("span", { className: "q-label" }, f.label, star(f)),
                   input(f),
+                  badMsg(),
                 ),
           ),
         ),
@@ -604,6 +618,8 @@ function renderFill() {
 }
 
 // ---- A copied form (every section placed by hand) in the Fill step: the same rules its PDF's script runs in Acrobat, on the answers.
+/** A copied form, or one whose questions say when to hide, fill in or wait (a design): the Fill step applies the form's own rules to the answers (hide, clear, fill in, "needs"), as its PDF's script does. */
+const ruled = () => isFixed(t) || t.sections.some(s => s.fields.some(f => f.showIf?.length || f.needs || f.set || f.default !== undefined));
 const allFields = () => t.sections.flatMap(s => s.fields);
 const todayText = () => { const d = new Date(); return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`; };
 /** The form's own starting answers (Field.default; "today" on a date), for the boxes the person has not touched. */
@@ -643,7 +659,7 @@ function syncInputs() {
 }
 /** What may be typed in a copied form's text box: capitals, the SWIFT set (unless it has a format), nothing before the answer it needs, and its share of a limit two lines have together. */
 function copyTyping(f: Field, text: string): string {
-  let out = f.format ? text : text.toUpperCase().replace(new RegExp(f.swiftSet ? SWIFT_BAD_ONE_LINE : BAD_CHARS, "g"), "");
+  let out = !isFixed(t) ? text : f.format ? text : text.toUpperCase().replace(new RegExp(f.swiftSet ? SWIFT_BAD_ONE_LINE : BAD_CHARS, "g"), "");
   const need = f.needs && allFields().find(q => q.id === f.needs);
   if (need && blank(need)) return "";
   if (f.with && f.total) out = out.slice(0, Math.max(0, f.total - String(values[f.with] ?? "").length));
@@ -671,7 +687,8 @@ function withDecimals(text: string, decimals: number): string {
 
 const star = (f: Field) => h("span", { className: "req", "aria-label": "required", hidden: !f.required }, " *");
 const blank = (f: Field) => (f.kind === "check" ? values[f.id] !== true : !show(values[f.id] ?? ""));
-const missing = () => t.sections.flatMap(s => s.fields).filter(f => isRequired(f, values) && blank(f));
+const shownQ = (f: Field) => !f.showIf?.length || isActive({ ...f, activeIf: f.showIf }, values); // (a question the answers hide is not mandatory)
+const missing = () => t.sections.flatMap(s => s.fields).filter(f => isRequired(f, values) && shownQ(f) && blank(f));
 const rule = (f: Field) =>
   f.requiredIf
     ?.map(r => {
@@ -681,17 +698,53 @@ const rule = (f: Field) =>
     })
     .join("; ");
 
+// ---- Wrong answers in the Fill step: the PDF engine's own Check form (checkForm), shown under the box like a blank mandatory one.
+const wrongBy: Record<string, string> = {}; // question id -> what is wrong with its answer (the engine's words)
+const badMsg = () => h("span", { className: "bad-msg", role: "alert", hidden: true });
+/** A refusal said at once (a character the box does not take), until the next check. */
+function flag(f: Field, say: string) { wrongBy[f.id] = `${f.label}: ${say}`; paint(); }
+let checks = 0;
+/** Runs Check form on the answers (when a box is left, a choice made, or the Check form button pressed): red + the engine's message for each wrong answer, cleared when fixed; the amounts in words the form writes are put in their boxes. */
+async function recheck(report = false) {
+  const mine = ++checks, r = await checkForm(t, values);
+  if (mine !== checks || view !== "fill") return; // a newer check is on its way
+  const typing = document.activeElement?.closest("[data-q]")?.getAttribute("data-q"); // the box being typed in keeps what its own keys said
+  for (const k of Object.keys(wrongBy)) if (k !== typing) delete wrongBy[k];
+  for (const line of r.bad) { // "<question>: <what is wrong>", as the PDF's Check form words it
+    const named = allFields().filter(q => line.startsWith(`${q.label}: `)).sort((a, b) => b.label.length - a.label.length), top = named[0]?.label.length;
+    const f = named.filter(q => q.label.length === top).find(q => r.red.has(q.id) && !(q.id in wrongBy)) ?? named[0];
+    if (f && f.id !== typing) wrongBy[f.id] = line;
+  }
+  let moved = false;
+  for (const [id, words] of Object.entries(r.words)) if ((values[id] ?? "") !== words) {
+    moved = true;
+    if (words) values[id] = words; else delete values[id];
+    const el = document.getElementById(id) as HTMLInputElement | null;
+    if (el) el.value = words;
+  }
+  paint();
+  if (moved) { dropQr(); refresh(); }
+  if (report) $("#checkBox").replaceChildren(r.bad.length || r.missing.length
+    ? h("div", { className: "error", role: "alert" }, ...[...r.missing.map(m => `${m}: required`), ...r.bad].map(l => h("div", {}, l)))
+    : h("p", { className: "note", role: "status" }, "Check form: everything is filled in correctly."));
+}
+const panelEl = document.getElementById("panel");
+panelEl?.addEventListener("focusout", e => { if (view === "fill" && (e.target as HTMLElement).matches("input, textarea, select")) void recheck(); });
+panelEl?.addEventListener("change", e => { if (view === "fill" && (e.target as HTMLElement).matches("input[type=checkbox], input[type=radio], input[type=date], select")) void recheck(); });
+
 /** Required questions follow the answers: picking an option can make others required. Blank ones are outlined in red. */
 function paint() {
   if (view !== "fill") return;
   for (const f of t.sections.flatMap(s => s.fields)) {
     const el = document.querySelector(`[data-q="${CSS.escape(f.id)}"]`),
-      req = isRequired(f, values);
+      req = isRequired(f, values) && shownQ(f);
     if (!el) continue;
-    el.classList.toggle("missing", req && blank(f));
+    el.classList.toggle("missing", (req && blank(f)) || !!wrongBy[f.id]);
+    const say = el.querySelector<HTMLElement>(".bad-msg");
+    if (say) { say.textContent = wrongBy[f.id] ?? ""; say.hidden = !wrongBy[f.id]; }
     const on = isActive(f, values); // only answerable once what it depends on is ticked or picked
     el.classList.toggle("inactive", !on);
-    if (isFixed(t)) el.toggleAttribute("hidden", !!f.showIf?.length && !isActive({ ...f, activeIf: f.showIf }, values)); // a block the answers do not show is not drawn
+    if (ruled()) el.toggleAttribute("hidden", !shownQ(f)); // a block the answers do not show is not drawn
     el.querySelectorAll<HTMLInputElement>("input, select, textarea").forEach(i => (i.disabled = !on));
     (el.querySelector(".req") as HTMLElement).hidden = !req;
     if (f.requiredIf) el.setAttribute("title", req ? `Required because ${rule(f)}` : `Required when ${rule(f)}`);
