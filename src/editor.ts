@@ -12,7 +12,7 @@ import {
 } from "./layout";
 import {
   BUTTONS, DATE_OPS, FORMATS, KINDS, TODAY, hasOptions, locate, allFields, rulesOf, dependents, wouldCycle, uniqueId, moveField, renameField, removeField, uniqueBlockId, removeBlock,
-  cloneFields, cloneSections, lineRun, boxGroup, type Field, type Block, type Rule, type Section, type Template, type ButtonName, type Check, type DateOp,
+  cloneFields, cloneSections, lineRun, boxGroup, outsideLines, type Field, type Block, type Rule, type Section, type Template, type ButtonName, type Check, type DateOp,
   type HeaderSizes, type Spot, type Kind, type PageShape, type ShapeKind, type Values,
 } from "./model";
 import { imageUrl, putImage, storeStatus, LISTS, CAPTION_MAX, cleanButtons, cleanRule, cleanSizes, readStyle } from "./storage";
@@ -420,6 +420,22 @@ function freeSpot(f: Template, w: number, hh: number, fallbackPage: number, pin 
  *  selected question's page, else a new page; a new question gets an `at` under the lowest one of its section. */
 const widthOf = (k: Kind) => ({ text: 180, long: 260, date: 110, select: 160, radio: 220, checks: 240, check: 170 }[k]);
 const heightOf = (q: Field) => (q.kind === "long" ? 50 : q.kind === "radio" || q.kind === "checks" ? 22 : 12);
+/** A section grown (a hand-placed form) so its frame reaches `bottom` points below its top; a toast when that crosses a neighbouring section. */
+function growSection(f: Template, s: Section, bottom: number) {
+  const a = s.frame;
+  if (!a || a.h <= 0 || bottom <= a.h) return;
+  a.h = Math.ceil(bottom);
+  const o = f.sections.find(x => x !== s && x.frame && x.frame.page === a.page && x.frame.x < a.x + a.w && a.x < x.frame.x + x.frame.w && x.frame.y - x.frame.h < a.y && a.y - a.h < x.frame.y);
+  if (o) toast(`There was no room: the section grew into “${o.title || "the one below"}”. Move or resize one of them.`); // (a card cannot grow without crossing its neighbour)
+}
+/** A copy of a question (or of a box with lines: all of it) sits just under the original, clear of it, and its section grows to hold it. */
+function setBelow(f: Template, s: Section, copies: Field[]) {
+  const ats = copies.flatMap(x => (x.at ? [x.at] : []));
+  if (!ats.length) return;
+  const dy = Math.max(14, Math.max(...ats.map(a => a.y + (a.h ?? 10))) - ats[0].y + 4);
+  for (const a of ats) a.y += dy;
+  growSection(f, s, Math.max(...ats.map(a => a.y + (a.h ?? 10))) + 4);
+}
 function placeNew(f: Template) {
   f.sections.forEach((s, si) => {
     if (s.frame) return;
@@ -430,7 +446,7 @@ function placeNew(f: Template) {
     if (q.at) return;
     const low = s.fields.reduce((a, o) => (o.at ? Math.max(a, o.at.y + (o.at.h ?? 10) + 4) : a), 16), hh = q.kind === "long" ? 50 : heightOf(q);
     q.at = { x: 4, y: low, w: Math.min(widthOf(q.kind), Math.max(40, (s.frame?.w ?? 260) - 8)), ...(q.kind === "long" ? { h: 50 } : {}) };
-    if (s.frame && s.frame.h > 0 && low + hh + 4 > s.frame.h) s.frame.h = Math.ceil(low + hh + 4); // the section grows to hold it
+    growSection(f, s, low + hh + 4);
   }));
 }
 function restore(from: string[], to: string[]) {
@@ -468,7 +484,8 @@ function addField(f: Field) {
     if (!form.sections.length) form.sections.push({ title: "Details", fields: [] });
     const at = sel?.id ? locate(form, sel.id) : undefined;
     const si = at?.si ?? sel?.si ?? form.sections.length - 1;
-    form.sections[si].fields.splice(at ? at.qi + 1 : form.sections[si].fields.length, 0, f);
+    const fs = form.sections[si].fields;
+    fs.splice(at ? outsideLines(fs, at.qi + 1) : fs.length, 0, f); // (after the selected question, and after the lines of its box when it heads one)
     sel = { si, id: f.id };
   });
   focusLabel();
@@ -1036,7 +1053,7 @@ function paste(to?: { si?: number; id?: string; page?: number }) {
     const [copy, ...rest] = cloneFields(f, [c.data, ...(c.more ?? [])]).fields, at = ref.id ? locate(f, ref.id) : undefined, to_ = at?.si ?? Math.max(0, Math.min(si, f.sections.length - 1));
     const afterGroup = at ? at.qi + boxGroup(f, at.field.id).length : f.sections[to_].fields.length; // (a copy of a box with lines goes after the whole box)
     f.sections[to_].fields.splice(afterGroup, 0, copy, ...rest);
-    if (isFixed(f)) for (const x of [copy, ...rest]) if (x.at) x.at = { ...x.at, y: x.at.y + 14 }; // (a copy sits a little lower, not exactly over the original)
+    if (isFixed(f)) setBelow(f, f.sections[to_], [copy, ...rest]);
     sel = { si: to_, id: copy.id };
   });
   scrollTo(sel!.si, sel!.id);
@@ -2402,11 +2419,11 @@ function finishDrop(what: Dragged, drop: Drop | number) {
       const f = what.make() as Field;
       if (drop.at) { // inside a section of a form placed by hand: at the pointer; the section grows if the box would pass its foot
         const at = drop.at;
-        edit(form => { const s = form.sections[drop.si]; f.at = at; s.fields.splice(drop.qi, 0, f); if (s.frame && s.frame.h > 0 && at.y + (at.h ?? heightOf(f)) + 4 > s.frame.h) s.frame.h = Math.ceil(at.y + (at.h ?? heightOf(f)) + 4); sel = { si: drop.si, id: f.id }; });
+        edit(form => { const s = form.sections[drop.si]; f.at = at; s.fields.splice(outsideLines(s.fields, drop.qi), 0, f); if (s.frame && s.frame.h > 0 && at.y + (at.h ?? heightOf(f)) + 4 > s.frame.h) s.frame.h = Math.ceil(at.y + (at.h ?? heightOf(f)) + 4); sel = { si: drop.si, id: f.id }; });
       } else if (drop.free) { // bare page: a section of its own, its frame's top-left at the drop point
         const fr = drop.free, si = t().sections.length;
         edit(form => { form.sections.push({ title: "", fields: [f], frame: { page: drop.page, x: drop.x, y: drop.y + fr.h, w: fr.w, h: fr.h } }); sel = { si, id: f.id }; });
-      } else edit(form => { form.sections[drop.si].fields.splice(drop.qi, 0, f); sel = { si: drop.si, id: f.id }; });
+      } else edit(form => { const fs = form.sections[drop.si].fields; fs.splice(outsideLines(fs, drop.qi), 0, f); sel = { si: drop.si, id: f.id }; });
       focusLabel();
     }
   }
@@ -3410,7 +3427,7 @@ function duplicate() {
     if (!s.id) { f.sections.splice(s.si + 1, 0, cloneSections(f, [f.sections[s.si]])[0]); sel = { si: s.si + 1 }; return; }
     const at = locate(f, s.id)!, group = boxGroup(f, s.id), [copy, ...rest] = cloneFields(f, group).fields;
     f.sections[at.si].fields.splice(at.qi + group.length, 0, copy, ...rest);
-    if (isFixed(f)) for (const x of [copy, ...rest]) if (x.at) x.at = { ...x.at, y: x.at.y + 14 }; // (a copy sits a little lower, not exactly over the original)
+    if (isFixed(f)) setBelow(f, f.sections[at.si], [copy, ...rest]);
     sel = { si: at.si, id: copy.id };
   });
   toast(sel!.id ? `Duplicated as ${num(sel!.id)}` : `Duplicated as section ${sel!.si + 1}`);

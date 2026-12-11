@@ -382,6 +382,12 @@ export function boxGroup(t: Template, id: string): Field[] {
   const fields = t.sections[at.si].fields;
   return [at.field, ...validLines(fields, at.qi).map(i => fields.find(x => x.id === i)!)];
 }
+/** The place to insert a new question at index `qi` without landing between a box's lines: `qi`, moved past the lines of the box it falls inside (the lines belong to the question above them). */
+export function outsideLines(fields: Field[], qi: number): number {
+  const later = followerIds(fields);
+  while (qi < fields.length && later.has(fields[qi].id)) qi++;
+  return qi;
+}
 /** What "Combine into one box with lines" would take after fields[i]: the "(line N)" questions right after it, else the next question when it is a one-line text with the same width and box. */
 export function lineRun(fields: Field[], i: number): string[] {
   const f = fields[i];
