@@ -1,0 +1,663 @@
+{
+ "title": "Validation test form",
+ "note": "Every rule Check form can enforce, one per card. Each card says how to trigger it. Demo data only.",
+ "issuer": "Demo Bank Ltd · Trade Services",
+ "formCode": "Form VAL-01 · v1.0 · Dec 2026",
+ "sections": [
+  {
+   "title": "Always required",
+   "note": "Leave the box blank and press Check form: it is listed as missing. Fill it in and it clears.",
+   "fields": [
+    {
+     "id": "req_applicant_name",
+     "label": "Applicant name",
+     "kind": "text",
+     "required": true,
+     "max": 35
+    }
+   ]
+  },
+  {
+   "title": "Conditional mandatory",
+   "note": "Tick the box: the field below unlocks and becomes mandatory (red). Untick it and the field is optional and locked again.",
+   "fields": [
+    {
+     "id": "cm_amend",
+     "label": "Amend the credit terms",
+     "kind": "check"
+    },
+    {
+     "id": "cm_amend_details",
+     "label": "Details of the amendment",
+     "kind": "text",
+     "requiredIf": [
+      {
+       "field": "cm_amend",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "max": 70,
+     "cols": 12
+    }
+   ]
+  },
+  {
+   "title": "Conditional show / hide",
+   "note": "Pick Yes: the agent's name appears and is mandatory. Pick No: it is hidden, cleared and skipped by Check form.",
+   "fields": [
+    {
+     "id": "sh_agent",
+     "label": "Is a nominated agent involved?",
+     "kind": "radio",
+     "options": [
+      "Yes",
+      "No"
+     ],
+     "required": true
+    },
+    {
+     "id": "sh_agent_name",
+     "label": "Agent's name",
+     "kind": "text",
+     "required": true,
+     "showIf": [
+      {
+       "field": "sh_agent",
+       "values": [
+        "Yes"
+       ]
+      }
+     ],
+     "max": 35
+    }
+   ]
+  },
+  {
+   "title": "Conditional lock / unlock",
+   "note": "Pick Usance: the tenor box opens. Pick any other option: it is greyed out and locked (and optional).",
+   "fields": [
+    {
+     "id": "lk_terms",
+     "label": "Payment terms",
+     "kind": "radio",
+     "options": [
+      "Sight",
+      "Usance",
+      "Deferred payment"
+     ],
+     "required": true
+    },
+    {
+     "id": "lk_tenor_days",
+     "label": "Tenor in days",
+     "kind": "text",
+     "activeIf": [
+      {
+       "field": "lk_terms",
+       "values": [
+        "Usance"
+       ]
+      }
+     ],
+     "format": "number",
+     "max": 3
+    }
+   ]
+  },
+  {
+   "title": "Issuing bank: entity -> branch (as on the old Banker's Guarantee)",
+   "note": "Choose an entity, e.g. Demo Bank (China) Ltd; the Branch list changes to its branches. Change the entity and the branch is cleared. Pick OTHERS in either list and a free-text box opens and is mandatory.",
+   "fields": [
+    {
+     "id": "issuing_entity",
+     "label": "Entity",
+     "kind": "select",
+     "options": [
+      "DEMO BANK LTD",
+      "DEMO BANK (CHINA) LTD",
+      "DEMO BANK (HONG KONG) LTD",
+      "DEMO BANK LTD, INDIA",
+      "PT DEMO BANK INDONESIA",
+      "DEMO BANK (TAIWAN) LTD",
+      "OTHERS"
+     ],
+     "required": true,
+     "half": true
+    },
+    {
+     "id": "issuing_branch",
+     "label": "Branch",
+     "kind": "select",
+     "options": [
+      "DUBAI BRANCH (DEMO BANK LTD)",
+      "HONG KONG BRANCH (DEMO BANK LTD)",
+      "HO CHI MINH BRANCH (DEMO BANK LTD)",
+      "LABUAN BRANCH (DEMO BANK LTD)",
+      "LONDON BRANCH (DEMO BANK LTD)",
+      "SEOUL BRANCH (DEMO BANK LTD)",
+      "SYDNEY BRANCH (DEMO BANK LTD)",
+      "TAIPEI BRANCH (DEMO BANK LTD)",
+      "SHANGHAI BRANCH (CHINA)",
+      "BEIJING BRANCH (CHINA)",
+      "CHONGQING BRANCH (CHINA)",
+      "DONGGUAN BRANCH (CHINA)",
+      "SHANGHAI FREE TRADE ZONE SUB-BRANCH (CHINA)",
+      "GUANGZHOU BRANCH (CHINA)",
+      "HANGZHOU BRANCH (CHINA)",
+      "NANNING BRANCH (CHINA)",
+      "QINGDAO BRANCH (CHINA)",
+      "SHENZHEN BRANCH (CHINA)",
+      "SUZHOU BRANCH (CHINA)",
+      "TIANJIN BRANCH (CHINA)",
+      "XI'AN BRANCH (CHINA)",
+      "HONGKONG BRANCH (HONG KONG)",
+      "MACAU BRANCH (HONG KONG)",
+      "MUMBAI BRANCH (INDIA)",
+      "BANGALORE BRANCH (INDIA)",
+      "CHENNAI BRANCH (INDIA)",
+      "CUDDALORE BRANCH (INDIA)",
+      "KOLHAPUR BRANCH (INDIA)",
+      "KOLKATA BRANCH (INDIA)",
+      "MORADABAD BRANCH (INDIA)",
+      "NASHIK BRANCH (INDIA)",
+      "NEW DELHI BRANCH (INDIA)",
+      "PUNE BRANCH (INDIA)",
+      "SALEM BRANCH (INDIA)",
+      "SURAT BRANCH (INDIA)",
+      "JAKARTA BRANCH (INDONESIA)",
+      "MEDAN BRANCH (INDONESIA)",
+      "SURABAYA BRANCH (INDONESIA)",
+      "TAIWAN BRANCH (TAIWAN)",
+      "OTHERS"
+     ],
+     "requiredIf": [
+      {
+       "field": "issuing_entity",
+       "values": [
+        "OTHERS"
+       ],
+       "not": true
+      }
+     ],
+     "optionsBy": {
+      "field": "issuing_entity",
+      "lists": {
+       "DEMO BANK LTD": [
+        "DUBAI BRANCH (DEMO BANK LTD)",
+        "HONG KONG BRANCH (DEMO BANK LTD)",
+        "HO CHI MINH BRANCH (DEMO BANK LTD)",
+        "LABUAN BRANCH (DEMO BANK LTD)",
+        "LONDON BRANCH (DEMO BANK LTD)",
+        "SEOUL BRANCH (DEMO BANK LTD)",
+        "SYDNEY BRANCH (DEMO BANK LTD)",
+        "TAIPEI BRANCH (DEMO BANK LTD)",
+        "OTHERS"
+       ],
+       "DEMO BANK (CHINA) LTD": [
+        "SHANGHAI BRANCH (CHINA)",
+        "BEIJING BRANCH (CHINA)",
+        "CHONGQING BRANCH (CHINA)",
+        "DONGGUAN BRANCH (CHINA)",
+        "SHANGHAI FREE TRADE ZONE SUB-BRANCH (CHINA)",
+        "GUANGZHOU BRANCH (CHINA)",
+        "HANGZHOU BRANCH (CHINA)",
+        "NANNING BRANCH (CHINA)",
+        "QINGDAO BRANCH (CHINA)",
+        "SHENZHEN BRANCH (CHINA)",
+        "SUZHOU BRANCH (CHINA)",
+        "TIANJIN BRANCH (CHINA)",
+        "XI'AN BRANCH (CHINA)",
+        "OTHERS"
+       ],
+       "DEMO BANK (HONG KONG) LTD": [
+        "HONGKONG BRANCH (HONG KONG)",
+        "MACAU BRANCH (HONG KONG)",
+        "OTHERS"
+       ],
+       "DEMO BANK LTD, INDIA": [
+        "MUMBAI BRANCH (INDIA)",
+        "BANGALORE BRANCH (INDIA)",
+        "CHENNAI BRANCH (INDIA)",
+        "CUDDALORE BRANCH (INDIA)",
+        "KOLHAPUR BRANCH (INDIA)",
+        "KOLKATA BRANCH (INDIA)",
+        "MORADABAD BRANCH (INDIA)",
+        "NASHIK BRANCH (INDIA)",
+        "NEW DELHI BRANCH (INDIA)",
+        "PUNE BRANCH (INDIA)",
+        "SALEM BRANCH (INDIA)",
+        "SURAT BRANCH (INDIA)",
+        "OTHERS"
+       ],
+       "PT DEMO BANK INDONESIA": [
+        "JAKARTA BRANCH (INDONESIA)",
+        "MEDAN BRANCH (INDONESIA)",
+        "SURABAYA BRANCH (INDONESIA)",
+        "OTHERS"
+       ],
+       "DEMO BANK (TAIWAN) LTD": [
+        "TAIWAN BRANCH (TAIWAN)",
+        "OTHERS"
+       ],
+       "OTHERS": [
+        "OTHERS"
+       ]
+      }
+     },
+     "half": true
+    },
+    {
+     "id": "issuing_entity_other",
+     "label": "Entity (others)",
+     "kind": "text",
+     "half": true,
+     "requiredIf": [
+      {
+       "field": "issuing_entity",
+       "values": [
+        "OTHERS"
+       ]
+      }
+     ],
+     "max": 35,
+     "showIf": [
+      {
+       "field": "issuing_entity",
+       "values": [
+        "OTHERS"
+       ]
+      }
+     ]
+    },
+    {
+     "id": "issuing_branch_other",
+     "label": "Branch (others)",
+     "kind": "text",
+     "half": true,
+     "requiredIf": [
+      {
+       "field": "issuing_branch",
+       "values": [
+        "OTHERS"
+       ]
+      }
+     ],
+     "max": 35,
+     "showIf": [
+      {
+       "field": "issuing_branch",
+       "values": [
+        "OTHERS"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "title": "Pre-fill",
+   "note": "The handling unit is filled when the form opens (Reset form puts it back). Pick Courier or Collect: the delivery note fills itself, and you may change it. Pick a currency and type an amount: the amount in words writes itself.",
+   "fields": [
+    {
+     "id": "pf_unit",
+     "label": "Handling unit",
+     "kind": "text",
+     "default": "Demo Bank Trade Services Singapore",
+     "max": 40,
+     "cols": 12
+    },
+    {
+     "id": "pf_delivery",
+     "label": "Delivery of documents",
+     "kind": "radio",
+     "options": [
+      "Courier",
+      "Collect from branch"
+     ],
+     "required": true
+    },
+    {
+     "id": "pf_note",
+     "label": "Delivery note",
+     "kind": "text",
+     "max": 60,
+     "cols": 12,
+     "set": [
+      {
+       "when": [
+        {
+         "field": "pf_delivery",
+         "values": [
+          "Courier"
+         ]
+        }
+       ],
+       "value": "Courier to the applicant's registered address"
+      },
+      {
+       "when": [
+        {
+         "field": "pf_delivery",
+         "values": [
+          "Collect from branch"
+         ]
+        }
+       ],
+       "value": "To be collected at the branch counter"
+      }
+     ]
+    },
+    {
+     "id": "pf_ccy",
+     "label": "Currency",
+     "kind": "select",
+     "options": [
+      "SGD",
+      "USD",
+      "EUR",
+      "GBP",
+      "JPY",
+      "KWD",
+      "CNY",
+      "HKD"
+     ],
+     "half": true
+    },
+    {
+     "id": "pf_amt",
+     "label": "Amount",
+     "kind": "text",
+     "format": "amount",
+     "max": 15,
+     "half": true
+    },
+    {
+     "id": "pf_words",
+     "label": "Amount in words",
+     "kind": "text",
+     "words": [
+      "pf_amt",
+      "pf_ccy"
+     ],
+     "cols": 12
+    }
+   ]
+  },
+  {
+   "title": "Fewest and most characters",
+   "note": "Type 3 characters and press Check form: it needs at least 5. The box stops you at 20.",
+   "fields": [
+    {
+     "id": "ch_ref",
+     "label": "Reference (5 to 20 characters)",
+     "kind": "text",
+     "min": 5,
+     "max": 20,
+     "required": true
+    }
+   ]
+  },
+  {
+   "title": "Numbers only / letters only / letters and numbers",
+   "note": "Try typing the wrong kind of character: the box refuses it. Letters turn into capitals.",
+   "fields": [
+    {
+     "id": "ch_num",
+     "label": "Contact number (numbers only)",
+     "kind": "text",
+     "format": "number",
+     "max": 15,
+     "half": true
+    },
+    {
+     "id": "ch_let",
+     "label": "Short name (letters only)",
+     "kind": "text",
+     "format": "letters",
+     "max": 20,
+     "half": true
+    },
+    {
+     "id": "ch_alnum",
+     "label": "Customer code (letters and numbers)",
+     "kind": "text",
+     "format": "alnum",
+     "max": 16,
+     "half": true
+    }
+   ]
+  },
+  {
+   "title": "Enforce SWIFT character set",
+   "note": "Type a character such as # & @ % or a bank-style symbol: it is refused and named. Only letters, digits, space and / - ? : ( ) . , ' + are allowed.",
+   "fields": [
+    {
+     "id": "ch_swift",
+     "label": "Goods description",
+     "kind": "long",
+     "swiftSet": true,
+     "max": 200,
+     "height": 60
+    }
+   ]
+  },
+  {
+   "title": "Shared limit",
+   "note": "The two lines together may hold at most 40 characters. Type 30 in the first, then try 15 in the second: it stops at 10.",
+   "fields": [
+    {
+     "id": "ch_port",
+     "label": "Port of loading",
+     "kind": "text",
+     "max": 35,
+     "with": "ch_port_2",
+     "total": 40,
+     "half": true
+    },
+    {
+     "id": "ch_port_2",
+     "label": "Port of loading (line 2)",
+     "kind": "text",
+     "max": 35,
+     "with": "ch_port",
+     "total": 40,
+     "half": true
+    }
+   ]
+  },
+  {
+   "title": "Type here only after answering another",
+   "note": "The address box is locked while the beneficiary's name is blank. Empty the name again and the address is cleared.",
+   "fields": [
+    {
+     "id": "nd_bene",
+     "label": "Beneficiary name",
+     "kind": "text",
+     "max": 35,
+     "half": true
+    },
+    {
+     "id": "nd_addr",
+     "label": "Beneficiary address",
+     "kind": "text",
+     "max": 35,
+     "needs": "nd_bene",
+     "half": true
+    }
+   ]
+  },
+  {
+   "title": "Currency amount",
+   "note": "Pick a currency and type an amount. Try JPY with 1.5 (refused: no decimals), KWD with 1.234 (fine: 3 decimals) and USD with 1.234 (refused: only 2).",
+   "fields": [
+    {
+     "id": "cur_ccy",
+     "label": "Currency",
+     "kind": "select",
+     "options": [
+      "SGD",
+      "USD",
+      "EUR",
+      "GBP",
+      "JPY",
+      "KWD",
+      "CNY",
+      "HKD"
+     ],
+     "required": true,
+     "half": true
+    },
+    {
+     "id": "cur_amt",
+     "label": "Amount",
+     "kind": "text",
+     "currency": "cur_ccy",
+     "needs": "cur_ccy",
+     "required": true,
+     "max": 18,
+     "half": true
+    }
+   ]
+  },
+  {
+   "title": "Date order",
+   "note": "Make the latest shipment date earlier than the application date, or the expiry date earlier than the latest shipment: Check form reports it.",
+   "fields": [
+    {
+     "id": "dt_app",
+     "label": "Application date",
+     "kind": "date",
+     "required": true,
+     "half": true
+    },
+    {
+     "id": "dt_ship",
+     "label": "Latest shipment date",
+     "kind": "date",
+     "required": true,
+     "half": true
+    },
+    {
+     "id": "dt_exp",
+     "label": "Expiry date",
+     "kind": "date",
+     "required": true,
+     "half": true
+    }
+   ]
+  },
+  {
+   "title": "Not before today",
+   "note": "Pick a date in the past: Check form reports that it must be today or later.",
+   "fields": [
+    {
+     "id": "dt_deliver",
+     "label": "Delivery date (today or later)",
+     "kind": "date"
+    }
+   ]
+  },
+  {
+   "title": "One date strictly before another",
+   "note": "The issue date must be before the maturity date; the same day is also reported.",
+   "fields": [
+    {
+     "id": "dt_issue",
+     "label": "Issue date",
+     "kind": "date",
+     "half": true
+    },
+    {
+     "id": "dt_mature",
+     "label": "Maturity date",
+     "kind": "date",
+     "half": true
+    }
+   ]
+  },
+  {
+   "title": "SWIFT BIC",
+   "note": "Type letters in lower case: they turn into capitals. 8 characters (DEMOSGSG) or 11 (DEMOSGSGXXX) pass; ABC fails.",
+   "fields": [
+    {
+     "id": "bic",
+     "label": "Advising bank SWIFT BIC",
+     "kind": "text",
+     "format": "swift",
+     "max": 11
+    }
+   ]
+  },
+  {
+   "title": "At least one of",
+   "note": "Leave both blank and press Check form: both are listed. Answer either one and neither is reported.",
+   "fields": [
+    {
+     "id": "oo_phone",
+     "label": "Contact phone",
+     "kind": "text",
+     "required": true,
+     "oneOf": [
+      "oo_phone",
+      "oo_email"
+     ],
+     "format": "phone",
+     "max": 20,
+     "half": true
+    },
+    {
+     "id": "oo_email",
+     "label": "Contact email",
+     "kind": "text",
+     "required": true,
+     "oneOf": [
+      "oo_phone",
+      "oo_email"
+     ],
+     "max": 60,
+     "half": true
+    }
+   ]
+  },
+  {
+   "title": "Not available yet",
+   "note": "Studio cannot do these yet. Add / remove rows (repeating lines such as extra goods rows). Add a supplementary form in the Fill step (works in the OBC / EBLC PDF only).",
+   "fields": []
+  }
+ ],
+ "checks": [
+  {
+   "t": "order",
+   "a": "dt_ship",
+   "b": "dt_app",
+   "s": 0,
+   "m": "Latest shipment date cannot be earlier than the application date."
+  },
+  {
+   "t": "order",
+   "a": "dt_exp",
+   "b": "dt_ship",
+   "s": 0,
+   "m": "Expiry date cannot be earlier than the latest shipment date."
+  },
+  {
+   "t": "cmp",
+   "a": "dt_deliver",
+   "b": "@today",
+   "op": "ge",
+   "m": "Delivery date must be today or later."
+  },
+  {
+   "t": "cmp",
+   "a": "dt_issue",
+   "b": "dt_mature",
+   "op": "lt",
+   "m": "Issue date must be before the maturity date."
+  }
+ ],
+ "profile": {
+  "preset": "soft"
+ }
+}

@@ -434,6 +434,16 @@ const STORY = "Steel fittings for Pier 3 refurbishment, contract HDA/2026/114";
 
 /** Plausible answers for any form, so every bank form can be tried end to end. The simple guarantee keeps its own. */
 export function sampleFor(t: Template): Values {
+  if (t.title === "Validation test form") { // the Validation test form (src/designs/validation-test.json): a valid set, easy to break one rule at a time
+    return {
+      req_applicant_name: "Tan Engineering Pte Ltd", cm_amend: false, sh_agent: "Yes", sh_agent_name: "Lim Trading Agency", lk_terms: "Usance", lk_tenor_days: "90",
+      issuing_entity: "DEMO BANK (CHINA) LTD", issuing_branch: "SHANGHAI BRANCH (CHINA)", pf_unit: "Demo Bank Trade Services Singapore", pf_delivery: "Courier",
+      pf_note: "Courier to the applicant's registered address", pf_ccy: "USD", pf_amt: "12,500.00", ch_ref: "REF-2026-0042", ch_num: "61234567", ch_let: "TANENG", ch_alnum: "CUST2026A1",
+      ch_swift: "500 MT hot-rolled steel coils, as per proforma invoice PI-2026-118.", ch_port: "Shanghai Port", ch_port_2: "Yangshan Terminal", nd_bene: "Shanghai Eastern Steel", nd_addr: "88 Pudong Avenue",
+      cur_ccy: "USD", cur_amt: "1,250.50", dt_app: day(0), dt_ship: day(30), dt_exp: day(60), dt_deliver: day(7), dt_issue: day(0), dt_mature: day(90),
+      bic: "DEMOSGSG", oo_phone: "+65 6123 4567",
+    };
+  }
   if (t.title === LC.template.title) {
     // only the boxes this form has (the basic LC has one place box per side and no Town / Country / name lines)
     const ids = new Set(t.sections.flatMap(s => s.fields.map(f => f.id)));

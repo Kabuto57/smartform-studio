@@ -19,6 +19,7 @@ import type { Profile } from "./model";
 import DATA from "./smartforms.json";
 import LC_ORIGINAL from "./designs/lc-original.json";
 import LC_COMPACT_A from "./designs/lc-compact-a.json";
+import VALIDATION_TEST from "./designs/validation-test.json";
 
 // ===== from src/canvas/versions.ts ==============================================================================
 
@@ -568,9 +569,11 @@ export const LOCAL_WARNING = "This form holds bank content: keep it on this comp
 /** Designs published with the site (read-only like the smart forms; edits stay in the browser). lc-original.json is a committed file, so the build never reads local/. */
 const LC_ORIGINAL_FORM = cleanForm(LC_ORIGINAL); // cleaned once at load, so the menu path and the picker both use the cleaned form
 const LC_COMPACT_A_FORM = cleanForm(LC_COMPACT_A);
+const VALIDATION_TEST_FORM = cleanForm(VALIDATION_TEST);
 export const DESIGNS: { file: string; label: string; form: Template }[] = [
   { file: "design:lc-original", label: `${LC_ORIGINAL_FORM.title} (Original Design but with QR Code)`, form: LC_ORIGINAL_FORM },
   { file: "design:lc-compact-a", label: `${LC_COMPACT_A_FORM.title} (LC compact, design A: soft cards)`, form: LC_COMPACT_A_FORM },
+  { file: "design:validation-test", label: "Validation test form (every rule)", form: VALIDATION_TEST_FORM },
 ];
 /** A Local form carries its pictures inside the file (`src`, base64, on the logo and on image blocks): store each picture and refer to it by its hash, as an uploaded one is.
  *  `kept` (optional) remembers each picture's base64 by hash, so Save as default can write the file's own bytes back. */
