@@ -1,0 +1,7198 @@
+{
+ "title": "Irrevocable Documentary Credit Application",
+ "note": "",
+ "pages": 2,
+ "issuer": "Demo Bank Ltd · Trade Services · Singapore",
+ "formCode": "Form LC-02 · v1.0 · Dec 2026",
+ "sections": [
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "application_date",
+     "label": "Date",
+     "kind": "date",
+     "required": true,
+     "line": true,
+     "default": "today",
+     "dateShow": true,
+     "ask": "Date",
+     "at": {
+      "x": 0,
+      "y": 1,
+      "w": 84,
+      "lab": 28
+     }
+    }
+   ],
+   "frame": {
+    "page": 0,
+    "x": 484,
+    "y": 820.89,
+    "w": 87,
+    "h": 14
+   }
+  },
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "mode_of_advising",
+     "label": " ",
+     "kind": "radio",
+     "options": [
+      "Full Swift",
+      "Registered Airmail",
+      "Airmail with Brief Swift",
+      "Courier Service",
+      "Courier Service with Brief Swift"
+     ],
+     "default": "Full Swift",
+     "ask": "Mode of Advising",
+     "required": true,
+     "at": {
+      "x": 61.23,
+      "y": 2.6,
+      "w": 540
+     },
+     "spots": [
+      [
+       17.95,
+       -2.1
+      ],
+      [
+       81.37,
+       -2.1
+      ],
+      [
+       175.63,
+       -2.1
+      ],
+      [
+       282.81,
+       -2.1
+      ],
+      [
+       367.48,
+       -2.1
+      ]
+     ]
+    }
+   ],
+   "frame": {
+    "page": 0,
+    "x": 24,
+    "y": 787.89,
+    "w": 547,
+    "h": 15
+   }
+  },
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "applicant_name",
+     "label": "Name",
+     "kind": "text",
+     "max": 35,
+     "required": true,
+     "ask": "Applicant Name",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 13,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "applicant_name_2",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "ask": "Applicant name (line 2)",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 23,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "applicant_name_3",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "ask": "Applicant name (line 3)",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 33,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "applicant_name_4",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "ask": "Applicant name (line 4)",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 43,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "Applicant_Address_1",
+     "label": "Address",
+     "kind": "text",
+     "max": 35,
+     "required": true,
+     "ask": "Applicant Address",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 55,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "Applicant_Address_2",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "ask": "Applicant Address (line 2)",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 65,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "Applicant_Address_3",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "ask": "Applicant Address (line 3)",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 75,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "Applicant_Address_4",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "ask": "Applicant Address (line 4)",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 85,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "applicant_postal_code",
+     "label": "Postal code",
+     "kind": "text",
+     "max": 16,
+     "ask": "Applicant postal code",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 97,
+      "w": 143,
+      "lab": 73
+     }
+    },
+    {
+     "id": "applicant_town",
+     "label": "Town",
+     "kind": "text",
+     "max": 35,
+     "required": true,
+     "ask": "Applicant town",
+     "line": true,
+     "at": {
+      "x": 160,
+      "y": 97,
+      "w": 99,
+      "lab": 33.11
+     }
+    },
+    {
+     "id": "applicant_country",
+     "label": "Country",
+     "kind": "select",
+     "options": [
+      "AD",
+      "AE",
+      "AF",
+      "AG",
+      "AI",
+      "AL",
+      "AM",
+      "AO",
+      "AQ",
+      "AR",
+      "AS",
+      "AT",
+      "AU",
+      "AW",
+      "AX",
+      "AZ",
+      "BA",
+      "BB",
+      "BD",
+      "BE",
+      "BF",
+      "BG",
+      "BH",
+      "BI",
+      "BJ",
+      "BL",
+      "BM",
+      "BN",
+      "BO",
+      "BQ",
+      "BR",
+      "BS",
+      "BT",
+      "BV",
+      "BW",
+      "BY",
+      "BZ",
+      "CA",
+      "CC",
+      "CD",
+      "CF",
+      "CG",
+      "CH",
+      "CI",
+      "CK",
+      "CL",
+      "CM",
+      "CN",
+      "CO",
+      "CR",
+      "CU",
+      "CV",
+      "CW",
+      "CX",
+      "CY",
+      "CZ",
+      "DE",
+      "DJ",
+      "DK",
+      "DM",
+      "DO",
+      "DZ",
+      "EC",
+      "EE",
+      "EG",
+      "EH",
+      "ER",
+      "ES",
+      "ET",
+      "FI",
+      "FJ",
+      "FK",
+      "FM",
+      "FO",
+      "FR",
+      "GA",
+      "GB",
+      "GD",
+      "GE",
+      "GF",
+      "GG",
+      "GH",
+      "GI",
+      "GL",
+      "GM",
+      "GN",
+      "GP",
+      "GQ",
+      "GR",
+      "GS",
+      "GT",
+      "GU",
+      "GW",
+      "GY",
+      "HK",
+      "HM",
+      "HN",
+      "HR",
+      "HT",
+      "HU",
+      "ID",
+      "IE",
+      "IL",
+      "IM",
+      "IN",
+      "IO",
+      "IQ",
+      "IR",
+      "IS",
+      "IT",
+      "JE",
+      "JM",
+      "JO",
+      "JP",
+      "KE",
+      "KG",
+      "KH",
+      "KI",
+      "KM",
+      "KN",
+      "KP",
+      "KR",
+      "KW",
+      "KY",
+      "KZ",
+      "LA",
+      "LB",
+      "LC",
+      "LI",
+      "LK",
+      "LR",
+      "LS",
+      "LT",
+      "LU",
+      "LV",
+      "LY",
+      "MA",
+      "MC",
+      "MD",
+      "ME",
+      "MF",
+      "MG",
+      "MH",
+      "MK",
+      "ML",
+      "MM",
+      "MN",
+      "MO",
+      "MP",
+      "MQ",
+      "MR",
+      "MS",
+      "MT",
+      "MU",
+      "MV",
+      "MW",
+      "MX",
+      "MY",
+      "MZ",
+      "NA",
+      "NC",
+      "NE",
+      "NF",
+      "NG",
+      "NI",
+      "NL",
+      "NO",
+      "NP",
+      "NR",
+      "NU",
+      "NZ",
+      "OM",
+      "PA",
+      "PE",
+      "PF",
+      "PG",
+      "PH",
+      "PK",
+      "PL",
+      "PM",
+      "PN",
+      "PR",
+      "PS",
+      "PT",
+      "PW",
+      "PY",
+      "QA",
+      "RE",
+      "RO",
+      "RS",
+      "RU",
+      "RW",
+      "SA",
+      "SB",
+      "SC",
+      "SD",
+      "SE",
+      "SG",
+      "SH",
+      "SI",
+      "SJ",
+      "SK",
+      "SL",
+      "SM",
+      "SN",
+      "SO",
+      "SR",
+      "SS",
+      "ST",
+      "SV",
+      "SX",
+      "SY",
+      "SZ",
+      "TC",
+      "TD",
+      "TF",
+      "TG",
+      "TH",
+      "TJ",
+      "TK",
+      "TL",
+      "TM",
+      "TN",
+      "TO",
+      "TR",
+      "TT",
+      "TV",
+      "TW",
+      "TZ",
+      "UA",
+      "UG",
+      "UM",
+      "US",
+      "UY",
+      "UZ",
+      "VA",
+      "VC",
+      "VE",
+      "VG",
+      "VI",
+      "VN",
+      "VU",
+      "WF",
+      "WS",
+      "YE",
+      "YT",
+      "ZA",
+      "ZM",
+      "ZW"
+     ],
+     "required": true,
+     "ask": "Applicant country",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 109,
+      "w": 143,
+      "lab": 73
+     }
+    },
+    {
+     "id": "contact_name",
+     "label": "Name",
+     "kind": "text",
+     "max": 35,
+     "required": true,
+     "ask": "Contact Party: Name",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 133,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "contact_tel",
+     "label": "Tel no",
+     "kind": "text",
+     "max": 15,
+     "required": true,
+     "ask": "Contact Party: Tel No",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 145,
+      "w": 143,
+      "lab": 73
+     }
+    },
+    {
+     "id": "contact_fax",
+     "label": "Fax no",
+     "kind": "text",
+     "max": 15,
+     "ask": "Contact Party: Fax No",
+     "line": true,
+     "at": {
+      "x": 160,
+      "y": 145,
+      "w": 99,
+      "lab": 30.4
+     }
+    }
+   ],
+   "frame": {
+    "page": 0,
+    "x": 24,
+    "y": 769.89,
+    "w": 268,
+    "h": 160
+   }
+  },
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "third_party_name",
+     "label": "Name",
+     "kind": "text",
+     "max": 35,
+     "ask": "3rd party: Name",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 13,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "third_party_name_2",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "ask": "3rd party: Name (line 2)",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 23,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "third_party_name_3",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "ask": "3rd party: Name (line 3)",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 33,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "third_party_name_4",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "ask": "3rd party: Name (line 4)",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 43,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "third_party_address_1",
+     "label": "Address",
+     "kind": "text",
+     "max": 35,
+     "ask": "3rd party: Address",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 55,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "third_party_address_2",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "ask": "3rd party: Address (line 2)",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 65,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "third_party_address_3",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "ask": "3rd party: Address (line 3)",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 75,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "third_party_address_4",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "ask": "3rd party: Address (line 4)",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 85,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "third_party_postal_code",
+     "label": "Postal code",
+     "kind": "text",
+     "max": 16,
+     "ask": "3rd party: postal code",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 97,
+      "w": 143,
+      "lab": 73
+     }
+    },
+    {
+     "id": "third_party_town",
+     "label": "Town",
+     "kind": "text",
+     "max": 35,
+     "ask": "3rd party: town",
+     "line": true,
+     "at": {
+      "x": 160,
+      "y": 97,
+      "w": 99,
+      "lab": 26.11
+     }
+    },
+    {
+     "id": "third_party_country",
+     "label": "Country",
+     "kind": "select",
+     "options": [
+      "AD",
+      "AE",
+      "AF",
+      "AG",
+      "AI",
+      "AL",
+      "AM",
+      "AO",
+      "AQ",
+      "AR",
+      "AS",
+      "AT",
+      "AU",
+      "AW",
+      "AX",
+      "AZ",
+      "BA",
+      "BB",
+      "BD",
+      "BE",
+      "BF",
+      "BG",
+      "BH",
+      "BI",
+      "BJ",
+      "BL",
+      "BM",
+      "BN",
+      "BO",
+      "BQ",
+      "BR",
+      "BS",
+      "BT",
+      "BV",
+      "BW",
+      "BY",
+      "BZ",
+      "CA",
+      "CC",
+      "CD",
+      "CF",
+      "CG",
+      "CH",
+      "CI",
+      "CK",
+      "CL",
+      "CM",
+      "CN",
+      "CO",
+      "CR",
+      "CU",
+      "CV",
+      "CW",
+      "CX",
+      "CY",
+      "CZ",
+      "DE",
+      "DJ",
+      "DK",
+      "DM",
+      "DO",
+      "DZ",
+      "EC",
+      "EE",
+      "EG",
+      "EH",
+      "ER",
+      "ES",
+      "ET",
+      "FI",
+      "FJ",
+      "FK",
+      "FM",
+      "FO",
+      "FR",
+      "GA",
+      "GB",
+      "GD",
+      "GE",
+      "GF",
+      "GG",
+      "GH",
+      "GI",
+      "GL",
+      "GM",
+      "GN",
+      "GP",
+      "GQ",
+      "GR",
+      "GS",
+      "GT",
+      "GU",
+      "GW",
+      "GY",
+      "HK",
+      "HM",
+      "HN",
+      "HR",
+      "HT",
+      "HU",
+      "ID",
+      "IE",
+      "IL",
+      "IM",
+      "IN",
+      "IO",
+      "IQ",
+      "IR",
+      "IS",
+      "IT",
+      "JE",
+      "JM",
+      "JO",
+      "JP",
+      "KE",
+      "KG",
+      "KH",
+      "KI",
+      "KM",
+      "KN",
+      "KP",
+      "KR",
+      "KW",
+      "KY",
+      "KZ",
+      "LA",
+      "LB",
+      "LC",
+      "LI",
+      "LK",
+      "LR",
+      "LS",
+      "LT",
+      "LU",
+      "LV",
+      "LY",
+      "MA",
+      "MC",
+      "MD",
+      "ME",
+      "MF",
+      "MG",
+      "MH",
+      "MK",
+      "ML",
+      "MM",
+      "MN",
+      "MO",
+      "MP",
+      "MQ",
+      "MR",
+      "MS",
+      "MT",
+      "MU",
+      "MV",
+      "MW",
+      "MX",
+      "MY",
+      "MZ",
+      "NA",
+      "NC",
+      "NE",
+      "NF",
+      "NG",
+      "NI",
+      "NL",
+      "NO",
+      "NP",
+      "NR",
+      "NU",
+      "NZ",
+      "OM",
+      "PA",
+      "PE",
+      "PF",
+      "PG",
+      "PH",
+      "PK",
+      "PL",
+      "PM",
+      "PN",
+      "PR",
+      "PS",
+      "PT",
+      "PW",
+      "PY",
+      "QA",
+      "RE",
+      "RO",
+      "RS",
+      "RU",
+      "RW",
+      "SA",
+      "SB",
+      "SC",
+      "SD",
+      "SE",
+      "SG",
+      "SH",
+      "SI",
+      "SJ",
+      "SK",
+      "SL",
+      "SM",
+      "SN",
+      "SO",
+      "SR",
+      "SS",
+      "ST",
+      "SV",
+      "SX",
+      "SY",
+      "SZ",
+      "TC",
+      "TD",
+      "TF",
+      "TG",
+      "TH",
+      "TJ",
+      "TK",
+      "TL",
+      "TM",
+      "TN",
+      "TO",
+      "TR",
+      "TT",
+      "TV",
+      "TW",
+      "TZ",
+      "UA",
+      "UG",
+      "UM",
+      "US",
+      "UY",
+      "UZ",
+      "VA",
+      "VC",
+      "VE",
+      "VG",
+      "VI",
+      "VN",
+      "VU",
+      "WF",
+      "WS",
+      "YE",
+      "YT",
+      "ZA",
+      "ZM",
+      "ZW"
+     ],
+     "ask": "3rd party: country",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 109,
+      "w": 143,
+      "lab": 73
+     }
+    }
+   ],
+   "frame": {
+    "page": 0,
+    "x": 24,
+    "y": 607.39,
+    "w": 268,
+    "h": 124
+   }
+  },
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "Beneficiary_Name",
+     "label": "Name",
+     "kind": "text",
+     "max": 45,
+     "required": true,
+     "ask": "Beneficiary's Name",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 13,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "Beneficiary_Name_2",
+     "label": "",
+     "kind": "text",
+     "max": 45,
+     "ask": "Beneficiary's Name (line 2)",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 23,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "Beneficiary_Name_3",
+     "label": "",
+     "kind": "text",
+     "max": 45,
+     "ask": "Beneficiary's Name (line 3)",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 33,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "Beneficiary_Name_4",
+     "label": "",
+     "kind": "text",
+     "max": 45,
+     "ask": "Beneficiary's Name (line 4)",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 43,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "Beneficiary_Address_1",
+     "label": "Address",
+     "kind": "text",
+     "max": 35,
+     "required": true,
+     "ask": "Beneficiary's Address",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 55,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "Beneficiary_Address_2",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "ask": "Beneficiary's Address (line 2)",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 65,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "Beneficiary_Address_3",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "ask": "Beneficiary's Address (line 3)",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 75,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "Beneficiary_Address_4",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "ask": "Beneficiary's Address (line 4)",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 85,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "Beneficiary_Postal_Code",
+     "label": "Postal code",
+     "kind": "text",
+     "max": 16,
+     "ask": "Beneficiary's postal code",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 97,
+      "w": 143,
+      "lab": 73
+     }
+    },
+    {
+     "id": "Beneficiary_Town",
+     "label": "Town",
+     "kind": "text",
+     "max": 35,
+     "ask": "Beneficiary's town",
+     "line": true,
+     "at": {
+      "x": 160,
+      "y": 97,
+      "w": 99,
+      "lab": 26.11
+     }
+    },
+    {
+     "id": "Beneficiary_Country",
+     "label": "Country",
+     "kind": "select",
+     "options": [
+      "AD",
+      "AE",
+      "AF",
+      "AG",
+      "AI",
+      "AL",
+      "AM",
+      "AO",
+      "AQ",
+      "AR",
+      "AS",
+      "AT",
+      "AU",
+      "AW",
+      "AX",
+      "AZ",
+      "BA",
+      "BB",
+      "BD",
+      "BE",
+      "BF",
+      "BG",
+      "BH",
+      "BI",
+      "BJ",
+      "BL",
+      "BM",
+      "BN",
+      "BO",
+      "BQ",
+      "BR",
+      "BS",
+      "BT",
+      "BV",
+      "BW",
+      "BY",
+      "BZ",
+      "CA",
+      "CC",
+      "CD",
+      "CF",
+      "CG",
+      "CH",
+      "CI",
+      "CK",
+      "CL",
+      "CM",
+      "CN",
+      "CO",
+      "CR",
+      "CU",
+      "CV",
+      "CW",
+      "CX",
+      "CY",
+      "CZ",
+      "DE",
+      "DJ",
+      "DK",
+      "DM",
+      "DO",
+      "DZ",
+      "EC",
+      "EE",
+      "EG",
+      "EH",
+      "ER",
+      "ES",
+      "ET",
+      "FI",
+      "FJ",
+      "FK",
+      "FM",
+      "FO",
+      "FR",
+      "GA",
+      "GB",
+      "GD",
+      "GE",
+      "GF",
+      "GG",
+      "GH",
+      "GI",
+      "GL",
+      "GM",
+      "GN",
+      "GP",
+      "GQ",
+      "GR",
+      "GS",
+      "GT",
+      "GU",
+      "GW",
+      "GY",
+      "HK",
+      "HM",
+      "HN",
+      "HR",
+      "HT",
+      "HU",
+      "ID",
+      "IE",
+      "IL",
+      "IM",
+      "IN",
+      "IO",
+      "IQ",
+      "IR",
+      "IS",
+      "IT",
+      "JE",
+      "JM",
+      "JO",
+      "JP",
+      "KE",
+      "KG",
+      "KH",
+      "KI",
+      "KM",
+      "KN",
+      "KP",
+      "KR",
+      "KW",
+      "KY",
+      "KZ",
+      "LA",
+      "LB",
+      "LC",
+      "LI",
+      "LK",
+      "LR",
+      "LS",
+      "LT",
+      "LU",
+      "LV",
+      "LY",
+      "MA",
+      "MC",
+      "MD",
+      "ME",
+      "MF",
+      "MG",
+      "MH",
+      "MK",
+      "ML",
+      "MM",
+      "MN",
+      "MO",
+      "MP",
+      "MQ",
+      "MR",
+      "MS",
+      "MT",
+      "MU",
+      "MV",
+      "MW",
+      "MX",
+      "MY",
+      "MZ",
+      "NA",
+      "NC",
+      "NE",
+      "NF",
+      "NG",
+      "NI",
+      "NL",
+      "NO",
+      "NP",
+      "NR",
+      "NU",
+      "NZ",
+      "OM",
+      "PA",
+      "PE",
+      "PF",
+      "PG",
+      "PH",
+      "PK",
+      "PL",
+      "PM",
+      "PN",
+      "PR",
+      "PS",
+      "PT",
+      "PW",
+      "PY",
+      "QA",
+      "RE",
+      "RO",
+      "RS",
+      "RU",
+      "RW",
+      "SA",
+      "SB",
+      "SC",
+      "SD",
+      "SE",
+      "SG",
+      "SH",
+      "SI",
+      "SJ",
+      "SK",
+      "SL",
+      "SM",
+      "SN",
+      "SO",
+      "SR",
+      "SS",
+      "ST",
+      "SV",
+      "SX",
+      "SY",
+      "SZ",
+      "TC",
+      "TD",
+      "TF",
+      "TG",
+      "TH",
+      "TJ",
+      "TK",
+      "TL",
+      "TM",
+      "TN",
+      "TO",
+      "TR",
+      "TT",
+      "TV",
+      "TW",
+      "TZ",
+      "UA",
+      "UG",
+      "UM",
+      "US",
+      "UY",
+      "UZ",
+      "VA",
+      "VC",
+      "VE",
+      "VG",
+      "VI",
+      "VN",
+      "VU",
+      "WF",
+      "WS",
+      "YE",
+      "YT",
+      "ZA",
+      "ZM",
+      "ZW"
+     ],
+     "ask": "Beneficiary's country",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 109,
+      "w": 143,
+      "lab": 73
+     }
+    },
+    {
+     "id": "Beneficiary_Contact",
+     "label": "Contact person",
+     "kind": "text",
+     "max": 35,
+     "ask": "Beneficiary: Contact Person",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 121,
+      "w": 253,
+      "lab": 73
+     }
+    },
+    {
+     "id": "Beneficiary_Tel",
+     "label": "Tel no",
+     "kind": "text",
+     "max": 15,
+     "ask": "Beneficiary: Tel No",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 133,
+      "w": 143,
+      "lab": 73
+     }
+    },
+    {
+     "id": "Beneficiary_Fax",
+     "label": "Fax no",
+     "kind": "text",
+     "max": 15,
+     "ask": "Beneficiary: Fax No",
+     "line": true,
+     "at": {
+      "x": 160,
+      "y": 133,
+      "w": 99,
+      "lab": 30.4
+     }
+    }
+   ],
+   "frame": {
+    "page": 0,
+    "x": 24,
+    "y": 480.89,
+    "w": 268,
+    "h": 159.5
+   }
+  },
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "dc_no",
+     "label": "DC no",
+     "kind": "text",
+     "line": true,
+     "ask": "DC No",
+     "at": {
+      "x": 6,
+      "y": 13,
+      "w": 123,
+      "lab": 33
+     }
+    },
+    {
+     "id": "bank_code",
+     "label": "Bank code",
+     "kind": "text",
+     "line": true,
+     "ask": "Bank Code",
+     "at": {
+      "x": 144,
+      "y": 13,
+      "w": 120,
+      "lab": 39
+     }
+    }
+   ],
+   "frame": {
+    "page": 0,
+    "x": 298,
+    "y": 769.89,
+    "w": 273,
+    "h": 28
+   }
+  },
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "Advising_Bank_Name",
+     "label": "Name",
+     "kind": "text",
+     "max": 35,
+     "ask": "Advising Bank: Name",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 21,
+      "w": 258,
+      "lab": 43
+     }
+    },
+    {
+     "id": "Advising_Bank_Address_1",
+     "label": "Address",
+     "kind": "text",
+     "max": 35,
+     "ask": "Advising Bank: Address",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 33,
+      "w": 258,
+      "lab": 43
+     }
+    },
+    {
+     "id": "Advising_Bank_Address_2",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "ask": "Advising Bank: Address (line 2)",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 43,
+      "w": 258,
+      "lab": 43
+     }
+    },
+    {
+     "id": "Advising_Bank_Address_3",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "ask": "Advising Bank: Address (line 3)",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 53,
+      "w": 258,
+      "lab": 43
+     }
+    }
+   ],
+   "frame": {
+    "page": 0,
+    "x": 298,
+    "y": 739.39,
+    "w": 273,
+    "h": 68
+   }
+  },
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "currency",
+     "label": "Currency",
+     "kind": "select",
+     "options": [
+      "SGD",
+      "USD",
+      "EUR",
+      "GBP",
+      "JPY",
+      "CNY",
+      "HKD",
+      "AUD",
+      "NZD",
+      "CAD",
+      "CHF",
+      "MYR",
+      "IDR",
+      "THB",
+      "INR",
+      "KRW",
+      "TWD",
+      "PHP",
+      "VND",
+      "AED",
+      "SAR",
+      "AFN",
+      "ALL",
+      "AMD",
+      "ANG",
+      "AOA",
+      "ARS",
+      "AWG",
+      "AZN",
+      "BAM",
+      "BBD",
+      "BDT",
+      "BGN",
+      "BHD",
+      "BIF",
+      "BMD",
+      "BND",
+      "BOB",
+      "BRL",
+      "BSD",
+      "BTN",
+      "BWP",
+      "BYN",
+      "BZD",
+      "CDF",
+      "CLP",
+      "COP",
+      "CRC",
+      "CUC",
+      "CUP",
+      "CVE",
+      "CZK",
+      "DJF",
+      "DKK",
+      "DOP",
+      "DZD",
+      "EGP",
+      "ERN",
+      "ETB",
+      "FJD",
+      "FKP",
+      "GEL",
+      "GHS",
+      "GIP",
+      "GMD",
+      "GNF",
+      "GTQ",
+      "GYD",
+      "HNL",
+      "HRK",
+      "HTG",
+      "HUF",
+      "ILS",
+      "IQD",
+      "IRR",
+      "ISK",
+      "JMD",
+      "JOD",
+      "KES",
+      "KGS",
+      "KHR",
+      "KMF",
+      "KPW",
+      "KWD",
+      "KYD",
+      "KZT",
+      "LAK",
+      "LBP",
+      "LKR",
+      "LRD",
+      "LSL",
+      "LYD",
+      "MAD",
+      "MDL",
+      "MGA",
+      "MKD",
+      "MMK",
+      "MNT",
+      "MOP",
+      "MRU",
+      "MUR",
+      "MVR",
+      "MWK",
+      "MXN",
+      "MZN",
+      "NAD",
+      "NGN",
+      "NIO",
+      "NOK",
+      "NPR",
+      "OMR",
+      "PAB",
+      "PEN",
+      "PGK",
+      "PKR",
+      "PLN",
+      "PYG",
+      "QAR",
+      "RON",
+      "RSD",
+      "RUB",
+      "RWF",
+      "SBD",
+      "SCR",
+      "SDG",
+      "SEK",
+      "SHP",
+      "SLE",
+      "SOS",
+      "SRD",
+      "SSP",
+      "STN",
+      "SVC",
+      "SYP",
+      "SZL",
+      "TJS",
+      "TMT",
+      "TND",
+      "TOP",
+      "TRY",
+      "TTD",
+      "TZS",
+      "UAH",
+      "UGX",
+      "UYU",
+      "UZS",
+      "VES",
+      "VUV",
+      "WST",
+      "XAF",
+      "XCD",
+      "XCG",
+      "XDR",
+      "XOF",
+      "XPF",
+      "XSU",
+      "YER",
+      "ZAR",
+      "ZMW",
+      "ZWG"
+     ],
+     "required": true,
+     "ask": "Currency",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 13,
+      "w": 109,
+      "lab": 45.39
+     }
+    },
+    {
+     "id": "amount",
+     "label": "Amount",
+     "kind": "text",
+     "format": "amount",
+     "required": true,
+     "needs": "currency",
+     "decimals": 2,
+     "ask": "Amount",
+     "line": true,
+     "at": {
+      "x": 130,
+      "y": 13,
+      "w": 134,
+      "lab": 41.12
+     }
+    },
+    {
+     "id": "gst",
+     "label": "",
+     "kind": "radio",
+     "options": [
+      "inclusive of GST",
+      "No GST"
+     ],
+     "ask": "Local DCs: inclusive of GST or No GST",
+     "at": {
+      "x": 102,
+      "y": 23.5,
+      "w": 165
+     },
+     "spots": [
+      [
+       0,
+       0
+      ],
+      [
+       79.6,
+       0
+      ]
+     ]
+    },
+    {
+     "id": "tolerance",
+     "label": "Tolerance on credit amount & goods quantity: +",
+     "kind": "check",
+     "ask": "Tolerance on credit amount",
+     "at": {
+      "x": 6,
+      "y": 37.5,
+      "w": 162.27
+     }
+    },
+    {
+     "id": "Add_value",
+     "label": "",
+     "kind": "text",
+     "max": 2,
+     "line": true,
+     "requiredIf": [
+      {
+       "field": "tolerance",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "activeIf": [
+      {
+       "field": "tolerance",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "ask": "Tolerance: plus %",
+     "at": {
+      "x": 169.27,
+      "y": 37,
+      "w": 19,
+      "lab": 3
+     }
+    },
+    {
+     "id": "Minus_Value",
+     "label": "",
+     "kind": "text",
+     "max": 2,
+     "line": true,
+     "requiredIf": [
+      {
+       "field": "tolerance",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "activeIf": [
+      {
+       "field": "tolerance",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "ask": "Tolerance: minus %",
+     "at": {
+      "x": 211.66,
+      "y": 37,
+      "w": 19,
+      "lab": 3
+     }
+    }
+   ],
+   "frame": {
+    "page": 0,
+    "x": 298,
+    "y": 668.89,
+    "w": 273,
+    "h": 52
+   }
+  },
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "Price_Basis_Incoterms",
+     "label": " ",
+     "kind": "radio",
+     "options": [
+      "FOB",
+      "CFR",
+      "CIF",
+      "Local Delivery",
+      "FCA",
+      "CIP",
+      "CPT",
+      "Others"
+     ],
+     "required": true,
+     "ask": "Price Basis",
+     "at": {
+      "x": 59.78,
+      "y": 1.6,
+      "w": 261
+     },
+     "spots": [
+      [
+       -53.78,
+       9.9
+      ],
+      [
+       -19.36,
+       9.9
+      ],
+      [
+       15.05,
+       9.9
+      ],
+      [
+       46.14,
+       9.9
+      ],
+      [
+       112.23,
+       9.9
+      ],
+      [
+       146.23,
+       9.9
+      ],
+      [
+       177.73,
+       9.9
+      ],
+      [
+       -53.78,
+       21.9
+      ]
+     ]
+    },
+    {
+     "id": "price_basis_other",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "line": true,
+     "requiredIf": [
+      {
+       "field": "Price_Basis_Incoterms",
+       "values": [
+        "Others"
+       ]
+      }
+     ],
+     "activeIf": [
+      {
+       "field": "Price_Basis_Incoterms",
+       "values": [
+        "Others"
+       ]
+      }
+     ],
+     "ask": "Price Basis: Others",
+     "at": {
+      "x": 62,
+      "y": 25,
+      "w": 202,
+      "lab": 3
+     }
+    }
+   ],
+   "frame": {
+    "page": 0,
+    "x": 298,
+    "y": 614.39,
+    "w": 273,
+    "h": 40
+   }
+  },
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "Partial_Shipment",
+     "label": "Partial shipment",
+     "kind": "radio",
+     "options": [
+      "allowed",
+      "not allowed"
+     ],
+     "required": true,
+     "ask": "Partial shipment",
+     "at": {
+      "x": 6,
+      "y": 11.5,
+      "w": 261
+     },
+     "spots": [
+      [
+       86,
+       0
+      ],
+      [
+       134.43,
+       0
+      ]
+     ]
+    },
+    {
+     "id": "Transhipment",
+     "label": "Transhipment",
+     "kind": "radio",
+     "options": [
+      "allowed",
+      "not allowed"
+     ],
+     "required": true,
+     "ask": "Transhipment",
+     "at": {
+      "x": 6,
+      "y": 23.5,
+      "w": 261
+     },
+     "spots": [
+      [
+       86,
+       0
+      ],
+      [
+       134.43,
+       0
+      ]
+     ]
+    },
+    {
+     "id": "Port_Of_Loading",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "with": "Port_Of_Loading_2",
+     "total": 65,
+     "ask": "Port of Loading / Airport of Departure",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 40,
+      "w": 258,
+      "lab": 127
+     }
+    },
+    {
+     "id": "Port_Of_Loading_2",
+     "label": "",
+     "kind": "text",
+     "with": "Port_Of_Loading",
+     "total": 65,
+     "needs": "Port_Of_Loading",
+     "max": 35,
+     "ask": "Port of Loading / Airport of Departure (line 2)",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 50,
+      "w": 258,
+      "lab": 127
+     }
+    },
+    {
+     "id": "Port_Of_Destination",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "with": "Port_Of_Destination_2",
+     "total": 65,
+     "ask": "Port of Discharge / Airport of Destination",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 63,
+      "w": 258,
+      "lab": 127
+     }
+    },
+    {
+     "id": "Port_Of_Destination_2",
+     "label": "",
+     "kind": "text",
+     "with": "Port_Of_Destination",
+     "total": 65,
+     "needs": "Port_Of_Destination",
+     "max": 35,
+     "ask": "Port of Discharge / Airport of Destination (line 2)",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 73,
+      "w": 258,
+      "lab": 127
+     }
+    },
+    {
+     "id": "Place_Of_Receipt",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "with": "Place_Of_Receipt_2",
+     "total": 65,
+     "ask": "Place of Taking in Charge / Place of Receipt / Dispatch From",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 86,
+      "w": 258,
+      "lab": 127
+     }
+    },
+    {
+     "id": "Place_Of_Receipt_2",
+     "label": "",
+     "kind": "text",
+     "with": "Place_Of_Receipt",
+     "total": 65,
+     "needs": "Place_Of_Receipt",
+     "max": 35,
+     "ask": "Place of Taking in Charge / Place of Receipt / Dispatch From (line 2)",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 96,
+      "w": 258,
+      "lab": 127
+     }
+    },
+    {
+     "id": "Place_Of_Destination",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "with": "Place_Of_Destination_2",
+     "total": 65,
+     "ask": "Place of Final Destination / Place of Delivery / For Transportation To",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 109,
+      "w": 258,
+      "lab": 127
+     }
+    },
+    {
+     "id": "Place_Of_Destination_2",
+     "label": "",
+     "kind": "text",
+     "with": "Place_Of_Destination",
+     "total": 65,
+     "needs": "Place_Of_Destination",
+     "max": 35,
+     "ask": "Place of Final Destination / Place of Delivery / For Transportation To (line 2)",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 119,
+      "w": 258,
+      "lab": 127
+     }
+    },
+    {
+     "id": "Latest_Shipment_Date",
+     "label": "Latest shipment date",
+     "kind": "date",
+     "line": true,
+     "ask": "Latest shipment date",
+     "at": {
+      "x": 6,
+      "y": 133,
+      "w": 135,
+      "lab": 75
+     }
+    },
+    {
+     "id": "Presentation_Period",
+     "label": "Presentation period",
+     "kind": "text",
+     "format": "number",
+     "line": true,
+     "max": 2,
+     "default": "21",
+     "ask": "Presentation Period",
+     "at": {
+      "x": 152,
+      "y": 133,
+      "w": 88,
+      "lab": 69.7
+     }
+    },
+    {
+     "id": "Expiry_Date",
+     "label": "Date of expiry (in beneficiary's country)",
+     "kind": "date",
+     "line": true,
+     "required": true,
+     "ask": "Date of expiry",
+     "at": {
+      "x": 6,
+      "y": 145,
+      "w": 212,
+      "lab": 137.76
+     }
+    }
+   ],
+   "frame": {
+    "page": 0,
+    "x": 298,
+    "y": 571.89,
+    "w": 273,
+    "h": 160
+   }
+  },
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "Checkbox_Drafts",
+     "label": "",
+     "kind": "check",
+     "at": {
+      "x": 17,
+      "y": 1.2,
+      "w": 9.92
+     }
+    },
+    {
+     "id": "Drafts_Percent",
+     "label": "",
+     "kind": "text",
+     "format": "number",
+     "max": 3,
+     "ask": "Drafts: percentage of invoice value",
+     "requiredIf": [
+      {
+       "field": "Checkbox_Drafts",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "activeIf": [
+      {
+       "field": "Checkbox_Drafts",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "line": true,
+     "at": {
+      "x": 94.99,
+      "y": 14,
+      "w": 21,
+      "lab": 3
+     }
+    },
+    {
+     "id": "DC_Tenor",
+     "label": "",
+     "kind": "radio",
+     "options": [
+      "Sight",
+      "Term",
+      "Date"
+     ],
+     "captions": [
+      "Sight",
+      "Term:",
+      "Date"
+     ],
+     "activeIf": [
+      {
+       "field": "Checkbox_Drafts",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "ask": "Drafts: Sight, Term or Date",
+     "requiredIf": [
+      {
+       "field": "Checkbox_Drafts",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "at": {
+      "x": 6,
+      "y": 25.5,
+      "w": 261
+     },
+     "spots": [
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       12
+      ],
+      [
+       42.09,
+       0
+      ]
+     ]
+    },
+    {
+     "id": "DC_Tenor_Date",
+     "label": "",
+     "kind": "date",
+     "line": true,
+     "requiredIf": [
+      {
+       "field": "DC_Tenor",
+       "values": [
+        "Date"
+       ]
+      }
+     ],
+     "ask": "Drafts: Date",
+     "at": {
+      "x": 77.93,
+      "y": 27,
+      "w": 57,
+      "lab": 3
+     }
+    },
+    {
+     "id": "DC_Tenor_Days",
+     "label": "",
+     "kind": "text",
+     "format": "number",
+     "line": true,
+     "requiredIf": [
+      {
+       "field": "DC_Tenor",
+       "values": [
+        "Term"
+       ]
+      }
+     ],
+     "max": 3,
+     "ask": "Drafts: Term",
+     "at": {
+      "x": 39.58,
+      "y": 39,
+      "w": 25,
+      "lab": 3
+     }
+    },
+    {
+     "id": "DC_Tenor_Days_after",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "line": true,
+     "requiredIf": [
+      {
+       "field": "DC_Tenor",
+       "values": [
+        "Term"
+       ]
+      }
+     ],
+     "ask": "Drafts: days after",
+     "at": {
+      "x": 106.32,
+      "y": 39,
+      "w": 157.68,
+      "lab": 3
+     }
+    },
+    {
+     "id": "term_prepay",
+     "label": "",
+     "kind": "radio",
+     "ask": "If term LC: prepay the acceptance or not",
+     "options": [
+      "You may prepay the acceptance of this term LC at the cost of beneficiary",
+      "You may not prepay the acceptance of this term LC"
+     ],
+     "requiredIf": [
+      {
+       "field": "DC_Tenor",
+       "values": [
+        "Term"
+       ]
+      }
+     ],
+     "at": {
+      "x": 10,
+      "y": 63.5,
+      "w": 257
+     },
+     "spots": [
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       10
+      ]
+     ]
+    }
+   ],
+   "frame": {
+    "page": 0,
+    "x": 298,
+    "y": 409.39,
+    "w": 273,
+    "h": 88
+   }
+  },
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "Checkbox_Back_To_Back",
+     "label": "",
+     "kind": "check",
+     "ask": "Back-to-back: issued by (line 2)",
+     "at": {
+      "x": 6,
+      "y": 4.5,
+      "w": 9.92
+     }
+    },
+    {
+     "id": "master_dc_no",
+     "label": "Master credit no",
+     "kind": "text",
+     "max": 20,
+     "line": true,
+     "activeIf": [
+      {
+       "field": "Checkbox_Back_To_Back",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "ask": "Back-to-back: master credit no.",
+     "requiredIf": [
+      {
+       "field": "Checkbox_Back_To_Back",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "at": {
+      "x": 106,
+      "y": 16,
+      "w": 157,
+      "lab": 59.18
+     }
+    },
+    {
+     "id": "master_dc_issued_by",
+     "label": "Issued by",
+     "kind": "text",
+     "max": 35,
+     "line": true,
+     "activeIf": [
+      {
+       "field": "Checkbox_Back_To_Back",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "ask": "Back-to-back: issued by",
+     "requiredIf": [
+      {
+       "field": "Checkbox_Back_To_Back",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "at": {
+      "x": 278,
+      "y": 16,
+      "w": 260,
+      "lab": 38.96
+     }
+    }
+   ],
+   "frame": {
+    "page": 0,
+    "x": 24,
+    "y": 318.89,
+    "w": 547,
+    "h": 28
+   }
+  },
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "Special_Paragraph_Bills_of_Lading",
+     "label": "",
+     "kind": "check",
+     "ask": "Full set of Clean on Board marine bills of lading made out to",
+     "at": {
+      "x": 6,
+      "y": 4.5,
+      "w": 9.92
+     }
+    },
+    {
+     "id": "bl_made_out_to",
+     "label": "",
+     "kind": "radio",
+     "options": [
+      "order of the Bank",
+      "order blank endorsed",
+      "other (specify)"
+     ],
+     "captions": [
+      "order of the Bank",
+      "order blank endorsed",
+      "other"
+     ],
+     "requiredIf": [
+      {
+       "field": "Special_Paragraph_Bills_of_Lading",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "activeIf": [
+      {
+       "field": "Special_Paragraph_Bills_of_Lading",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "ask": "Full set of bills of lading: made out to (choice)",
+     "at": {
+      "x": 0,
+      "y": 14.5,
+      "w": 547
+     },
+     "spots": [
+      [
+       116,
+       0
+      ],
+      [
+       198.53,
+       0
+      ],
+      [
+       294.4,
+       0
+      ]
+     ]
+    },
+    {
+     "id": "bl_made_out_to_other",
+     "label": "",
+     "kind": "text",
+     "max": 70,
+     "line": true,
+     "requiredIf": [
+      {
+       "field": "bl_made_out_to",
+       "values": [
+        "other (specify)"
+       ]
+      }
+     ],
+     "activeIf": [
+      {
+       "field": "Special_Paragraph_Bills_of_Lading",
+       "values": [
+        "true"
+       ]
+      },
+      {
+       "field": "bl_made_out_to",
+       "values": [
+        "other (specify)"
+       ]
+      }
+     ],
+     "ask": "Full set of bills of lading: made out to",
+     "at": {
+      "x": 326.49,
+      "y": 16,
+      "w": 211.51,
+      "lab": 3
+     }
+    },
+    {
+     "id": "bl_freight",
+     "label": "Marked freight",
+     "kind": "radio",
+     "options": [
+      "Prepaid",
+      "Collect"
+     ],
+     "requiredIf": [
+      {
+       "field": "Special_Paragraph_Bills_of_Lading",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "activeIf": [
+      {
+       "field": "Special_Paragraph_Bills_of_Lading",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "set": [
+      {
+       "when": [
+        {
+         "field": "Price_Basis_Incoterms",
+         "values": [
+          "FOB",
+          "FCA"
+         ]
+        }
+       ],
+       "value": "Collect"
+      },
+      {
+       "when": [
+        {
+         "field": "Price_Basis_Incoterms",
+         "values": [
+          "CFR",
+          "CIF",
+          "CIP",
+          "CPT"
+         ]
+        }
+       ],
+       "value": "Prepaid"
+      }
+     ],
+     "ask": "Full set of bills of lading: freight Prepaid or Collect",
+     "captions": [
+      "Prepaid or",
+      "Collect"
+     ],
+     "at": {
+      "x": 106,
+      "y": 26.5,
+      "w": 170
+     },
+     "spots": [
+      [
+       78,
+       0
+      ],
+      [
+       126.84,
+       0
+      ]
+     ]
+    },
+    {
+     "id": "bl_notify_party",
+     "label": "Notify party",
+     "kind": "text",
+     "max": 114,
+     "line": true,
+     "requiredIf": [
+      {
+       "field": "Special_Paragraph_Bills_of_Lading",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "activeIf": [
+      {
+       "field": "Special_Paragraph_Bills_of_Lading",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "set": [
+      {
+       "when": [
+        {
+         "field": "Special_Paragraph_Bills_of_Lading",
+         "values": [
+          "true"
+         ]
+        }
+       ],
+       "value": "APPLICANT",
+       "blank": true
+      }
+     ],
+     "ask": "Full set of bills of lading: Notify party",
+     "at": {
+      "x": 282.76,
+      "y": 28,
+      "w": 255.24,
+      "lab": 43.4
+     }
+    }
+   ],
+   "frame": {
+    "page": 0,
+    "x": 24,
+    "y": 270.89,
+    "w": 547,
+    "h": 42
+   }
+  },
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "Special_Paragraph_Air_Waybill",
+     "label": "",
+     "kind": "check",
+     "at": {
+      "x": 6,
+      "y": 4.5,
+      "w": 9.92
+     }
+    },
+    {
+     "id": "awb_freight",
+     "label": "Marked freight",
+     "kind": "radio",
+     "options": [
+      "Prepaid",
+      "Collect"
+     ],
+     "requiredIf": [
+      {
+       "field": "Special_Paragraph_Air_Waybill",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "activeIf": [
+      {
+       "field": "Special_Paragraph_Air_Waybill",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "set": [
+      {
+       "when": [
+        {
+         "field": "Price_Basis_Incoterms",
+         "values": [
+          "FOB",
+          "FCA"
+         ]
+        }
+       ],
+       "value": "Collect"
+      },
+      {
+       "when": [
+        {
+         "field": "Price_Basis_Incoterms",
+         "values": [
+          "CFR",
+          "CIF",
+          "CIP",
+          "CPT"
+         ]
+        }
+       ],
+       "value": "Prepaid"
+      }
+     ],
+     "ask": "Original Air Waybill: Prepaid or Collect",
+     "captions": [
+      "Prepaid or",
+      "Collect"
+     ],
+     "at": {
+      "x": 106,
+      "y": 14.5,
+      "w": 170
+     },
+     "spots": [
+      [
+       78,
+       0
+      ],
+      [
+       126.84,
+       0
+      ]
+     ]
+    },
+    {
+     "id": "awb_notify_party",
+     "label": "Notify party",
+     "kind": "text",
+     "max": 114,
+     "line": true,
+     "requiredIf": [
+      {
+       "field": "Special_Paragraph_Air_Waybill",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "activeIf": [
+      {
+       "field": "Special_Paragraph_Air_Waybill",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "set": [
+      {
+       "when": [
+        {
+         "field": "Special_Paragraph_Air_Waybill",
+         "values": [
+          "true"
+         ]
+        }
+       ],
+       "value": "APPLICANT",
+       "blank": true
+      }
+     ],
+     "ask": "Original Air Waybill: Notify party",
+     "at": {
+      "x": 282.76,
+      "y": 16,
+      "w": 255.24,
+      "lab": 43.4
+     }
+    }
+   ],
+   "frame": {
+    "page": 0,
+    "x": 24,
+    "y": 226.39,
+    "w": 547,
+    "h": 28
+   }
+  },
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "Special_Paragraph_Delivery_Order",
+     "label": "",
+     "kind": "check",
+     "at": {
+      "x": 6,
+      "y": 4.5,
+      "w": 9.92
+     }
+    },
+    {
+     "id": "do_originals",
+     "label": "",
+     "kind": "text",
+     "format": "number",
+     "line": true,
+     "requiredIf": [
+      {
+       "field": "Special_Paragraph_Delivery_Order",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "activeIf": [
+      {
+       "field": "Special_Paragraph_Delivery_Order",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "max": 2,
+     "ask": "Delivery order: originals",
+     "at": {
+      "x": 251.69,
+      "y": 4,
+      "w": 19,
+      "lab": 3
+     }
+    },
+    {
+     "id": "do_copies",
+     "label": "",
+     "kind": "text",
+     "format": "number",
+     "line": true,
+     "requiredIf": [
+      {
+       "field": "Special_Paragraph_Delivery_Order",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "activeIf": [
+      {
+       "field": "Special_Paragraph_Delivery_Order",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "max": 2,
+     "ask": "Delivery order: copies",
+     "at": {
+      "x": 296.3,
+      "y": 4,
+      "w": 19,
+      "lab": 3
+     }
+    },
+    {
+     "id": "do_countersigned_by",
+     "label": "",
+     "kind": "select",
+     "options": [
+      "One",
+      "Two"
+     ],
+     "line": true,
+     "requiredIf": [
+      {
+       "field": "Special_Paragraph_Delivery_Order",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "activeIf": [
+      {
+       "field": "Special_Paragraph_Delivery_Order",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "ask": "Delivery order: countersigned by",
+     "at": {
+      "x": 166.86,
+      "y": 16,
+      "w": 49,
+      "lab": 3
+     }
+    },
+    {
+     "id": "do_signature_verified",
+     "label": "",
+     "kind": "select",
+     "options": [
+      "need",
+      "need not"
+     ],
+     "line": true,
+     "requiredIf": [
+      {
+       "field": "Special_Paragraph_Delivery_Order",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "activeIf": [
+      {
+       "field": "Special_Paragraph_Delivery_Order",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "ask": "Delivery order: whose signature",
+     "at": {
+      "x": 347.57,
+      "y": 16,
+      "w": 59,
+      "lab": 3
+     }
+    }
+   ],
+   "frame": {
+    "page": 0,
+    "x": 24,
+    "y": 195.89,
+    "w": 547,
+    "h": 28
+   }
+  },
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "Special_Paragraph_Insurance_Policy",
+     "label": "",
+     "kind": "check",
+     "set": [
+      {
+       "when": [
+        {
+         "field": "Price_Basis_Incoterms",
+         "values": [
+          "FOB",
+          "CFR",
+          "FCA",
+          "CPT",
+          "CIF",
+          "CIP"
+         ]
+        }
+       ],
+       "value": true
+      }
+     ],
+     "at": {
+      "x": 6,
+      "y": 4.5,
+      "w": 9.92
+     }
+    },
+    {
+     "id": "insurance_arrangement",
+     "label": "For FOB/CFR/FCA/CPT",
+     "kind": "select",
+     "options": [
+      "Insurance cover note attached",
+      "Covered by ultimate buyer",
+      "Please arrange insurance on our behalf",
+      "Insurance covered by applicant under open Cover No."
+     ],
+     "line": true,
+     "ask": "Insurance for FOB/CFR/FCA/CPT",
+     "requiredIf": [
+      {
+       "field": "Special_Paragraph_Insurance_Policy",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "activeIf": [
+      {
+       "field": "Special_Paragraph_Insurance_Policy",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "at": {
+      "x": 106,
+      "y": 26,
+      "w": 282,
+      "lab": 83.06
+     }
+    },
+    {
+     "id": "insurance_cover_no",
+     "label": "Open cover no",
+     "kind": "text",
+     "max": 20,
+     "line": true,
+     "requiredIf": [
+      {
+       "field": "insurance_arrangement",
+       "values": [
+        "Insurance covered by applicant under open Cover No."
+       ]
+      }
+     ],
+     "ask": "Insurance: Cover No.",
+     "activeIf": [
+      {
+       "field": "insurance_arrangement",
+       "values": [
+        "Insurance covered by applicant under open Cover No."
+       ]
+      }
+     ],
+     "at": {
+      "x": 401,
+      "y": 26,
+      "w": 137,
+      "lab": 53.91
+     }
+    },
+    {
+     "id": "insurance_cover_with",
+     "label": "With",
+     "kind": "text",
+     "max": 35,
+     "line": true,
+     "requiredIf": [
+      {
+       "field": "insurance_arrangement",
+       "values": [
+        "Insurance covered by applicant under open Cover No."
+       ]
+      }
+     ],
+     "ask": "Insurance: with",
+     "activeIf": [
+      {
+       "field": "insurance_arrangement",
+       "values": [
+        "Insurance covered by applicant under open Cover No."
+       ]
+      }
+     ],
+     "at": {
+      "x": 106,
+      "y": 38,
+      "w": 432,
+      "lab": 83.06
+     }
+    }
+   ],
+   "frame": {
+    "page": 0,
+    "x": 24,
+    "y": 165.39,
+    "w": 547,
+    "h": 52
+   }
+  },
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "Special_Paragraph_Beneficiary_Certificate",
+     "label": "",
+     "kind": "check",
+     "at": {
+      "x": 6,
+      "y": 4.5,
+      "w": 9.92
+     }
+    },
+    {
+     "id": "Special_Paragraph_Beneficiary_Certificate_Faxed",
+     "label": "faxed",
+     "kind": "check",
+     "activeIf": [
+      {
+       "field": "Special_Paragraph_Beneficiary_Certificate",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "requiredIf": [
+      {
+       "field": "Special_Paragraph_Beneficiary_Certificate",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "oneOf": [
+      "Special_Paragraph_Beneficiary_Certificate_Faxed",
+      "Special_Paragraph_Beneficiary_Certificate_Mailed",
+      "Special_Paragraph_Beneficiary_Certificate_Couriered"
+     ],
+     "ask": "Beneficiary's certificate: faxed",
+     "at": {
+      "x": 340.13,
+      "y": 4.5,
+      "w": 35.12
+     }
+    },
+    {
+     "id": "Special_Paragraph_Beneficiary_Certificate_Mailed",
+     "label": "mailed",
+     "kind": "check",
+     "activeIf": [
+      {
+       "field": "Special_Paragraph_Beneficiary_Certificate",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "requiredIf": [
+      {
+       "field": "Special_Paragraph_Beneficiary_Certificate",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "oneOf": [
+      "Special_Paragraph_Beneficiary_Certificate_Faxed",
+      "Special_Paragraph_Beneficiary_Certificate_Mailed",
+      "Special_Paragraph_Beneficiary_Certificate_Couriered"
+     ],
+     "ask": "Beneficiary's certificate: mailed",
+     "at": {
+      "x": 384.26,
+      "y": 4.5,
+      "w": 38.61
+     }
+    },
+    {
+     "id": "Special_Paragraph_Beneficiary_Certificate_Couriered",
+     "label": "couriered",
+     "kind": "check",
+     "activeIf": [
+      {
+       "field": "Special_Paragraph_Beneficiary_Certificate",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "requiredIf": [
+      {
+       "field": "Special_Paragraph_Beneficiary_Certificate",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "oneOf": [
+      "Special_Paragraph_Beneficiary_Certificate_Faxed",
+      "Special_Paragraph_Beneficiary_Certificate_Mailed",
+      "Special_Paragraph_Beneficiary_Certificate_Couriered"
+     ],
+     "ask": "Beneficiary's certificate: couriered",
+     "at": {
+      "x": 431.87,
+      "y": 4.5,
+      "w": 47.18
+     }
+    },
+    {
+     "id": "bencert_days",
+     "label": "",
+     "kind": "text",
+     "format": "number",
+     "line": true,
+     "activeIf": [
+      {
+       "field": "Special_Paragraph_Beneficiary_Certificate",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "max": 2,
+     "set": [
+      {
+       "when": [
+        {
+         "field": "Special_Paragraph_Beneficiary_Certificate",
+         "values": [
+          "true"
+         ]
+        }
+       ],
+       "value": "1",
+       "blank": true
+      }
+     ],
+     "ask": "Beneficiary's certificate: days after shipment",
+     "requiredIf": [
+      {
+       "field": "Special_Paragraph_Beneficiary_Certificate",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "at": {
+      "x": 128.89,
+      "y": 16,
+      "w": 19,
+      "lab": 3
+     }
+    }
+   ],
+   "frame": {
+    "page": 0,
+    "x": 24,
+    "y": 110.89,
+    "w": 547,
+    "h": 28
+   }
+  },
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "Special_Paragraph_Commercial_Invoice",
+     "label": "",
+     "kind": "check",
+     "ask": "Signed commercial invoice in",
+     "at": {
+      "x": 6,
+      "y": 4.5,
+      "w": 9.92
+     }
+    },
+    {
+     "id": "Special_Paragraph_Commercial_Invoice_Originals",
+     "label": "",
+     "kind": "text",
+     "line": true,
+     "activeIf": [
+      {
+       "field": "Special_Paragraph_Commercial_Invoice",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "format": "number",
+     "max": 2,
+     "requiredIf": [
+      {
+       "field": "Special_Paragraph_Commercial_Invoice",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "at": {
+      "x": 134.74,
+      "y": 4,
+      "w": 19,
+      "lab": 3
+     }
+    },
+    {
+     "id": "invoice_copies",
+     "label": "",
+     "kind": "text",
+     "line": true,
+     "activeIf": [
+      {
+       "field": "Special_Paragraph_Commercial_Invoice",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "format": "number",
+     "max": 2,
+     "requiredIf": [
+      {
+       "field": "Special_Paragraph_Commercial_Invoice",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "at": {
+      "x": 179.35,
+      "y": 4,
+      "w": 19,
+      "lab": 3
+     }
+    },
+    {
+     "id": "Special_Paragraph_Packing_List",
+     "label": "",
+     "kind": "check",
+     "ask": "Packing list in",
+     "at": {
+      "x": 281,
+      "y": 4.5,
+      "w": 9.92
+     }
+    },
+    {
+     "id": "Special_Paragraph_Packing_List_Originals",
+     "label": "",
+     "kind": "text",
+     "line": true,
+     "activeIf": [
+      {
+       "field": "Special_Paragraph_Packing_List",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "format": "number",
+     "max": 2,
+     "requiredIf": [
+      {
+       "field": "Special_Paragraph_Packing_List",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "at": {
+      "x": 370,
+      "y": 4,
+      "w": 19,
+      "lab": 3
+     }
+    },
+    {
+     "id": "Special_Paragraph_Packing_List_Copies",
+     "label": "",
+     "kind": "text",
+     "line": true,
+     "activeIf": [
+      {
+       "field": "Special_Paragraph_Packing_List",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "format": "number",
+     "max": 2,
+     "requiredIf": [
+      {
+       "field": "Special_Paragraph_Packing_List",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "at": {
+      "x": 414.62,
+      "y": 4,
+      "w": 19,
+      "lab": 3
+     }
+    },
+    {
+     "id": "Special_Paragraph_Weight_Note",
+     "label": "",
+     "kind": "check",
+     "ask": "Weight Note in",
+     "at": {
+      "x": 6,
+      "y": 16.5,
+      "w": 9.92
+     }
+    },
+    {
+     "id": "Special_Paragraph_Weight_Note_Originals",
+     "label": "",
+     "kind": "text",
+     "line": true,
+     "activeIf": [
+      {
+       "field": "Special_Paragraph_Weight_Note",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "format": "number",
+     "max": 2,
+     "requiredIf": [
+      {
+       "field": "Special_Paragraph_Weight_Note",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "at": {
+      "x": 106,
+      "y": 16,
+      "w": 19,
+      "lab": 3
+     }
+    },
+    {
+     "id": "Special_Paragraph_Weight_Note_Copies",
+     "label": "",
+     "kind": "text",
+     "line": true,
+     "activeIf": [
+      {
+       "field": "Special_Paragraph_Weight_Note",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "format": "number",
+     "max": 2,
+     "requiredIf": [
+      {
+       "field": "Special_Paragraph_Weight_Note",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "at": {
+      "x": 150.62,
+      "y": 16,
+      "w": 19,
+      "lab": 3
+     }
+    },
+    {
+     "id": "Special_Paragraph_Certificate_of_Origin",
+     "label": "",
+     "kind": "check",
+     "ask": "Certificate of Origin in",
+     "at": {
+      "x": 281,
+      "y": 16.5,
+      "w": 9.92
+     }
+    },
+    {
+     "id": "Special_Paragraph_Certificate_of_Origin_Originals",
+     "label": "",
+     "kind": "text",
+     "line": true,
+     "activeIf": [
+      {
+       "field": "Special_Paragraph_Certificate_of_Origin",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "format": "number",
+     "max": 2,
+     "requiredIf": [
+      {
+       "field": "Special_Paragraph_Certificate_of_Origin",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "at": {
+      "x": 370,
+      "y": 16,
+      "w": 19,
+      "lab": 3
+     }
+    },
+    {
+     "id": "Special_Paragraph_Certificate_of_Origin_Copies",
+     "label": "",
+     "kind": "text",
+     "line": true,
+     "activeIf": [
+      {
+       "field": "Special_Paragraph_Certificate_of_Origin",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "format": "number",
+     "max": 2,
+     "requiredIf": [
+      {
+       "field": "Special_Paragraph_Certificate_of_Origin",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "at": {
+      "x": 414.62,
+      "y": 16,
+      "w": 19,
+      "lab": 3
+     }
+    },
+    {
+     "id": "Special_Paragraph_Certificate_of_Origin_Country",
+     "label": "",
+     "kind": "text",
+     "max": 35,
+     "line": true,
+     "activeIf": [
+      {
+       "field": "Special_Paragraph_Certificate_of_Origin",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "requiredIf": [
+      {
+       "field": "Special_Paragraph_Certificate_of_Origin",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "at": {
+      "x": 370,
+      "y": 28,
+      "w": 168,
+      "lab": 3
+     }
+    }
+   ],
+   "frame": {
+    "page": 0,
+    "x": 24,
+    "y": 80.39,
+    "w": 547,
+    "h": 42
+   }
+  },
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "doc_other",
+     "label": "",
+     "kind": "check",
+     "ask": "Other documents",
+     "at": {
+      "x": 6,
+      "y": 4.5,
+      "w": 9.92
+     }
+    },
+    {
+     "id": "other_documents_1",
+     "label": "",
+     "kind": "text",
+     "max": 70,
+     "line": true,
+     "requiredIf": [
+      {
+       "field": "doc_other",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "activeIf": [
+      {
+       "field": "doc_other",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "ask": "Other documents",
+     "at": {
+      "x": 109,
+      "y": 4,
+      "w": 429
+     }
+    },
+    {
+     "id": "other_documents_2",
+     "label": "",
+     "kind": "text",
+     "max": 70,
+     "line": true,
+     "activeIf": [
+      {
+       "field": "doc_other",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "ask": "Other documents (line 2)",
+     "at": {
+      "x": 109,
+      "y": 14,
+      "w": 429
+     }
+    }
+   ],
+   "frame": {
+    "page": 1,
+    "x": 24,
+    "y": 786.89,
+    "w": 547,
+    "h": 28
+   }
+  },
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "Goods_Description",
+     "label": "If space is insufficient, please submit additional information as an attachment (with Company's stamp and signed by authorised signors).",
+     "kind": "long",
+     "max": 6500,
+     "required": true,
+     "ask": "Goods Description",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 11.4,
+      "w": 535,
+      "h": 14,
+      "above": true
+     }
+    },
+    {
+     "id": "HS_Code",
+     "label": "HS code",
+     "kind": "text",
+     "max": 65,
+     "ask": "HS Code",
+     "line": true,
+     "at": {
+      "x": 380,
+      "y": 1.4,
+      "w": 158,
+      "lab": 37
+     }
+    }
+   ],
+   "frame": {
+    "page": 1,
+    "x": 24,
+    "y": 755.89,
+    "w": 547,
+    "h": 37.4
+   }
+  },
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "Special_Instructions",
+     "label": "If space is insufficient, please submit additional information as an attachment (with Company's stamp and signed by authorised signors).",
+     "kind": "long",
+     "max": 6500,
+     "ask": "Additional Conditions",
+     "line": true,
+     "at": {
+      "x": 6,
+      "y": 11.4,
+      "w": 535,
+      "h": 14,
+      "above": true
+     }
+    }
+   ],
+   "frame": {
+    "page": 1,
+    "x": 24,
+    "y": 715.49,
+    "w": 547,
+    "h": 37.4
+   }
+  },
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "Checkbox_All_Bank_Charges_Outside_Issuing",
+     "label": "All bank charges are for account of:",
+     "kind": "check",
+     "default": true,
+     "ask": "All Bank Charges are for account of",
+     "at": {
+      "x": 6,
+      "y": 4.5,
+      "w": 124.11
+     }
+    },
+    {
+     "id": "All_Bank_Charges_Outside_Issuing",
+     "label": " ",
+     "kind": "radio",
+     "options": [
+      "Beneficiary, except charges at DC Issuing Bank's counter",
+      "Applicant (including all charges incurred inside and outside of DC Issuing Bank's country)"
+     ],
+     "default": "Beneficiary, except charges at DC Issuing Bank's counter",
+     "ask": "All Bank Charges are for account of",
+     "captions": [
+      "Beneficiary, except charges at DC Issuing Bank's counter",
+      "Applicant (including all charges incurred inside and outside of DC Issuing"
+     ],
+     "required": true,
+     "at": {
+      "x": 125.16,
+      "y": 4.5,
+      "w": 250
+     },
+     "spots": [
+      [
+       -111.16,
+       10.5
+      ],
+      [
+       -111.16,
+       21.0
+      ]
+     ]
+    },
+    {
+     "id": "Confirmation_Required",
+     "label": "Confirmation required",
+     "kind": "check",
+     "at": {
+      "x": 6,
+      "y": 50.5,
+      "w": 150
+     }
+    },
+    {
+     "id": "confirmation_charges",
+     "label": "",
+     "kind": "radio",
+     "options": [
+      "Applicant",
+      "Beneficiary"
+     ],
+     "requiredIf": [
+      {
+       "field": "Confirmation_Required",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "activeIf": [
+      {
+       "field": "Confirmation_Required",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "set": [
+      {
+       "when": [
+        {
+         "field": "Confirmation_Required",
+         "values": [
+          "true"
+         ]
+        }
+       ],
+       "value": "Beneficiary"
+      }
+     ],
+     "ask": "Confirmation charges",
+     "at": {
+      "x": 95.47,
+      "y": 59.5,
+      "w": 150
+     },
+     "spots": [
+      [
+       0,
+       0
+      ],
+      [
+       53.85,
+       0
+      ]
+     ]
+    },
+    {
+     "id": "debit_issuance_charges",
+     "label": "Please debit all DC issuance charges to our account with you",
+     "kind": "check",
+     "default": true,
+     "at": {
+      "x": 6,
+      "y": 78.5,
+      "w": 203.86
+     }
+    },
+    {
+     "id": "issuance_charges_account",
+     "label": "",
+     "kind": "text",
+     "max": 17,
+     "line": true,
+     "requiredIf": [
+      {
+       "field": "debit_issuance_charges",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "ask": "Account no. for DC issuance charges",
+     "at": {
+      "x": 67.97,
+      "y": 91,
+      "w": 107,
+      "lab": 3
+     }
+    }
+   ],
+   "frame": {
+    "page": 1,
+    "x": 24,
+    "y": 675.09,
+    "w": 268,
+    "h": 115.1
+   }
+  },
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "advance_payment",
+     "label": "We authorise you to debit the DC amount in full from our account for advance payment",
+     "kind": "check",
+     "ask": "details_one_settlementinstructions_subform_btb",
+     "at": {
+      "x": 6,
+      "y": 4.5,
+      "w": 261
+     }
+    },
+    {
+     "id": "advance_payment_account",
+     "label": "",
+     "kind": "text",
+     "max": 20,
+     "line": true,
+     "ask": "details_one_settlementinstructions_subform_applyforward",
+     "requiredIf": [
+      {
+       "field": "advance_payment",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "activeIf": [
+      {
+       "field": "advance_payment",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "at": {
+      "x": 59.97,
+      "y": 24,
+      "w": 87,
+      "lab": 3
+     }
+    },
+    {
+     "id": "post_shipment_financing",
+     "label": "Please provide us with post-shipment financing under Documentary Credit (\"TR/BRP\") financing for 100% value of all documentary presentations made in compliance with this DC, but where there are discrepancies, we hereby agree to waive all such discrepancies:",
+     "kind": "check",
+     "default": true,
+     "ask": "Please provide us with post-shipment financing under Documentary Credit",
+     "at": {
+      "x": 6,
+      "y": 41.5,
+      "w": 261
+     }
+    },
+    {
+     "id": "financing_type",
+     "label": "",
+     "kind": "radio",
+     "options": [
+      "SGD financing",
+      "Foreign Currency Financing",
+      "Apply Forward Contract"
+     ],
+     "requiredIf": [
+      {
+       "field": "post_shipment_financing",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "activeIf": [
+      {
+       "field": "post_shipment_financing",
+       "values": [
+        "true"
+       ]
+      }
+     ],
+     "ask": "Post-shipment financing: SGD, Foreign Currency or Forward Contract",
+     "captions": [
+      "SGD financing, or",
+      "Foreign Currency Financing in",
+      "Apply Forward Contract no"
+     ],
+     "at": {
+      "x": 10,
+      "y": 76.6,
+      "w": 200
+     },
+     "spots": [
+      [
+       0,
+       0
+      ],
+      [
+       0,
+       11
+      ],
+      [
+       0,
+       22
+      ]
+     ]
+    },
+    {
+     "id": "financing_currency",
+     "label": "",
+     "kind": "select",
+     "options": [
+      "SGD",
+      "USD",
+      "EUR",
+      "GBP",
+      "JPY",
+      "CNY",
+      "HKD",
+      "AUD",
+      "NZD",
+      "CAD",
+      "CHF",
+      "MYR",
+      "IDR",
+      "THB",
+      "INR",
+      "KRW",
+      "TWD",
+      "PHP",
+      "VND",
+      "AED",
+      "SAR",
+      "AFN",
+      "ALL",
+      "AMD",
+      "ANG",
+      "AOA",
+      "ARS",
+      "AWG",
+      "AZN",
+      "BAM",
+      "BBD",
+      "BDT",
+      "BGN",
+      "BHD",
+      "BIF",
+      "BMD",
+      "BND",
+      "BOB",
+      "BRL",
+      "BSD",
+      "BTN",
+      "BWP",
+      "BYN",
+      "BZD",
+      "CDF",
+      "CLP",
+      "COP",
+      "CRC",
+      "CUC",
+      "CUP",
+      "CVE",
+      "CZK",
+      "DJF",
+      "DKK",
+      "DOP",
+      "DZD",
+      "EGP",
+      "ERN",
+      "ETB",
+      "FJD",
+      "FKP",
+      "GEL",
+      "GHS",
+      "GIP",
+      "GMD",
+      "GNF",
+      "GTQ",
+      "GYD",
+      "HNL",
+      "HRK",
+      "HTG",
+      "HUF",
+      "ILS",
+      "IQD",
+      "IRR",
+      "ISK",
+      "JMD",
+      "JOD",
+      "KES",
+      "KGS",
+      "KHR",
+      "KMF",
+      "KPW",
+      "KWD",
+      "KYD",
+      "KZT",
+      "LAK",
+      "LBP",
+      "LKR",
+      "LRD",
+      "LSL",
+      "LYD",
+      "MAD",
+      "MDL",
+      "MGA",
+      "MKD",
+      "MMK",
+      "MNT",
+      "MOP",
+      "MRU",
+      "MUR",
+      "MVR",
+      "MWK",
+      "MXN",
+      "MZN",
+      "NAD",
+      "NGN",
+      "NIO",
+      "NOK",
+      "NPR",
+      "OMR",
+      "PAB",
+      "PEN",
+      "PGK",
+      "PKR",
+      "PLN",
+      "PYG",
+      "QAR",
+      "RON",
+      "RSD",
+      "RUB",
+      "RWF",
+      "SBD",
+      "SCR",
+      "SDG",
+      "SEK",
+      "SHP",
+      "SLE",
+      "SOS",
+      "SRD",
+      "SSP",
+      "STN",
+      "SVC",
+      "SYP",
+      "SZL",
+      "TJS",
+      "TMT",
+      "TND",
+      "TOP",
+      "TRY",
+      "TTD",
+      "TZS",
+      "UAH",
+      "UGX",
+      "UYU",
+      "UZS",
+      "VES",
+      "VUV",
+      "WST",
+      "XAF",
+      "XCD",
+      "XCG",
+      "XDR",
+      "XOF",
+      "XPF",
+      "XSU",
+      "YER",
+      "ZAR",
+      "ZMW",
+      "ZWG"
+     ],
+     "ask": "Foreign currency financing: type of currency",
+     "requiredIf": [
+      {
+       "field": "financing_type",
+       "values": [
+        "Foreign Currency Financing"
+       ]
+      }
+     ],
+     "line": true,
+     "at": {
+      "x": 126.45,
+      "y": 89.1,
+      "w": 45,
+      "lab": 3
+     }
+    },
+    {
+     "id": "forward_contract_no",
+     "label": "",
+     "kind": "text",
+     "max": 20,
+     "line": true,
+     "requiredIf": [
+      {
+       "field": "financing_type",
+       "values": [
+        "Apply Forward Contract"
+       ]
+      }
+     ],
+     "activeIf": [
+      {
+       "field": "financing_type",
+       "values": [
+        "Apply Forward Contract"
+       ]
+      }
+     ],
+     "ask": "Post-shipment financing: Forward Contract No.",
+     "at": {
+      "x": 115.2,
+      "y": 100.1,
+      "w": 142.8,
+      "lab": 3
+     }
+    }
+   ],
+   "frame": {
+    "page": 1,
+    "x": 298,
+    "y": 675.09,
+    "w": 273,
+    "h": 115.1
+   }
+  },
+  {
+   "title": "",
+   "fields": [
+    {
+     "id": "authorised_person",
+     "label": "Name and title of authorised person(s)",
+     "kind": "text",
+     "line": true,
+     "required": true,
+     "at": {
+      "x": 6,
+      "y": 46.5,
+      "w": 242,
+      "lab": 136.05
+     }
+    }
+   ],
+   "frame": {
+    "page": 1,
+    "x": 24,
+    "y": 556.99,
+    "w": 547,
+    "h": 61.5
+   }
+  },
+  {
+   "title": "",
+   "ellipse": true,
+   "fields": [],
+   "frame": {
+    "page": 1,
+    "x": 312,
+    "y": 549.99,
+    "w": 60,
+    "h": 24
+   }
+  }
+ ],
+ "texts": [
+  {
+   "text": "* Mandatory",
+   "frame": {
+    "page": 0,
+    "x": 22,
+    "y": 819.19,
+    "w": 40.35,
+    "h": 9.0,
+    "size": 6
+   }
+  },
+  {
+   "text": "ORIGINAL COPY",
+   "frame": {
+    "page": 0,
+    "x": 22,
+    "y": 811.49,
+    "w": 64.01,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "Demo Bank Ltd · Trade Services · Singapore",
+   "frame": {
+    "page": 0,
+    "x": 22,
+    "y": 802.29,
+    "w": 127.05,
+    "h": 9.0,
+    "size": 6
+   }
+  },
+  {
+   "text": "Irrevocable Documentary Credit Application",
+   "frame": {
+    "page": 0,
+    "x": 221.2,
+    "y": 820.09,
+    "w": 237.83,
+    "h": 16.5,
+    "size": 11,
+    "bold": true
+   }
+  },
+  {
+   "text": "* Mandatory",
+   "frame": {
+    "page": 1,
+    "x": 22,
+    "y": 819.19,
+    "w": 40.35,
+    "h": 9.0,
+    "size": 6
+   }
+  },
+  {
+   "text": "ORIGINAL COPY",
+   "frame": {
+    "page": 1,
+    "x": 22,
+    "y": 811.49,
+    "w": 64.01,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "Demo Bank Ltd · Trade Services · Singapore",
+   "frame": {
+    "page": 1,
+    "x": 22,
+    "y": 802.29,
+    "w": 127.05,
+    "h": 9.0,
+    "size": 6
+   }
+  },
+  {
+   "text": "Irrevocable Documentary Credit Application",
+   "frame": {
+    "page": 1,
+    "x": 221.2,
+    "y": 820.09,
+    "w": 237.83,
+    "h": 16.5,
+    "size": 11,
+    "bold": true
+   }
+  },
+  {
+   "text": "Mode of advising",
+   "frame": {
+    "page": 0,
+    "x": 28,
+    "y": 786.29,
+    "w": 65.18,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "APPLICANT",
+   "frame": {
+    "page": 0,
+    "x": 39,
+    "y": 769.29,
+    "w": 48.05,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "Contact party for this application & confirmation of FX rate:",
+   "frame": {
+    "page": 0,
+    "x": 28,
+    "y": 648.89,
+    "w": 189.3,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "FOR THE BENEFIT OF A 3RD PARTY",
+   "frame": {
+    "page": 0,
+    "x": 39,
+    "y": 606.79,
+    "w": 130.9,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "BENEFICIARY",
+   "frame": {
+    "page": 0,
+    "x": 39,
+    "y": 480.29,
+    "w": 55.45,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "FOR BANK USE ONLY",
+   "frame": {
+    "page": 0,
+    "x": 313,
+    "y": 769.29,
+    "w": 82.67,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "ADVISING BANK (AT ISSUING BANK'S OPTION, IF NO",
+   "frame": {
+    "page": 0,
+    "x": 313,
+    "y": 738.79,
+    "w": 188.18,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "NOMINATION)",
+   "frame": {
+    "page": 0,
+    "x": 302,
+    "y": 730.49,
+    "w": 55.44,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "CREDIT AMOUNT (CURRENCY & FIGURES)",
+   "frame": {
+    "page": 0,
+    "x": 313,
+    "y": 668.29,
+    "w": 153.05,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "For local DCs, amount is",
+   "frame": {
+    "page": 0,
+    "x": 302,
+    "y": 644.69,
+    "w": 84.63,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "% / -",
+   "frame": {
+    "page": 0,
+    "x": 489.27,
+    "y": 632.69,
+    "w": 22.39,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "%",
+   "frame": {
+    "page": 0,
+    "x": 531.66,
+    "y": 632.69,
+    "w": 14.22,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "PRICE BASIS",
+   "frame": {
+    "page": 0,
+    "x": 313,
+    "y": 613.79,
+    "w": 52.73,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "SHIPMENT",
+   "frame": {
+    "page": 0,
+    "x": 313,
+    "y": 571.29,
+    "w": 44.17,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "Port of Loading / Airport of Departure",
+   "frame": {
+    "page": 0,
+    "x": 302,
+    "y": 532.69,
+    "w": 122.78,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "Port of Discharge / Airport of",
+   "frame": {
+    "page": 0,
+    "x": 302,
+    "y": 509.69,
+    "w": 96.31,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "Destination",
+   "frame": {
+    "page": 0,
+    "x": 302,
+    "y": 501.69,
+    "w": 43.01,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "Place of Taking in Charge / Place of",
+   "frame": {
+    "page": 0,
+    "x": 302,
+    "y": 486.69,
+    "w": 119.66,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "Receipt / Dispatch From",
+   "frame": {
+    "page": 0,
+    "x": 302,
+    "y": 478.69,
+    "w": 83.08,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "Place of Final Destination / Place of",
+   "frame": {
+    "page": 0,
+    "x": 302,
+    "y": 463.69,
+    "w": 118.5,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "Delivery / For Transportation To",
+   "frame": {
+    "page": 0,
+    "x": 302,
+    "y": 455.69,
+    "w": 106.81,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "days",
+   "frame": {
+    "page": 0,
+    "x": 541,
+    "y": 439.69,
+    "w": 22.78,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "DRAFTS",
+   "frame": {
+    "page": 0,
+    "x": 327,
+    "y": 408.79,
+    "w": 36.39,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "Percentage of invoice value",
+   "frame": {
+    "page": 0,
+    "x": 302,
+    "y": 396.19,
+    "w": 93.99,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "%, at",
+   "frame": {
+    "page": 0,
+    "x": 417.99,
+    "y": 396.19,
+    "w": 23.95,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "days after",
+   "frame": {
+    "page": 0,
+    "x": 367.58,
+    "y": 371.19,
+    "w": 38.74,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "If term LC:",
+   "frame": {
+    "page": 0,
+    "x": 302,
+    "y": 356.19,
+    "w": 40.68,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "Back-to-back DC",
+   "frame": {
+    "page": 0,
+    "x": 39,
+    "y": 315.39,
+    "w": 64.01,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "This is a back-to-back DC to be issued against the master credit (the \"Master DC\").",
+   "frame": {
+    "page": 0,
+    "x": 128,
+    "y": 315.69,
+    "w": 265.05,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "DOCUMENTS REQUIRED",
+   "frame": {
+    "page": 0,
+    "x": 39,
+    "y": 286.39,
+    "w": 92.0,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "Bill of lading",
+   "frame": {
+    "page": 0,
+    "x": 39,
+    "y": 267.39,
+    "w": 50.01,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "Full set of Clean on Board marine bills of lading, made out to",
+   "frame": {
+    "page": 0,
+    "x": 128,
+    "y": 267.69,
+    "w": 195.53,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "Air waybill",
+   "frame": {
+    "page": 0,
+    "x": 39,
+    "y": 222.89,
+    "w": 43.01,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "Original Air Waybill consigned to the Bank",
+   "frame": {
+    "page": 0,
+    "x": 128,
+    "y": 223.19,
+    "w": 138.33,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "Delivery order",
+   "frame": {
+    "page": 0,
+    "x": 39,
+    "y": 192.39,
+    "w": 55.08,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "Signed by beneficiary, made out to applicant:",
+   "frame": {
+    "page": 0,
+    "x": 128,
+    "y": 192.69,
+    "w": 147.69,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "orig.",
+   "frame": {
+    "page": 0,
+    "x": 298.69,
+    "y": 192.69,
+    "w": 21.62,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "copies",
+   "frame": {
+    "page": 0,
+    "x": 343.3,
+    "y": 192.69,
+    "w": 28.23,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "Countersigned by",
+   "frame": {
+    "page": 0,
+    "x": 128,
+    "y": 180.69,
+    "w": 62.86,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "of our signatories, whose signature(s)",
+   "frame": {
+    "page": 0,
+    "x": 246.86,
+    "y": 180.69,
+    "w": 124.71,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "to be verified by the Bank",
+   "frame": {
+    "page": 0,
+    "x": 437.57,
+    "y": 180.69,
+    "w": 86.99,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "Insurance",
+   "frame": {
+    "page": 0,
+    "x": 39,
+    "y": 161.89,
+    "w": 41.07,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "Marine/Air Insurance Policy or Certificate in duplicate, in Singapore in the currency of the credit, covering Institute Cargo Clauses (A),",
+   "frame": {
+    "page": 0,
+    "x": 128,
+    "y": 162.19,
+    "w": 419.99,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "Institute War Clauses, Institute Strikes Clauses / Strikes, Riots and Civil Commotion",
+   "frame": {
+    "page": 0,
+    "x": 128,
+    "y": 152.89,
+    "w": 267.08,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "Beneficiary's certificate",
+   "frame": {
+    "page": 0,
+    "x": 39,
+    "y": 107.39,
+    "w": 86.31,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "Stating 1 set of non-negotiable documents has been sent to applicant by",
+   "frame": {
+    "page": 0,
+    "x": 128,
+    "y": 107.69,
+    "w": 232.13,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "within",
+   "frame": {
+    "page": 0,
+    "x": 128,
+    "y": 95.69,
+    "w": 25.89,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "days after shipment",
+   "frame": {
+    "page": 0,
+    "x": 176.89,
+    "y": 95.69,
+    "w": 69.08,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "Commercial invoice",
+   "frame": {
+    "page": 0,
+    "x": 39,
+    "y": 76.89,
+    "w": 74.14,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "Signed:",
+   "frame": {
+    "page": 0,
+    "x": 128,
+    "y": 77.19,
+    "w": 31.74,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "orig.",
+   "frame": {
+    "page": 0,
+    "x": 181.74,
+    "y": 77.19,
+    "w": 21.62,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "copies",
+   "frame": {
+    "page": 0,
+    "x": 226.35,
+    "y": 77.19,
+    "w": 28.23,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "Packing list",
+   "frame": {
+    "page": 0,
+    "x": 314,
+    "y": 76.89,
+    "w": 46.91,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "orig.",
+   "frame": {
+    "page": 0,
+    "x": 417,
+    "y": 77.19,
+    "w": 21.62,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "copies",
+   "frame": {
+    "page": 0,
+    "x": 461.62,
+    "y": 77.19,
+    "w": 28.23,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "Weight note",
+   "frame": {
+    "page": 0,
+    "x": 39,
+    "y": 64.89,
+    "w": 48.05,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "orig.",
+   "frame": {
+    "page": 0,
+    "x": 153,
+    "y": 65.19,
+    "w": 21.62,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "copies",
+   "frame": {
+    "page": 0,
+    "x": 197.62,
+    "y": 65.19,
+    "w": 28.23,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "Certificate of origin",
+   "frame": {
+    "page": 0,
+    "x": 314,
+    "y": 64.89,
+    "w": 72.18,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "orig.",
+   "frame": {
+    "page": 0,
+    "x": 417,
+    "y": 65.19,
+    "w": 21.62,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "copies · country",
+   "frame": {
+    "page": 0,
+    "x": 461.62,
+    "y": 65.19,
+    "w": 57.02,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "Other documents",
+   "frame": {
+    "page": 1,
+    "x": 39,
+    "y": 783.39,
+    "w": 65.95,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "GOODS DESCRIPTION",
+   "frame": {
+    "page": 1,
+    "x": 39,
+    "y": 755.29,
+    "w": 83.84,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "ADDITIONAL CONDITIONS",
+   "frame": {
+    "page": 1,
+    "x": 39,
+    "y": 714.89,
+    "w": 97.05,
+    "h": 10.5,
+    "size": 7,
+    "bold": true
+   }
+  },
+  {
+   "text": "Bank's country)",
+   "frame": {
+    "page": 1,
+    "x": 47,
+    "y": 640.49,
+    "w": 59.45,
+    "h": 11.25,
+    "size": 7.5
+   }
+  },
+  {
+   "text": "Confirmation charges:",
+   "frame": {
+    "page": 1,
+    "x": 39,
+    "y": 614.89,
+    "w": 76.47,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "Account no.",
+   "frame": {
+    "page": 1,
+    "x": 39,
+    "y": 584.89,
+    "w": 44.97,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "Account no.",
+   "frame": {
+    "page": 1,
+    "x": 313,
+    "y": 651.89,
+    "w": 44.97,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "(type of currency), or",
+   "frame": {
+    "page": 1,
+    "x": 474.45,
+    "y": 586.79,
+    "w": 72.58,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "We request you to issue an irrevocable documentary credit on the terms above. We confirm that the details given are true and complete, and agree that the credit is subject to the Uniform Customs and Practice for Documentary Credits (UCP 600) and to the Bank's terms and conditions for documentary credits.",
+   "frame": {
+    "page": 1,
+    "x": 28,
+    "y": 556.49,
+    "w": 262,
+    "h": 37.0,
+    "size": 7
+   }
+  },
+  {
+   "text": "Authorised Person(s) & Company Stamp",
+   "frame": {
+    "page": 1,
+    "x": 430.57,
+    "y": 512.49,
+    "w": 134.43,
+    "h": 10.5,
+    "size": 7
+   }
+  },
+  {
+   "text": "S.V.",
+   "frame": {
+    "page": 1,
+    "x": 334,
+    "y": 550.99,
+    "w": 24,
+    "h": 12,
+    "size": 8
+   }
+  }
+ ],
+ "shapes": [
+  {
+   "id": "card1",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 24,
+    "y": 787.89,
+    "w": 547,
+    "h": 15
+   },
+   "fill": "#f4f5f7",
+   "sw": 0,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "card2",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 24,
+    "y": 769.89,
+    "w": 268,
+    "h": 160
+   },
+   "fill": "#f4f5f7",
+   "sw": 0,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "card3",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 24,
+    "y": 607.39,
+    "w": 268,
+    "h": 124
+   },
+   "fill": "#f4f5f7",
+   "sw": 0,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "card4",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 24,
+    "y": 480.89,
+    "w": 268,
+    "h": 159.5
+   },
+   "fill": "#f4f5f7",
+   "sw": 0,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "card5",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 298,
+    "y": 769.89,
+    "w": 273,
+    "h": 28
+   },
+   "fill": "#eceef2",
+   "sw": 0,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "card6",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 298,
+    "y": 739.39,
+    "w": 273,
+    "h": 68
+   },
+   "fill": "#f4f5f7",
+   "sw": 0,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "card7",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 298,
+    "y": 668.89,
+    "w": 273,
+    "h": 52
+   },
+   "fill": "#f4f5f7",
+   "sw": 0,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "card8",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 298,
+    "y": 614.39,
+    "w": 273,
+    "h": 40
+   },
+   "fill": "#f4f5f7",
+   "sw": 0,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "card9",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 298,
+    "y": 571.89,
+    "w": 273,
+    "h": 160
+   },
+   "fill": "#f4f5f7",
+   "sw": 0,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "card10",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 298,
+    "y": 409.39,
+    "w": 273,
+    "h": 88
+   },
+   "fill": "#f4f5f7",
+   "sw": 0,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "card11",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 24,
+    "y": 318.89,
+    "w": 547,
+    "h": 28
+   },
+   "fill": "#f4f5f7",
+   "sw": 0,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "card12",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 24,
+    "y": 288.39,
+    "w": 547,
+    "h": 15
+   },
+   "fill": "#f4f5f7",
+   "sw": 0,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "card13",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 24,
+    "y": 270.89,
+    "w": 547,
+    "h": 42
+   },
+   "fill": "#f4f5f7",
+   "sw": 0,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "card14",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 24,
+    "y": 226.39,
+    "w": 547,
+    "h": 28
+   },
+   "fill": "#f4f5f7",
+   "sw": 0,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "card15",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 24,
+    "y": 195.89,
+    "w": 547,
+    "h": 28
+   },
+   "fill": "#f4f5f7",
+   "sw": 0,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "card16",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 24,
+    "y": 165.39,
+    "w": 547,
+    "h": 52
+   },
+   "fill": "#f4f5f7",
+   "sw": 0,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "card17",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 24,
+    "y": 110.89,
+    "w": 547,
+    "h": 28
+   },
+   "fill": "#f4f5f7",
+   "sw": 0,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "card18",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 24,
+    "y": 80.39,
+    "w": 547,
+    "h": 42
+   },
+   "fill": "#f4f5f7",
+   "sw": 0,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "card19",
+   "kind": "round",
+   "frame": {
+    "page": 1,
+    "x": 24,
+    "y": 786.89,
+    "w": 547,
+    "h": 28
+   },
+   "fill": "#f4f5f7",
+   "sw": 0,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "card20",
+   "kind": "round",
+   "frame": {
+    "page": 1,
+    "x": 24,
+    "y": 755.89,
+    "w": 547,
+    "h": 37.4
+   },
+   "fill": "#f4f5f7",
+   "sw": 0,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "card21",
+   "kind": "round",
+   "frame": {
+    "page": 1,
+    "x": 24,
+    "y": 715.49,
+    "w": 547,
+    "h": 37.4
+   },
+   "fill": "#f4f5f7",
+   "sw": 0,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "card22",
+   "kind": "round",
+   "frame": {
+    "page": 1,
+    "x": 24,
+    "y": 675.09,
+    "w": 268,
+    "h": 115.1
+   },
+   "fill": "#f4f5f7",
+   "sw": 0,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "card23",
+   "kind": "round",
+   "frame": {
+    "page": 1,
+    "x": 298,
+    "y": 675.09,
+    "w": 273,
+    "h": 115.1
+   },
+   "fill": "#f4f5f7",
+   "sw": 0,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "card24",
+   "kind": "round",
+   "frame": {
+    "page": 1,
+    "x": 24,
+    "y": 556.99,
+    "w": 547,
+    "h": 61.5
+   },
+   "fill": "#f4f5f7",
+   "sw": 0,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "card25",
+   "kind": "rect",
+   "frame": {
+    "page": 1,
+    "x": 97.64,
+    "y": 492.49,
+    "w": 400,
+    "h": 445
+   },
+   "fill": "#f4f5f7",
+   "sw": 0,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box1",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 509,
+    "y": 819.89,
+    "w": 62,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box2",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 100,
+    "y": 756.89,
+    "w": 186,
+    "h": 40
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box3",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 100,
+    "y": 714.89,
+    "w": 186,
+    "h": 40
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box4",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 100,
+    "y": 672.89,
+    "w": 76,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box5",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 214.12,
+    "y": 672.89,
+    "w": 71.89,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box6",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 100,
+    "y": 660.89,
+    "w": 76,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box7",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 100,
+    "y": 636.89,
+    "w": 186,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box8",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 100,
+    "y": 624.89,
+    "w": 76,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box9",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 211.4,
+    "y": 624.89,
+    "w": 74.6,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box10",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 100,
+    "y": 594.39,
+    "w": 186,
+    "h": 40
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box11",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 100,
+    "y": 552.39,
+    "w": 186,
+    "h": 40
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box12",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 100,
+    "y": 510.39,
+    "w": 76,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box13",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 207.12,
+    "y": 510.39,
+    "w": 78.89,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box14",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 100,
+    "y": 498.39,
+    "w": 76,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box15",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 100,
+    "y": 467.89,
+    "w": 186,
+    "h": 40
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box16",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 100,
+    "y": 425.89,
+    "w": 186,
+    "h": 40
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box17",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 100,
+    "y": 383.89,
+    "w": 76,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box18",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 207.12,
+    "y": 383.89,
+    "w": 78.89,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box19",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 100,
+    "y": 371.89,
+    "w": 76,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box20",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 100,
+    "y": 359.89,
+    "w": 186,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box21",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 100,
+    "y": 347.89,
+    "w": 76,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box22",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 211.4,
+    "y": 347.89,
+    "w": 74.6,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box23",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 334,
+    "y": 756.89,
+    "w": 96,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box24",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 478,
+    "y": 756.89,
+    "w": 87,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box25",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 344,
+    "y": 718.39,
+    "w": 221,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box26",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 344,
+    "y": 706.39,
+    "w": 221,
+    "h": 30
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box27",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 346.39,
+    "y": 655.89,
+    "w": 69.61,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box28",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 466.12,
+    "y": 655.89,
+    "w": 98.88,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box29",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 467.27,
+    "y": 631.89,
+    "w": 22,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box30",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 509.66,
+    "y": 631.89,
+    "w": 22,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box31",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 360,
+    "y": 589.39,
+    "w": 205,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box32",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 428,
+    "y": 531.89,
+    "w": 137,
+    "h": 20
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box33",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 428,
+    "y": 508.89,
+    "w": 137,
+    "h": 20
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box34",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 428,
+    "y": 485.89,
+    "w": 137,
+    "h": 20
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box35",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 428,
+    "y": 462.89,
+    "w": 137,
+    "h": 20
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box36",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 376,
+    "y": 438.89,
+    "w": 66,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box37",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 516.7,
+    "y": 438.89,
+    "w": 24.3,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box38",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 438.76,
+    "y": 426.89,
+    "w": 80.24,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box39",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 392.99,
+    "y": 395.39,
+    "w": 24,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box40",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 375.93,
+    "y": 382.39,
+    "w": 60,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box41",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 337.58,
+    "y": 370.39,
+    "w": 28,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box42",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 404.32,
+    "y": 370.39,
+    "w": 160.68,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box43",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 186.18,
+    "y": 302.89,
+    "w": 103.82,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box44",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 337.96,
+    "y": 302.89,
+    "w": 227.04,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box45",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 350.49,
+    "y": 254.89,
+    "w": 214.51,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box46",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 347.16,
+    "y": 242.89,
+    "w": 217.84,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box47",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 347.16,
+    "y": 210.39,
+    "w": 217.84,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box48",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 275.69,
+    "y": 191.89,
+    "w": 22,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box49",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 320.3,
+    "y": 191.89,
+    "w": 22,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box50",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 190.86,
+    "y": 179.89,
+    "w": 52,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box51",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 371.57,
+    "y": 179.89,
+    "w": 62,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box52",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 210.06,
+    "y": 139.39,
+    "w": 204.94,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box53",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 475.91,
+    "y": 139.39,
+    "w": 89.09,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box54",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 210.06,
+    "y": 127.39,
+    "w": 354.94,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box55",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 152.89,
+    "y": 94.89,
+    "w": 22,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box56",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 158.74,
+    "y": 76.39,
+    "w": 22,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box57",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 203.35,
+    "y": 76.39,
+    "w": 22,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box58",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 394,
+    "y": 76.39,
+    "w": 22,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box59",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 438.62,
+    "y": 76.39,
+    "w": 22,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box60",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 130,
+    "y": 64.39,
+    "w": 22,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box61",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 174.62,
+    "y": 64.39,
+    "w": 22,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box62",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 394,
+    "y": 64.39,
+    "w": 22,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box63",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 438.62,
+    "y": 64.39,
+    "w": 22,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box64",
+   "kind": "round",
+   "frame": {
+    "page": 0,
+    "x": 394,
+    "y": 52.39,
+    "w": 171,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "div65",
+   "kind": "line",
+   "frame": {
+    "page": 0,
+    "x": 299,
+    "y": 77.39,
+    "w": 0,
+    "h": 35
+   },
+   "stroke": "#dddddd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "div66",
+   "kind": "line",
+   "frame": {
+    "page": 0,
+    "x": 30,
+    "y": 65.89,
+    "w": 535,
+    "h": 0.0
+   },
+   "stroke": "#dddddd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box67",
+   "kind": "round",
+   "frame": {
+    "page": 1,
+    "x": 130,
+    "y": 782.89,
+    "w": 435,
+    "h": 20
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box68",
+   "kind": "round",
+   "frame": {
+    "page": 1,
+    "x": 30,
+    "y": 736.49,
+    "w": 535,
+    "h": 14
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box69",
+   "kind": "round",
+   "frame": {
+    "page": 1,
+    "x": 438,
+    "y": 754.49,
+    "w": 127,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box70",
+   "kind": "round",
+   "frame": {
+    "page": 1,
+    "x": 30,
+    "y": 696.09,
+    "w": 535,
+    "h": 14
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "div71",
+   "kind": "line",
+   "frame": {
+    "page": 1,
+    "x": 24,
+    "y": 628.09,
+    "w": 268,
+    "h": 0
+   },
+   "stroke": "#dddddd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "div72",
+   "kind": "line",
+   "frame": {
+    "page": 1,
+    "x": 24,
+    "y": 600.09,
+    "w": 268,
+    "h": 0
+   },
+   "stroke": "#dddddd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box73",
+   "kind": "round",
+   "frame": {
+    "page": 1,
+    "x": 91.97,
+    "y": 584.09,
+    "w": 110,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box74",
+   "kind": "round",
+   "frame": {
+    "page": 1,
+    "x": 357.97,
+    "y": 651.09,
+    "w": 90,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "div75",
+   "kind": "line",
+   "frame": {
+    "page": 1,
+    "x": 298,
+    "y": 637.09,
+    "w": 273,
+    "h": 0
+   },
+   "stroke": "#dddddd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box76",
+   "kind": "round",
+   "frame": {
+    "page": 1,
+    "x": 424.45,
+    "y": 585.99,
+    "w": 48,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box77",
+   "kind": "round",
+   "frame": {
+    "page": 1,
+    "x": 413.2,
+    "y": 574.99,
+    "w": 145.8,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "box78",
+   "kind": "round",
+   "frame": {
+    "page": 1,
+    "x": 163.05,
+    "y": 510.49,
+    "w": 111.95,
+    "h": 10
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "sig79",
+   "kind": "line",
+   "frame": {
+    "page": 1,
+    "x": 300,
+    "y": 513.49,
+    "w": 265,
+    "h": 0
+   },
+   "stroke": "#000000",
+   "sw": 0.75,
+   "locked": true
+  },
+  {
+   "id": "box80",
+   "kind": "rect",
+   "frame": {
+    "page": 1,
+    "x": 127.64,
+    "y": 406.49,
+    "w": 340,
+    "h": 340
+   },
+   "fill": "#ffffff",
+   "stroke": "#bdbdbd",
+   "sw": 0.5,
+   "behind": true,
+   "locked": true
+  },
+  {
+   "id": "foot0a",
+   "kind": "text",
+   "text": "Co. Reg. No. 000000000X · Form LC-02 · v1.0 · Dec 2026",
+   "size": 6,
+   "color": "#8a8a8a",
+   "align": "left",
+   "frame": {
+    "page": 0,
+    "x": 22,
+    "y": 22.89,
+    "w": 300,
+    "h": 9
+   },
+   "locked": true
+  },
+  {
+   "id": "foot0b",
+   "kind": "text",
+   "text": "Page 1 of 2",
+   "size": 6,
+   "color": "#8a8a8a",
+   "align": "right",
+   "frame": {
+    "page": 0,
+    "x": 471,
+    "y": 22.89,
+    "w": 100,
+    "h": 9
+   },
+   "locked": true
+  },
+  {
+   "id": "foot1a",
+   "kind": "text",
+   "text": "Co. Reg. No. 000000000X · Form LC-02 · v1.0 · Dec 2026",
+   "size": 6,
+   "color": "#8a8a8a",
+   "align": "left",
+   "frame": {
+    "page": 1,
+    "x": 22,
+    "y": 22.89,
+    "w": 300,
+    "h": 9
+   },
+   "locked": true
+  },
+  {
+   "id": "foot1b",
+   "kind": "text",
+   "text": "Page 2 of 2",
+   "size": 6,
+   "color": "#8a8a8a",
+   "align": "right",
+   "frame": {
+    "page": 1,
+    "x": 471,
+    "y": 22.89,
+    "w": 100,
+    "h": 9
+   },
+   "locked": true
+  },
+  {
+   "id": "num5",
+   "kind": "text",
+   "text": "01",
+   "size": 7,
+   "bold": true,
+   "color": "#8a8a8a",
+   "align": "left",
+   "frame": {
+    "page": 0,
+    "x": 28,
+    "y": 769.24,
+    "w": 16,
+    "h": 10
+   },
+   "locked": true
+  },
+  {
+   "id": "num6",
+   "kind": "text",
+   "text": "02",
+   "size": 7,
+   "bold": true,
+   "color": "#8a8a8a",
+   "align": "left",
+   "frame": {
+    "page": 0,
+    "x": 28,
+    "y": 606.74,
+    "w": 16,
+    "h": 10
+   },
+   "locked": true
+  },
+  {
+   "id": "num7",
+   "kind": "text",
+   "text": "03",
+   "size": 7,
+   "bold": true,
+   "color": "#8a8a8a",
+   "align": "left",
+   "frame": {
+    "page": 0,
+    "x": 28,
+    "y": 480.24,
+    "w": 16,
+    "h": 10
+   },
+   "locked": true
+  },
+  {
+   "id": "num8",
+   "kind": "text",
+   "text": "04",
+   "size": 7,
+   "bold": true,
+   "color": "#8a8a8a",
+   "align": "left",
+   "frame": {
+    "page": 0,
+    "x": 302,
+    "y": 769.24,
+    "w": 16,
+    "h": 10
+   },
+   "locked": true
+  },
+  {
+   "id": "num9",
+   "kind": "text",
+   "text": "05",
+   "size": 7,
+   "bold": true,
+   "color": "#8a8a8a",
+   "align": "left",
+   "frame": {
+    "page": 0,
+    "x": 302,
+    "y": 738.74,
+    "w": 16,
+    "h": 10
+   },
+   "locked": true
+  },
+  {
+   "id": "num10",
+   "kind": "text",
+   "text": "06",
+   "size": 7,
+   "bold": true,
+   "color": "#8a8a8a",
+   "align": "left",
+   "frame": {
+    "page": 0,
+    "x": 302,
+    "y": 668.24,
+    "w": 16,
+    "h": 10
+   },
+   "locked": true
+  },
+  {
+   "id": "num11",
+   "kind": "text",
+   "text": "07",
+   "size": 7,
+   "bold": true,
+   "color": "#8a8a8a",
+   "align": "left",
+   "frame": {
+    "page": 0,
+    "x": 302,
+    "y": 613.74,
+    "w": 16,
+    "h": 10
+   },
+   "locked": true
+  },
+  {
+   "id": "num12",
+   "kind": "text",
+   "text": "08",
+   "size": 7,
+   "bold": true,
+   "color": "#8a8a8a",
+   "align": "left",
+   "frame": {
+    "page": 0,
+    "x": 302,
+    "y": 571.24,
+    "w": 16,
+    "h": 10
+   },
+   "locked": true
+  },
+  {
+   "id": "num13",
+   "kind": "text",
+   "text": "09",
+   "size": 7,
+   "bold": true,
+   "color": "#8a8a8a",
+   "align": "left",
+   "frame": {
+    "page": 0,
+    "x": 302,
+    "y": 408.74,
+    "w": 16,
+    "h": 10
+   },
+   "locked": true
+  },
+  {
+   "id": "num14",
+   "kind": "text",
+   "text": "10",
+   "size": 7,
+   "bold": true,
+   "color": "#8a8a8a",
+   "align": "left",
+   "frame": {
+    "page": 0,
+    "x": 28,
+    "y": 286.34,
+    "w": 16,
+    "h": 10
+   },
+   "locked": true
+  },
+  {
+   "id": "num15",
+   "kind": "text",
+   "text": "11",
+   "size": 7,
+   "bold": true,
+   "color": "#8a8a8a",
+   "align": "left",
+   "frame": {
+    "page": 1,
+    "x": 28,
+    "y": 755.24,
+    "w": 16,
+    "h": 10
+   },
+   "locked": true
+  },
+  {
+   "id": "num16",
+   "kind": "text",
+   "text": "12",
+   "size": 7,
+   "bold": true,
+   "color": "#8a8a8a",
+   "align": "left",
+   "frame": {
+    "page": 1,
+    "x": 28,
+    "y": 714.84,
+    "w": 16,
+    "h": 10
+   },
+   "locked": true
+  }
+ ],
+ "checks": [
+  {
+   "t": "order",
+   "a": "Latest_Shipment_Date",
+   "b": "application_date",
+   "s": 0,
+   "m": "Latest shipment date cannot be earlier than the application date."
+  },
+  {
+   "t": "order",
+   "a": "Expiry_Date",
+   "b": "Latest_Shipment_Date",
+   "s": 0,
+   "m": "Expiry date cannot be earlier than latest shipment date."
+  },
+  {
+   "t": "range",
+   "a": "Drafts_Percent",
+   "lo": 1,
+   "hi": 100,
+   "m": "Percentage of invoice value must be from 1 to 100."
+  }
+ ],
+ "quiet": true,
+ "qrBlock": {
+  "page": 1,
+  "x": 97.64,
+  "y": 492.49,
+  "w": 400,
+  "h": 445
+ },
+ "buttons": {
+  "check": {
+   "dx": -390,
+   "dy": 5
+  },
+  "reset": {
+   "dx": -392,
+   "dy": 5
+  }
+ },
+ "payloadKeys": [
+  {
+   "key": "3rd_Party_Name",
+   "from": [
+    "third_party_name"
+   ]
+  },
+  {
+   "key": "3rd_Party_Name_2",
+   "from": [
+    "third_party_name_2"
+   ]
+  },
+  {
+   "key": "3rd_Party_Name_3",
+   "from": [
+    "third_party_name_3"
+   ]
+  },
+  {
+   "key": "3rd_Party_Name_4",
+   "from": [
+    "third_party_name_4"
+   ]
+  },
+  {
+   "key": "3rd_Party_Address_1",
+   "from": [
+    "third_party_address_1"
+   ]
+  },
+  {
+   "key": "3rd_Party_Address_2",
+   "from": [
+    "third_party_address_2"
+   ]
+  },
+  {
+   "key": "3rd_Party_Address_3",
+   "from": [
+    "third_party_address_3"
+   ]
+  },
+  {
+   "key": "3rd_Party_Address_4",
+   "from": [
+    "third_party_address_4"
+   ]
+  },
+  {
+   "key": "3rd_Party_Postal_Code",
+   "from": [
+    "third_party_postal_code"
+   ]
+  },
+  {
+   "key": "3rd_Party_Town",
+   "from": [
+    "third_party_town"
+   ]
+  },
+  {
+   "key": "3rd_Party_Country",
+   "from": [
+    "third_party_country"
+   ]
+  }
+ ]
+}
