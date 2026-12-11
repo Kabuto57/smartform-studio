@@ -1077,6 +1077,13 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
         }
         reg(q.id, ax, bottom, aw, ay - bottom);
       }
+      for (const [lead, g] of groups) if (boxLook(form, g[0]) && out.questions.some(r => r.id === lead)) { // a rounded box with lines is ONE thing on the canvas: its first question's area is the whole box, the later lines are not areas of their own
+        const mine = out.questions.filter(r => g.some(x => x.id === r.id) && r.si === si);
+        if (mine.length < 2) continue;
+        const y1 = Math.min(...mine.map(r => r.y)), y2 = Math.max(...mine.map(r => r.y + r.h)), lr = mine.find(r => r.id === lead)!;
+        Object.assign(lr, { y: y1, h: y2 - y1 });
+        out.questions = out.questions.filter(r => r === lr || !mine.includes(r));
+      }
       s.fields.forEach((q, i) => { // a rounded box (or the whole group of lines in one), and the rounded red outline of a mandatory box: read-only boxes under the answer boxes (first in the page's order, so they never take a click), the outline shown while the answer is blank
         const rounded = boxLook(form, q), ringOnly = !rounded && ringed(form, q);
         if ((!rounded && !ringOnly) || (rounded && followers.has(q.id))) return; // (a later line of a group is inside its first line's box)

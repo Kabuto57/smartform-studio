@@ -12,7 +12,7 @@ import {
 } from "./layout";
 import {
   BUTTONS, DATE_OPS, FORMATS, KINDS, TODAY, hasOptions, locate, allFields, rulesOf, dependents, wouldCycle, uniqueId, moveField, renameField, removeField, uniqueBlockId, removeBlock,
-  cloneFields, cloneSections, lineRun, type Field, type Block, type Rule, type Section, type Template, type ButtonName, type Check, type DateOp,
+  cloneFields, cloneSections, lineRun, boxGroup, type Field, type Block, type Rule, type Section, type Template, type ButtonName, type Check, type DateOp,
   type HeaderSizes, type Spot, type Kind, type PageShape, type ShapeKind, type Values,
 } from "./model";
 import { imageUrl, putImage, storeStatus, LISTS, CAPTION_MAX, cleanButtons, cleanRule, cleanSizes, readStyle } from "./storage";
@@ -168,6 +168,17 @@ export function snap(v: number, guides: number[], tol = SNAP): number {
   let best = v, d = tol;
   for (const g of guides) if (Math.abs(g - v) <= d) { best = g; d = Math.abs(g - v); }
   return best;
+}
+
+/** A box being moved or resized, lined up with the guides: how far each axis shifts to put an edge on a guide (the nearest one within `tol`, else 0), and the guides its edges are then on (for the dotted lines).
+ *  `how`: which edges count: x "l" left, "c" centre, "r" right; y "b" bottom, "c" centre, "t" top (a move looks at all of them, a resize only at the edges it drags). y is the box's bottom edge. */
+export function snapBox(b: { x: number; y: number; w: number; h: number }, g: { xs: number[]; ys: number[] }, how: { x: string; y: string } = { x: "lcr", y: "bct" }, tol = SNAP) {
+  const edge = (k: string, lo: number, size: number, [a, m, z]: string) => [...(k.includes(a) ? [lo] : []), ...(k.includes(m) ? [lo + size / 2] : []), ...(k.includes(z) ? [lo + size] : [])];
+  const xe = edge(how.x, b.x, b.w, "lcr"), ye = edge(how.y, b.y, b.h, "bct");
+  const near = (cands: number[], guides: number[]) => { let best = 0, d = tol; for (const c of cands) for (const t of guides) if (Math.abs(t - c) <= d) { d = Math.abs(t - c); best = t - c; } return best; };
+  const dx = near(xe, g.xs), dy = near(ye, g.ys);
+  const on = (cands: number[], d: number, guides: number[]) => [...new Set(cands.map(v => alignedWith(v + d, guides)).filter((v): v is number => v !== undefined))];
+  return { dx, dy, xs: on(xe, dx, g.xs), ys: on(ye, dy, g.ys) };
 }
 
 /** Which of several candidate edge positions to take for a pointer at `raw`: the nearest, but one that lines up with a guide
@@ -956,7 +967,7 @@ function dragThumb(e: PointerEvent, th: HTMLElement, from: number) {
 }
 
 // ---- clipboard, duplicate, and the context menu
-type Clip = { kind: "field"; data: Field } | { kind: "section"; data: Section } | { kind: "block"; data: Block } | { kind: "shape"; data: PageShape };
+type Clip = { kind: "field"; data: Field; more?: Field[] } | { kind: "section"; data: Section } | { kind: "block"; data: Block } | { kind: "shape"; data: PageShape };
 let clip: Clip | undefined; // the app's own clipboard: what ⌘C took, copied again (fresh keys) at every paste
 const MOD = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl+";
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
@@ -989,7 +1000,7 @@ function copySel() {
     return toast(`Copied ${blockName(b)}`);
   }
   const f = sel.id ? locate(t(), sel.id)?.field : undefined, s = t().sections[sel.si];
-  clip = f ? { kind: "field", data: structuredClone(f) } : { kind: "section", data: structuredClone(s) };
+  clip = f ? { kind: "field", data: structuredClone(f), more: boxGroup(t(), f.id).slice(1).map(x => structuredClone(x)) } : { kind: "section", data: structuredClone(s) };
   try { void navigator.clipboard?.writeText(JSON.stringify(clip)).catch(() => {}); } catch { /* the app's own clipboard still holds it; the system one is never read */ }
   toast(f ? `Copied ${num(f.id)} ${f.label}` : `Copied section ${sel.si + 1} ${s.title}`);
 }
@@ -1021,8 +1032,10 @@ function paste(to?: { si?: number; id?: string; page?: number }) {
       return;
     }
     if (!f.sections.length) f.sections.push({ title: "Details", fields: [] });
-    const [copy] = cloneFields(f, [c.data]).fields, at = ref.id ? locate(f, ref.id) : undefined, to_ = at?.si ?? Math.max(0, Math.min(si, f.sections.length - 1));
-    f.sections[to_].fields.splice(at ? at.qi + 1 : f.sections[to_].fields.length, 0, copy);
+    const [copy, ...rest] = cloneFields(f, [c.data, ...(c.more ?? [])]).fields, at = ref.id ? locate(f, ref.id) : undefined, to_ = at?.si ?? Math.max(0, Math.min(si, f.sections.length - 1));
+    const afterGroup = at ? at.qi + boxGroup(f, at.field.id).length : f.sections[to_].fields.length; // (a copy of a box with lines goes after the whole box)
+    f.sections[to_].fields.splice(afterGroup, 0, copy, ...rest);
+    if (isFixed(f)) for (const x of [copy, ...rest]) if (x.at) x.at = { ...x.at, y: x.at.y + 14 }; // (a copy sits a little lower, not exactly over the original)
     sel = { si: to_, id: copy.id };
   });
   scrollTo(sel!.si, sel!.id);
@@ -1618,8 +1631,10 @@ function toggleLock(s: NonNullable<Sel>) {
 
 /** The answer box of the selected question (PDF points), if it has a box of its own. */
 function answerRect(id: string, page: number) {
-  const w = laid?.fields.find(x => x.name === id)?.widgets.find(x => x.page === page);
-  return w ? { x: w.rect[0], y: w.rect[1], w: w.rect[2] - w.rect[0], h: w.rect[3] - w.rect[1] } : undefined;
+  const names = new Set(boxGroup(t(), id).map(g => g.id)), ws = (laid?.fields ?? []).filter(x => names.has(x.name)).flatMap(x => x.widgets.filter(w => w.page === page)); // (a box with lines: all its lines)
+  if (!ws.length) return undefined;
+  const x1 = Math.min(...ws.map(w => w.rect[0])), y1 = Math.min(...ws.map(w => w.rect[1])), x2 = Math.max(...ws.map(w => w.rect[2])), y2 = Math.max(...ws.map(w => w.rect[3]));
+  return { x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
 }
 /** The question that owns a question's width: a later line of a combined box ("lines") shares its first line's cols and box. */
 const gridOf = (f: Field) => { const l = laid?.leaders[f.id]; return (l && locate(t(), l)?.field) || f; };
@@ -1866,6 +1881,17 @@ function resize(e: PointerEvent, el: HTMLElement, edge: Edge) {
 
 // ---- a form placed by hand (every section has a frame): moving and resizing write the frame / the spot and the page is laid out again.
 const half = (v: number) => Math.round(v * 2) / 2;
+/** What a moved or resized item on `page` can line up with (any form): every other question, printed text, page item and section on the page, the QR code section, and the page margins and middle. `skip`: the item itself
+ *  (a section: its own questions too, which move with it). */
+function pageTargets(page: number, skip: { id?: string; si?: number; ti?: number; shape?: string; qr?: boolean }) {
+  const L = laid!;
+  const boxes: Box[] = [...L.questions.filter(q => q.page === page && q.id !== skip.id && (skip.si === undefined || q.si !== skip.si)), ...L.texts.filter(x => x.page === page && x.ti !== skip.ti),
+    ...L.deco.filter(d => d.page === page && !d.hidden && d.id !== skip.shape), ...(L.qrBox && L.qrBox.page === page && !skip.qr ? [L.qrBox] : [])];
+  const g = targets(boxes, L.sections.filter(x => x.page === page && x.si !== skip.si));
+  g.xs.push(M, W / 2, W - M); g.ys.push(M, H / 2, H - M);
+  return g;
+}
+const skipOf = (w: { kind: string; id?: string; si?: number; ti?: number }) => (w.kind === "field" ? { id: w.id } : w.kind === "section" ? { si: w.si } : w.kind === "text" ? { ti: w.ti } : w.kind === "shape" ? { shape: w.id } : { qr: true });
 /** Moves a question inside its section, or a section on the page (also onto another page). A click without a drag only selects. */
 function fixedDrag(e: PointerEvent, el: HTMLElement, what: { kind: "field"; id: string } | { kind: "section"; si: number } | { kind: "text"; ti: number } | { kind: "shape"; id: string } | { kind: "qr" }, click: () => void) {
   e.preventDefault();
@@ -1882,12 +1908,19 @@ function fixedDrag(e: PointerEvent, el: HTMLElement, what: { kind: "field"; id: 
     if (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 5) return;
     moved = true;
     end = pointAt(ev) ?? end;
+    if (ev.altKey || ev.metaKey) showGuides(0, [], []); // Alt or Cmd held: no snapping
+    else { // pulled onto the edges and centres of the other items on the page; dotted lines show what it lines up with
+      const r = snapBox({ x: end.x - gx, y: end.y + gy - box.h, w: box.w, h: box.h }, pageTargets(end.page, skipOf(what)));
+      end = { ...end, x: end.x + r.dx, y: end.y + r.dy };
+      showGuides(end.page, r.xs, r.ys);
+    }
     const there = document.querySelector<HTMLElement>(`.cv-page[data-page="${end.page}"] .cv-ov`) ?? ov;
     if (ghost?.parentElement !== there) { ghost?.remove(); ghost = there.appendChild(hit("cv-ghostbox", 0, 0, box.w, box.h, {})); }
     Object.assign(ghost.style, { left: pct(end.x - gx, W), top: pct(H - (end.y + gy), H) });
     autoScroll(ev);
   }, ok => {
     ghost?.remove();
+    showGuides(0, [], []);
     if (!ok) return;
     if (!moved) return click();
     if (stuck) return;
@@ -1896,9 +1929,10 @@ function fixedDrag(e: PointerEvent, el: HTMLElement, what: { kind: "field"; id: 
       if (what.kind === "qr") { const fr = f.qrBlock!, to = { page: end.page, x: half(Math.max(0, Math.min(W - QR_BLOCK.w, end.x - gx))), y: half(Math.max(QR_BLOCK.h, Math.min(H, end.y + gy))) }; warnQrOver(to); Object.assign(fr, { ...QR_BLOCK, ...to }); return; }
       if (what.kind === "text") { Object.assign(f.texts![what.ti].frame, { page: end.page, x: half(end.x - gx), y: half(end.y + gy) }); return; }
       if (what.kind === "section") { const fr = f.sections[si].frame!; Object.assign(fr, { page: end.page, x: half(end.x - gx), y: half(end.y + gy) }); return; }
-      const fr = f.sections[si].frame!, at = locate(f, what.id)!.field.at!;
+      const fr = f.sections[si].frame!, at = locate(f, what.id)!.field.at!, ox = at.x, oy = at.y;
       if (end.page === box.page) { at.x = half(at.x + end.x - start.x); at.y = half(at.y - (end.y - start.y)); }
       else { at.x = half(end.x - gx - fr.x); at.y = half(fr.y - (end.y + gy)); } // dropped on another page: the question stays in its section, so only a section on that page can hold it there
+      for (const g of boxGroup(f, what.id).slice(1)) if (g.at) { g.at.x += at.x - ox; g.at.y += at.y - oy; } // (the lines of its box move with it)
     });
   });
 }
@@ -1936,16 +1970,25 @@ function fixedResize(e: PointerEvent, el: HTMLElement, edge: Edge) {
     if (L) { w = Math.max(MINW, box.w - dx); x = box.x + box.w - w; }
     if (T) hh = Math.max(MINH, box.h + dyUp);
     if (B) { hh = Math.max(MINH, box.h - dyUp); bottom = box.y + box.h - hh; }
+    if (ev.altKey || ev.metaKey) showGuides(0, [], []);
+    else { // the dragged edges are pulled onto other items' edges; dotted lines show them
+      const r = snapBox({ x, y: bottom, w, h: hh }, pageTargets(box.page, skipOf(sel!.shape ? { kind: "shape", id: sel!.shape } : sel!.qr ? { kind: "qr" } : sel!.text !== undefined ? { kind: "text", ti: sel!.text } : sel!.id ? { kind: "field", id: sel!.id } : { kind: "section", si: sel!.si })), { x: (L ? "l" : "") + (R ? "r" : ""), y: (B ? "b" : "") + (T ? "t" : "") });
+      if (R) w = Math.max(MINW, w + r.dx); if (L) { x += r.dx; w = Math.max(MINW, w - r.dx); }
+      if (T) hh = Math.max(MINH, hh + r.dy); if (B) { bottom += r.dy; hh = Math.max(MINH, hh - r.dy); }
+      showGuides(box.page, r.xs, r.ys);
+    }
     Object.assign(ghost.style, { left: pct(x, W), top: pct(H - bottom - hh, H), width: pct(w, W), height: pct(hh, H) });
     tag.textContent = T || B ? `${Math.round(w)} × ${Math.round(hh)} points` : `Width: ${Math.round(w)} points`;
   }, ok => {
     ghost.remove();
+    showGuides(0, [], []);
     if (!ok) return;
     edit(f => {
       const p = placed(f, sel!);
       if (!p) return;
       const { o, rel } = p;
       if (edge === "l") { if (lab) locate(f, sel!.id!)!.field.at!.lab = lab; return; }
+      if ((L || R) && rel && sel!.id) for (const g of boxGroup(f, sel!.id).slice(1)) if (g.at) { g.at.x = half(g.at.x + (x - box.x)); g.at.w = half(g.at.w + (w - box.w)); } // (the lines of its box follow)
       if (L || R) { o.x = half(o.x + (x - box.x)); o.w = half(rel ? o.w + (w - box.w) : w); }
       if (T || B) {
         const dTop = bottom + hh - (box.y + box.h);
@@ -1974,7 +2017,7 @@ function placeGroup(): Node {
   const where = s.id ? "from its section's top left" : "from the page's top left";
   return group("Position and size",
     ...(!free ? [h("p", { className: "cv-locknote" }, "Locked: unlock it (outline or toolbar) to change its width, height or place.")] : []),
-    num("X (points)", "x", p.o.x, `Across, ${where}. Arrow keys move the selection 1 point (Shift: 10).`),
+    num("X (points)", "x", p.o.x, `Across, ${where}. Arrow keys move the selection 1 point (Shift: 10). Dragging snaps to the edges of other items (dotted lines); hold Alt or Cmd to drag freely.`),
     num("Y (points)", "y", p.rel ? p.o.y : H - p.o.y, `Down, ${where}.`),
     ...(s.qr ? [] : [num("Width (points)", "w", p.o.w)]), // (the QR code section has the standard size)
     ...(!s.qr && (!q || q.kind === "long") ? [num("Height (points)", "h", p.o.h && p.o.h > 0 ? p.o.h : box?.h)] : []));
@@ -2762,8 +2805,8 @@ function styleGroup(si?: number): Node {
 // ---- Style profile: the form's design tokens (preset + keys), and a section's or question's overrides of them
 type ProfTarget = { scope: "form"; o: Template } | { scope: "section"; o: Section } | { scope: "question"; o: Field; s?: Section };
 const PROFILE_PARTS: [string, [string, "n" | "c" | "f", string][]][] = [
-  ["Section container", [["secFill", "c", "Fill"], ["secBorder", "c", "Border colour"], ["secBorderW", "n", "Border width (pt)"], ["secRadius", "n", "Corner radius (pt)"], ["secShadow", "f", "Soft shadow"]]],
-  ["Answer boxes", [["boxFill", "c", "Fill"], ["boxBorder", "c", "Border colour"], ["boxBorderW", "n", "Border thickness (pt)"], ["boxRadius", "n", "Corner radius (pt)"], ["boxHeight", "n", "Height (pt, 0 = by the text)"]]],
+  ["Section container", [["secFill", "c", "Fill"], ["secBorder", "c", "Border colour"], ["secBorderW", "n", "Border width (pt)"], ["secRadius", "n", "Corner radius (pt)"], ["secShadow", "f", "Soft shadow"], ["secCard", "f", "Card (rounded light container drawn from the section's frame)"]]],
+  ["Answer boxes", [["boxFill", "c", "Fill"], ["boxBorder", "c", "Border colour"], ["boxBorderW", "n", "Border thickness (pt)"], ["boxRadius", "n", "Corner radius (pt)"], ["boxHeight", "n", "Height (pt, 0 = by the text)"], ["boxRule", "c", "Inner rules (lines of one box)"]]],
   ["Typography", [["headBold", "f", "Section heading bold"], ["labelBeside", "f", "Label beside its box (not above)"], ["labelColor", "c", "Label colour"]]],
   ["Tick boxes and pick-ones", [["tickSize", "n", "Size (pt)"], ["tickBorder", "c", "Border colour"]]],
 ];
@@ -2799,7 +2842,10 @@ function profileGroup(g: ProfTarget): Node {
   const allowed = g.scope === "form" ? undefined : (PROFILE_SCOPE[g.scope] as readonly string[]), lock = off("style"), own = ownLook(g);
   const parts = PROFILE_PARTS.map(([title, keys]) => ({ title, keys: keys.filter(([k]) => !allowed || allowed.includes(k)) })).filter(p => p.keys.length);
   const preset = (g.scope === "form" ? g.o.profile?.preset : undefined) ?? "classic";
-  return group(g.scope === "form" ? "Style profile" : "Look",
+  const boxed = g.scope === "question" && ["text", "long", "date", "select"].includes(g.o.kind), eff = g.scope === "question" ? styleProfile(t(), g.s, g.o) : undefined;
+  const rounded = boxed ? tickBox("Rounded box (the box and its field are one thing: they move, resize, copy and delete together)", (eff?.boxRadius ?? 0) > 0, v => { if (v && isFixed(t()) && !t().profile) edit(() => { t().profile = { boxRadius: 0 }; }); /* a hand-placed form opts in to rounded boxes by having a profile */ setProfile(g, "boxRadius", v ? (eff && eff.boxRadius > 0 ? eff.boxRadius : 3) : 0); }, undefined, lock) : undefined;
+  return group(g.scope === "form" ? "Style profile" : boxed ? "Box" : "Look",
+    ...(rounded ? [rounded] : []),
     h("p", { className: "cv-lead" }, g.scope === "form"
       ? "The design tokens every section and question of this form follows, so a new question, drop-down, tick group or section looks like the rest. Pick a preset, then change any token. Blank = the preset's value."
       : `Overrides for this ${g.scope} only; blank = the form's profile${g.scope === "question" ? " (or its section's)" : ""}.`),
@@ -3207,11 +3253,14 @@ function lineDrag(e: PointerEvent, el: HTMLElement, end: 0 | 1) {
     const at = pointAt(ev);
     if (!at || at.page !== box.page) return;
     to = [Math.max(0, Math.min(W, Math.round(at.x * 2) / 2)), Math.max(0, Math.min(H, Math.round(at.y * 2) / 2))];
+    if (ev.altKey || ev.metaKey) showGuides(0, [], []);
+    else { const g = pageTargets(box.page, { shape: id }), r = snapBox({ x: to[0], y: to[1], w: 0, h: 0 }, g, { x: "l", y: "b" }); to = [to[0] + r.dx, to[1] + r.dy]; showGuides(box.page, r.xs, r.ys); }
     const x = Math.min(keep[0], to[0]), y = Math.min(keep[1], to[1]), w = Math.abs(keep[0] - to[0]), hh = Math.abs(keep[1] - to[1]);
     Object.assign(ghost.style, { left: pct(x, W), top: pct(H - y - hh, H), width: pct(w, W), height: pct(hh, H) });
     tag.textContent = `${Math.round(Math.hypot(w, hh))} points long`;
   }, ok => {
     ghost.remove();
+    showGuides(0, [], []);
     if (!ok) return;
     const [l, r] = keep[0] <= to[0] ? [keep, to] : [to, keep];
     shapeSet(id, { frame: { x: Math.min(keep[0], to[0]), y: Math.max(keep[1], to[1]), w: Math.abs(keep[0] - to[0]), h: Math.abs(keep[1] - to[1]) }, flip: l[1] < r[1] ? true : undefined }); // the left end lower than the right: bottom-left to top-right
@@ -3249,7 +3298,7 @@ function shapePanel(id: string): Node[] {
       pos("X (points)", () => it.frame.x, n => ({ x: n })), pos("Y (points, down from the page top)", () => H - it.frame.y, n => ({ y: H - n })),
       pos("Width (points)", () => it.frame.w, n => ({ w: n })), pos("Height (points)", () => it.frame.h, n => ({ h: n })),
       ...(it.kind === "line" ? [segmented("Direction", [["Down to the right", false], ["Up to the right", true]] as [string, boolean][], !!it.flip, v => set({ flip: v ? true : undefined }), undefined, !free)] : []),
-      h("small", {}, "Arrow keys move the selection 1 point (Shift: 10).")),
+      h("small", {}, "Arrow keys move the selection 1 point (Shift: 10). Dragging snaps to the edges of other items (dotted lines); hold Alt or Cmd to drag freely.")),
     group(text ? "Box (optional)" : "Outline and fill",
       colour("Outline colour", "stroke", it.stroke, "#000000", false),
       numberField("Outline width (points, 0 to 6)", it.sw ?? (text ? 0 : 1), SHAPE_SW.min, SHAPE_SW.max, v => set({ sw: v })),
@@ -3332,7 +3381,7 @@ function deleteSelection() {
   if (!sel || (!sel.id && off("section-delete"))) return; // a section cannot be deleted in Base or a country
   const s = sel;
   edit(f => {
-    if (s.id) removeField(f, s.id);
+    if (s.id) for (const g of boxGroup(f, s.id)) removeField(f, g.id); // (a box with lines: its lines go with it)
     else f.sections.splice(s.si, 1);
     sel = s.id && f.sections[s.si] ? { si: s.si } : undefined;
   });
@@ -3358,8 +3407,9 @@ function duplicate() {
   }
   edit(f => {
     if (!s.id) { f.sections.splice(s.si + 1, 0, cloneSections(f, [f.sections[s.si]])[0]); sel = { si: s.si + 1 }; return; }
-    const at = locate(f, s.id)!, [copy] = cloneFields(f, [at.field]).fields;
-    f.sections[at.si].fields.splice(at.qi + 1, 0, copy);
+    const at = locate(f, s.id)!, group = boxGroup(f, s.id), [copy, ...rest] = cloneFields(f, group).fields;
+    f.sections[at.si].fields.splice(at.qi + group.length, 0, copy, ...rest);
+    if (isFixed(f)) for (const x of [copy, ...rest]) if (x.at) x.at = { ...x.at, y: x.at.y + 14 }; // (a copy sits a little lower, not exactly over the original)
     sel = { si: at.si, id: copy.id };
   });
   toast(sel!.id ? `Duplicated as ${num(sel!.id)}` : `Duplicated as section ${sel!.si + 1}`);

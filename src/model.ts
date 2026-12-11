@@ -375,6 +375,13 @@ export function validLines(fields: Field[], i: number): string[] {
 export function followerIds(fields: Field[]): Set<string> {
   return new Set(fields.flatMap((_, i) => validLines(fields, i)));
 }
+/** A question and the questions that share its box with lines (it alone when it heads none): they select, move, resize, copy and delete together. */
+export function boxGroup(t: Template, id: string): Field[] {
+  const at = locate(t, id);
+  if (!at) return [];
+  const fields = t.sections[at.si].fields;
+  return [at.field, ...validLines(fields, at.qi).map(i => fields.find(x => x.id === i)!)];
+}
 /** What "Combine into one box with lines" would take after fields[i]: the "(line N)" questions right after it, else the next question when it is a one-line text with the same width and box. */
 export function lineRun(fields: Field[], i: number): string[] {
   const f = fields[i];
@@ -496,6 +503,7 @@ export function cloneFields(t: Template, src: Field[]) {
       if (!c[k]!.length) delete c[k];
     }
     if (c.words) c.words = c.words.map(w => map.get(w) ?? w);
+    if (c.lines) { c.lines = c.lines.map(w => map.get(w)).filter((w): w is string => !!w); if (!c.lines.length) delete c.lines; } // the lines of a copied box are the copies of its lines (none: a plain box)
   }
   return { fields: made, map };
 }
