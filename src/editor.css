@@ -490,3 +490,49 @@ input.cv-ver-name { font-weight: 400; border: 1px solid var(--ctl-line); border-
 .cv-q.pulse, .cv-sec.pulse { outline: 3px solid var(--proof, #2563eb); outline-offset: 2px; animation: cv-pulse 1s ease-out; }
 @keyframes cv-pulse { from { outline-color: var(--proof, #2563eb); outline-offset: 6px; } to { outline-color: transparent; outline-offset: 2px; } }
 @media (prefers-reduced-motion: reduce) { .cv-q.pulse, .cv-sec.pulse { animation: none; } }
+
+/* ---- the question's two tabs (Field / Rules & checks) and the rule cards */
+.cv-qtabs { display: flex; gap: 2px; margin: 0 0 12px; border-bottom: 1px solid var(--line); }
+.cv-qtabs button { flex: 1; border: 0; border-radius: 0; min-height: 34px; font-weight: 700; color: var(--soft); background: none; border-bottom: 2px solid transparent; }
+.cv-qtabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--ink); }
+.rt-card, .rt-edit { display: grid; gap: var(--s2); }
+.rt-say { margin: 0; font-weight: 700; line-height: 1.45; overflow-wrap: anywhere; }
+.rt-say .qref { font-weight: 400; background: var(--mist); border-radius: 10px; padding: 0 7px; white-space: normal; }
+.rt-btns { flex-wrap: wrap; gap: 6px; }
+.rt-empty { margin: 4px 0 12px; }
+.rt-sentence { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-weight: 600; }
+.rt-sentence select, .rt-sentence input { width: auto; max-width: 100%; min-width: 0; box-sizing: border-box; }
+.rt-sentence .rt-num { width: 72px; }
+.rt-sentence .rt-text { flex: 1 1 140px; }
+.rt-edit { background: var(--mist); border-color: var(--proof-mid); }
+.rt-rows { display: grid; gap: 8px; }
+.rt-row { display: grid; gap: 4px; }
+.rt-row label > span { display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 3px; }
+.rt-row textarea { width: 100%; }
+.rt-row .cv-small { justify-self: start; }
+.rt-pool { max-height: 180px; overflow: auto; }
+.rt-table { border-collapse: collapse; font-size: 12px; margin-top: 6px; width: 100%; }
+.rt-table th, .rt-table td { text-align: left; vertical-align: top; padding: 3px 6px; border-bottom: 1px solid var(--hair); font-weight: 400; overflow-wrap: anywhere; }
+.rt-table th { font-weight: 600; width: 38%; }
+.rt-more > summary { cursor: pointer; font-size: 12px; color: var(--soft); }
+.rt-add { position: relative; margin: 4px 0 14px; }
+.rt-menu { margin-top: 6px; display: grid; gap: 2px; padding: 8px; background: var(--bg); border: 1px solid var(--hair); border-radius: var(--r-lg); box-shadow: var(--shadow-md); }
+.rt-gt { margin: 6px 4px 2px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--soft); }
+.rt-gt:first-child { margin-top: 0; }
+.rt-mi { justify-content: flex-start; text-align: left; border: 0; background: none; min-height: 30px; padding: 0 8px; font-weight: 500; }
+.rt-mi:hover, .rt-mi:focus-visible { background: var(--hover); }
+/* the badge on a question that has rules: on the page only (an overlay; the PDF never has it) */
+.cv-rbadge { position: absolute; top: -9px; right: -7px; z-index: 5; min-height: 0; height: 14px; min-width: 14px; padding: 0 4px; border-radius: 7px; border: 1px solid var(--proof-mid); background: var(--bg); color: var(--proof); font: 700 9px/12px Arial, sans-serif; cursor: pointer; }
+.cv-rbadge:hover, .cv-rbadge:focus-visible { background: var(--proof); color: var(--on-accent, #fff); }
+.cv.preview .cv-rbadge, .picking .cv-rbadge { display: none; }
+/* a drop-down's choices depend on another: dashed connector, pill and highlight on the page (editor only) */
+.cv-cpath { fill: none; stroke: var(--proof); stroke-width: 1.2; stroke-dasharray: 5 4; opacity: .8; }
+.cv-cpill { position: absolute; left: 4px; bottom: -8px; z-index: 4; max-width: 90%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; padding: 0 6px; border-radius: 7px; background: var(--bg); border: 1px solid var(--proof-mid); color: var(--proof); font: 700 9px/12px Arial, sans-serif; }
+.cv-q.cv-cas { background: var(--proof-wash); box-shadow: 0 0 0 1px var(--proof-mid); }
+.cv.preview .cv-cpill, .cv.preview .cv-casc, .picking .cv-cpill { display: none; }
+.rt-block { display: grid; gap: 4px; padding: 6px 0; border-top: 1px solid var(--hair); }
+.rt-bh { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.rt-count { font-size: 11.5px; color: var(--soft); }
+.rt-block textarea { width: 100%; }
+.rt-block .cv-small { justify-self: start; }
+.rt-deps { display: grid; gap: 8px; margin: 4px 0 14px; }

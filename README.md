@@ -373,7 +373,20 @@ The Acrobat scripts and the Fill step's engine are **this repository's source no
 
 The QR payload format is not changed by any of the settings below (no new keys; the LC pipe form is untouched).
 
-### Validation settings (all in the form model, `src/model.ts`; set in the question's properties panel, no JSON)
+### How to add a rule (issue #35)
+
+Click a question, then the **Rules & checks** tab of Properties (the **Field** tab keeps its wording, look, size and data key). Every rule on the question is one plain sentence with Edit and Delete; "+ Add rule" offers only the rules that fit that kind of question. A small **R** on the page marks a question that has rules (editor only, never in the PDF): hover to read them, click to open the tab. Nothing new is stored: the tab writes the same `requiredIf`, `showIf`, `activeIf`, `set`, `optionsBy`, `min`/`max`, `format`, `swiftSet`, `currency`, `checks` ... as before.
+
+Example, a branch list that follows the bank chosen above:
+
+1. Add a drop-down "Bank" and type its choices in the Field tab, one per line (Singapore bank, China bank, ...).
+2. Under the choices press **+ Add a drop-down that depends on this**. A new drop-down appears beside it and its Rules & checks tab opens.
+3. There is one block per bank. Type that bank's branches in its box, one per line. An empty block means the drop-down shows its own list. A dashed line and a "depends on Bank" pill show the link on the page.
+4. Or, on an existing drop-down: Rules & checks, **+ Add rule**, **Choices depend on**, pick the question.
+
+The same blocks show on the parent's tab (and "Make another drop-down depend on this" links an existing one). Renaming a choice of the parent keeps its list; removing one asks first.
+
+### Validation settings (all in the form model, `src/model.ts`; set in the question's Rules & checks tab, no JSON)
 
 - **Format** drop-down: SWIFT BIC (strict `^[A-Z]{4}[A-Z]{2}[A-Z0-9]{2}([A-Z0-9]{3})?$`, letters become capitals as typed), Letters only (A-Z), Letters and numbers (A-Z, 0-9), Numbers only (0-9) (`number`), and the older ones.
 - **Fewest characters** (`min`): checked when the box is left and by Check form, never per key; a blank answer is for Mandatory.
