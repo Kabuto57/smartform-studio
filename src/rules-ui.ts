@@ -5,7 +5,7 @@
 //   src/canvas/review.ts               DESIGN REVIEW: plain rules that look over a form and its layout, and say what to fix. No g
 
 import { h } from "./dom";
-import { TODAY, activeRules, isActive, isRequired, hasOptions, FORMATS, allFields, locate, rulesOf, wouldCycle, dependents, moveField, type Field, type Rule, type Template, type Values } from "./model";
+import { TODAY, activeRules, isActive, isRequired, hasOptions, FORMATS, allFields, followerIds, locate, rulesOf, wouldCycle, dependents, moveField, type Field, type Rule, type Template, type Values } from "./model";
 import { BOTTOM, H, type Laid } from "./layout";
 import { READ_NOTES, hasImage } from "./storage";
 const readNotes = (t: Template) => READ_NOTES.get(t) ?? [];
@@ -688,11 +688,12 @@ export function review(t: Template, laid?: Laid): Issue[] {
       { label: "Delete section", apply: f => { f.sections.splice(si, 1); } });
     if ((s.width === "half" || s.span) && s.signoff) problem(si, `"${s.title}" has signature lines, so it needs the whole width.`, undefined,
       { label: "Make it auto width", apply: f => { delete f.sections[si].width; delete f.sections[si].span; } });
+    const later = followerIds(s.fields);
     for (const q of s.fields) {
       if (!/^[A-Za-z_]\w*$/.test(q.id) || q.id.startsWith("__")) problem(si, `${no(q.id)}: the key "${q.id}" may only have letters, digits and _ (not starting with a digit).`, q.id);
       if (seen.has(q.id)) problem(si, `${no(q.id)}: the key "${q.id}" is used twice. Every key must be different.`, q.id);
       seen.add(q.id);
-      if (!q.label.trim()) problem(si, `${no(q.id)} has no wording.`, q.id);
+      if (!q.label.trim() && !q.ask?.trim() && !later.has(q.id)) problem(si, `${no(q.id)} has no wording.`, q.id); // (not a later line of a box with lines: the box's first line has the words; nor a question whose words are switched off: `ask` keeps its name)
       if (hasOptions(q.kind) && !q.options?.length) problem(si, `${no(q.id)} "${short(q.label)}" needs its options.`, q.id);
       if (q.format && !(q.format in FORMATS)) problem(si, `${no(q.id)}: unknown answer format "${q.format}".`, q.id);
       if (q.min && q.max && q.min > q.max) problem(si, `${no(q.id)}: "Fewest characters" (${q.min}) is more than "Most characters" (${q.max}).`, q.id, { label: "Remove the fewest", apply: f => { delete locate(f, q.id)!.field.min; } });
