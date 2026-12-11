@@ -135,6 +135,7 @@ export interface TextItem { text: string; frame: Frame & { size?: number; bold?:
 export type ShapeKind = "rect" | "round" | "ellipse" | "line" | "text";
 export interface PageShape {
   id: string; kind: ShapeKind; frame: Frame;
+  r?: number;                                             // a rounded box's corner radius (0..8 pt); absent = as round as the box allows, up to 8
   stroke?: string; sw?: number; fill?: string;            // outline colour and width (0..6 pt; 0 = none), fill colour (none = not filled)
   text?: string; size?: number; color?: string; bold?: boolean; align?: "left" | "center" | "right"; // a text box: its words, size (6..36), colour, weight, alignment
   flip?: boolean; behind?: boolean; locked?: boolean; hidden?: boolean; // locked: no moving or resizing in the studio; hidden: not drawn (in the canvas preview and the PDF), still listed
@@ -236,6 +237,7 @@ export interface Template {
   style?: Style;         // sizes, spacing and colours of the whole form, when edited
   profile?: Profile;     // the form's style profile (design tokens); absent = the Classic grid preset
   qrBlock?: Frame;       // a fixed copy: the QR codes and their two buttons sit in this block of a page (where the old form has its paper barcodes) instead of a page of their own
+  ring?: { r: number; x?: number; y?: number }; // a fixed copy: a blank or wrong mandatory text, long, date or drop-down box is outlined in red by a rounded read-only box "<id>__ring" (corner radius r, sticking out x / y points beyond the answer boxes; one outline around the whole box of a combined-lines group) instead of a red border; absent = the red border
   quiet?: boolean;       // a fixed copy: no red box on a blank mandatory question until Check form is pressed (as the old form shows it only on Confirm & Print)
   header?: { copy?: string; date?: boolean }; // a fixed copy's page header: a small label under the title block ("ORIGINAL COPY") and the application date box
 }

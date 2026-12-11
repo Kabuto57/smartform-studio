@@ -500,6 +500,7 @@ export function cleanForm(raw: unknown): Template {
   }
   for (const [k, clean] of [["buttons", cleanButtons], ["rule", cleanRule], ["sizes", cleanSizes]] as const) { const v = k in raw ? clean(raw[k]) : undefined; if (v) (out as unknown as Obj)[k] = v; else delete out[k]; }
   { const st = cleanStyle(raw.style); if (st) out.style = st; else delete out.style; }
+  { const r = isObj(raw.ring) ? raw.ring : undefined, n = (v: unknown, hi: number) => { const x = optNum(v); return x !== undefined && x >= 0 && x <= hi ? x : 0; }; if (r && n(r.r, 8) > 0) out.ring = { r: n(r.r, 8), x: n(r.x, 8), y: n(r.y, 8) }; else delete out.ring; } // a fixed copy's rounded mandatory outline: corner radius and how far it sticks out of the answer boxes, in points
   cleanLooks(out, raw);
   if ("shapes" in raw) { const r = readShapes(raw.shapes).shapes; if (r.length) out.shapes = r; else delete out.shapes; } // page items: only the well-formed ones, in range, capped per page
   if ("payloadKeys" in raw) { // the QR payload's key names: rows of a key (letters, digits, _; none = just remove the boxes) and the box ids it takes, else dropped

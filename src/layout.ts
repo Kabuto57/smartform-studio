@@ -203,7 +203,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     if (q.kind === "select") {
       const choices = choicesOf(q, answers); // a cascading drop-down: the list for the parent's answer (its own options when there is none)
       const value = str && choices.includes(str) ? safe(str) : null;
-      addWidget(addField(q.id, "choice", { tooltip: q.label, required: always(q), options: choices.map(safe), value, size: TEXT }), x, y, w, h, isFixed(form) ? { ...look, arrow: true } : look); // (a copied form's drop-down draws its arrow itself: a viewer that only draws appearances shows a drop-down)
+      addWidget(addField(q.id, "choice", { tooltip: q.label, required: always(q) && !ringed(form, q), options: choices.map(safe), value, size: TEXT }), x, y, w, h, isFixed(form) ? { ...look, arrow: true } : look); // (a copied form's drop-down draws its arrow itself: a viewer that only draws appearances shows a drop-down)
     } else if (q.kind === "date") {
       // a drop-down of real dates ("id__list"), and a calendar box under it shown by Acrobat's JavaScript
       addWidget(addField(`${q.id}__list`, "choice", { tooltip: safe(q.label), value: str || null, size: TEXT }), x, y, w, h, look);
@@ -212,7 +212,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
       const value = str ? safe(str).slice(0, q.max || undefined) : "";
       const room = w - 6, oneLine = q.kind === "text" ? safe(str).replace(/\n/g, " ") : "";
       addWidget(addField(q.id, "text", {
-        tooltip: q.label, required: always(q), multiline: q.kind === "long", max: q.max, value, format: q.format, readOnly: !!q.words?.length,
+        tooltip: q.label, required: always(q) && !ringed(form, q), multiline: q.kind === "long", max: q.max, value, format: q.format, readOnly: !!q.words?.length,
         size: Math.min(TEXT, oneLine ? (TEXT * room) / Math.max(room, width(oneLine, TEXT)) : TEXT),
         shrink: q.kind === "text" && room < width("N".repeat(q.max || 35), TEXT),
       }), x, y, w, h, look);
@@ -956,6 +956,8 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     }
     const fieldLook = (q: Field): Look => { // the old forms' boxes: no outline, the reader's own field tint; greyed when locked; a thin red outline while a mandatory one is blank
       const l = lookOf(q);
+      if ((form.ring?.r ?? 0) > 0 && q.line) return { bw: 0, bg: null }; // `ring`: the answer boxes are drawn by the page (a rounded white box), so a box has no border of its own, not even an underline, and the red outline is the ring below
+      if (ringed(form, q)) return { bw: 0, bg: l.bg === OFF_FILL ? OLD_GREY : TINT_BLUE };
       if (q.line) return l.border === RED ? { ...l, bw: 0.75, bg: null } : { border: INK, bw: 0.5, bg: null, under: true }; // an underlined box: a line to write on (the box's own border, so it hides and moves with it), no tint, locked or not
       return { ...l, border: l.border === RED ? RED : undefined, bw: l.border === RED ? 0.75 : 0, bg: l.bg === OFF_FILL ? OLD_GREY : TINT_BLUE };
     };
@@ -1047,6 +1049,16 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
         }
         reg(q.id, ax, bottom, aw, ay - bottom);
       }
+      s.fields.forEach((q, i) => { // the rounded red outline of a mandatory box (or of its whole group of lines): a read-only box under the answer boxes (first in the page's order, so it never takes a click), shown while the answer is blank
+        if (!ringed(form, q)) return;
+        const names = new Set([q.id, `${q.id}__list`, ...validLines(s.fields, i)]), own = out.fields.filter(f => names.has(f.name) && f.widgets.length);
+        if (!own.length) return;
+        const rs = own.flatMap(f => f.widgets.map(w => w.rect)), x1 = Math.min(...rs.map(r => r[0])), y1 = Math.min(...rs.map(r => r[1])), x2 = Math.max(...rs.map(r => r[2])), y2 = Math.max(...rs.map(r => r[3]));
+        const ring = addField(`${q.id}__ring`, "text", { readOnly: true, value: "" });
+        const { r, x: ox = 0, y: oy = 0 } = form.ring!;
+        addWidget(ring, x1 - ox, y1 - oy, x2 - x1 + 2 * ox, y2 - y1 + 2 * oy, { border: RED, bw: 0.75, bg: null, r: Math.min(r, (x2 - x1) / 2 + ox, (y2 - y1) / 2 + oy), ...(need(q) && isBlank(answers[q.id]) ? {} : { flags: 34 }) });
+        out.fields.splice(out.fields.indexOf(own[0]), 0, out.fields.pop()!);
+      });
     });
     placed.filter(x => x.at === form.sections.length).forEach(x => drawText(x.ti)); // (words on top of all)
     out.lastQuestionPage = pages - 1;
@@ -1087,6 +1099,8 @@ export function noteLines(f: FixedFrame, note: string): string[] {
   return !note.includes("\n") && (f.h ?? 99) <= size * 1.8 ? [note] : wrap(note, size, f.w - 3, !!f.bold);
 }
 export const isFixed = (form: Template) => form.sections.length > 0 && form.sections.every(s => !!s.frame);
+/** A mandatory text, long, date or drop-down question of a fixed copy that has `ring`: its red outline is the rounded read-only box "<id>__ring" (drawFixed; the script shows and hides it), not the box's own red border. */
+export const ringed = (form: Template, q: Field) => (form.ring?.r ?? 0) > 0 && isFixed(form) && !!(q.required || q.requiredIf?.length) && ["text", "long", "date", "select"].includes(q.kind);
 
 /** The form laid out in the compact design (every smart form; see compact-design-spec.md). */
 export function layout(form: Template, answers: Values = {}, opt: { noQr?: boolean } = {}): Laid { return layOnce(form, answers, opt); }
@@ -1133,6 +1147,7 @@ export function readShape(x: unknown, id = ""): { shape?: PageShape; notes: stri
     else o[k] = (v as string).toLowerCase();
   };
   colour("stroke"); if (kind !== "text" || x.fill !== undefined) colour("fill"); if (kind === "text") colour("color");
+  if (kind === "round" && x.r !== undefined) { const v = num(x.r); if (v !== undefined) o.r = round2(Math.min(8, Math.max(0, v))); }
   if (x.sw !== undefined) { const v = num(x.sw); if (v === undefined) notes.push(`a ${kind} item's line width must be a number, so it was ignored`); else o.sw = round2(Math.min(SHAPE_SW.max, Math.max(SHAPE_SW.min, v))); }
   if (kind === "text") {
     if (typeof x.text === "string") o.text = x.text.slice(0, SHAPE_MAX.text); else if (x.text !== undefined) notes.push("a text item's words must be text, so they were ignored");
@@ -1177,7 +1192,7 @@ export function shapeDraw(s: PageShape): Shape[] {
   }
   if (s.kind === "ellipse") return fill || border ? [{ t: "ellipse", x, y: bottom, w, h, fill, border, bw: sw }] : [];
   const out: Shape[] = [];
-  if (fill || border) out.push({ t: "rect", x, y: bottom, w, h, fill, border, bw: sw, ...(s.kind === "round" && { r: Math.min(8, w / 2, h / 2) }) });
+  if (fill || border) out.push({ t: "rect", x, y: bottom, w, h, fill, border, bw: sw, ...(s.kind === "round" && { r: Math.min(s.r ?? 8, w / 2, h / 2) }) });
   if (text && s.text) {
     const size = s.size ?? SHAPE_SIZE.dflt, bold = !!s.bold, color = hexRGB(s.color) ?? INK, lead = size * 1.2;
     wrap(s.text, size, Math.max(1, w - 4), bold).slice(0, 200).forEach((line, k) => {

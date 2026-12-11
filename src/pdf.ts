@@ -27,6 +27,7 @@ import { BUTTON_JS, DOCUMENT_JS, PIPE_JS, RULES_ON_CALC, RULES_ON_EVENT, FUNCTIO
 import { CURRENCY_DECIMALS } from "./lists";
 import { withPayloadKeys } from "./smartform/payload-keys";
 import { withQrObjects } from "./smartform/qr-objects";
+import { withRing } from "./smartform/ring";
 import { SMART_FORMS, MAX_PIXELS, claimedSize, imageBytes } from "./storage";
 import SCRIPTS_JS from "../pdfbuild/scripts.js?raw";
 import ATTACH_JS from "../pdfbuild/attach.js?raw";
@@ -1103,7 +1104,7 @@ export async function extractFields(doc: PDFDocument): Promise<Extracted> {
   const shown = new Set<string>();           // fields that aren't hidden
   for (const f of doc.getForm().getFields()) {
     const name = f.getName();
-    if (f instanceof PDFButton || name.startsWith("__")) continue; // the built-in checks, not answers
+    if (f instanceof PDFButton || name.startsWith("__") || name.endsWith("__ring")) continue; // the built-in checks, not answers
     const value: Value =
       f instanceof PDFTextField ? f.getText() ?? "" :
       f instanceof PDFRadioGroup ? f.getSelected() ?? "" :
@@ -1381,6 +1382,11 @@ export function rulesTable(form: Template): RulesTable {
     item.opts = (q.options ?? []).map(lay.safe);
     entry(byId.get(q.optionsBy!.field)!);
   }
+  if (form.ring && isFixed(form)) for (const q of questions) { // `ring`: the boxes have no border of their own (tint 2: no border, no fill, no underline); a mandatory one has its rounded outline box (script: smartform/ring.ts)
+    const item = table[q.id];
+    if (item && q.line) { delete item.underlined; item.tint = 2; }
+    if (item && lay.ringed(form, q)) item.ring = 1;
+  }
   // a fixed copy: Check form lists the problems top to bottom as the boxes sit on the pages (a section's own list order is not the page order)
   const spot = new Map<string, number[]>(form.sections.flatMap(sec => sec.fields.map(q => [q.id, [sec.frame?.page ?? 0, -((sec.frame?.y ?? 0) - (q.at?.y ?? 0)), (sec.frame?.x ?? 0) + (q.at?.x ?? 0)]] as [string, number[]])));
   const ids = questions.map(q => q.id).filter(id => id in table);
@@ -1439,7 +1445,8 @@ export function documentScript(form: Template, table: RulesTable, rewrite: (s: s
   const d = scriptData(form, table), tickAny = d.groups.map(([id, options]) => `${JSON.stringify(id)}: ${jsJson(options)}`).join(", ");
   // `rewrite` (scoped, for the joined menu PDF) is applied to the script templates BEFORE the form's own text is filled in, so a label or option is never rewritten
   // every QR code a complete JSON object (smartform/qr-objects.ts); a pipe-format form's codes hold pipe records, so its script is left as lc-form has it
-  let text = fill(rewrite(form.qrFormat === "pipe" ? DOCUMENT_JS : withQrObjects(DOCUMENT_JS)), {
+  const base = form.qrFormat === "pipe" ? DOCUMENT_JS : withQrObjects(DOCUMENT_JS);
+  let text = fill(rewrite(Object.values(table).some(q => q.ring) ? withRing(base) : base), {
     MODEL: jsJson(d.model), DEPS: jsJson(d.deps), DATES: jsJson(d.dates), GROUPS: tickAny, LONG: jsJson(d.long), CURDEC: jsJson(CURRENCY_DECIMALS),
     FORM: JSON.stringify(d.form), VERSION: JSON.stringify(d.version), CHECKS: jsJson(d.checks),
   });
