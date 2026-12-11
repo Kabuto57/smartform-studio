@@ -25,6 +25,7 @@ import {
 import { isFixed, noteLines, headerButtons, layout, type RGB, type FixedFrame, type Look, type PdfField, type Shape, type Widget } from "./layout";
 import { BUTTON_JS, DOCUMENT_JS, PIPE_JS, RULES_ON_CALC, RULES_ON_EVENT, FUNCTIONS, MENU, MENU_JS, TERMS_TEXT } from "./smartform/acrobat-js";
 import { withPayloadKeys } from "./smartform/payload-keys";
+import { withQrObjects } from "./smartform/qr-objects";
 import { SMART_FORMS, MAX_PIXELS, claimedSize, imageBytes } from "./storage";
 import SCRIPTS_JS from "../pdfbuild/scripts.js?raw";
 import ATTACH_JS from "../pdfbuild/attach.js?raw";
@@ -1416,11 +1417,12 @@ export function scriptData(form: Template, table: RulesTable) {
   };
 }
 
-/** The one document-level script (DOCUMENT_JS), filled in for this form. A form with a `payloadKeys` table names its answers in the QR code by it (smartform/payload-keys.ts). */
+/** The one document-level script (DOCUMENT_JS), filled in for this form. A form with a `payloadKeys` table names its answers in the QR code by it (smartform/payload-keys.ts); every QR code is a complete JSON object (smartform/qr-objects.ts). */
 export function documentScript(form: Template, table: RulesTable, rewrite: (s: string) => string = s => s): string {
   const d = scriptData(form, table), tickAny = d.groups.map(([id, options]) => `${JSON.stringify(id)}: ${jsJson(options)}`).join(", ");
   // `rewrite` (scoped, for the joined menu PDF) is applied to the script templates BEFORE the form's own text is filled in, so a label or option is never rewritten
-  let text = fill(rewrite(DOCUMENT_JS), {
+  // every QR code a complete JSON object (smartform/qr-objects.ts); a pipe-format form's codes hold pipe records, so its script is left as lc-form has it
+  let text = fill(rewrite(form.qrFormat === "pipe" ? DOCUMENT_JS : withQrObjects(DOCUMENT_JS)), {
     MODEL: jsJson(d.model), DEPS: jsJson(d.deps), DATES: jsJson(d.dates), GROUPS: tickAny, LONG: jsJson(d.long),
     FORM: JSON.stringify(d.form), VERSION: JSON.stringify(d.version), CHECKS: jsJson(d.checks),
   });

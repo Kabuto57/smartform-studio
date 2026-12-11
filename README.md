@@ -51,7 +51,7 @@ app.ts        -> editor, rules-ui, storage, layout, model, dom, samples, form-fi
                  pdf (dynamic), fill (dynamic, type), pdf-read (dynamic, type)
 editor.ts     -> layout, model, storage, dom, form-file, rules-ui, countries
 rules-ui.ts   -> dom, model, layout, storage
-pdf.ts        -> model, layout, storage, samples, smartform/acrobat-js, smartform/payload-keys
+pdf.ts        -> model, layout, storage, samples, smartform/acrobat-js, smartform/payload-keys, smartform/qr-objects
 fill.ts       -> layout, storage, pdf, model (type), fill/gen/buttons, fill/gen/dynamic
 countries.ts  -> storage, model, layout, dom, smartform/acrobat-js, pdf (type)
 storage.ts    -> layout, model, dom
@@ -80,6 +80,25 @@ Notes on the diagram, checked against the code:
 - `src/smartforms.json`: the built-in smart forms (14 forms and the shared lists).
 - `src/designs/lc-original.json`: the published design "Original Design but with QR Code" (committed with the project; offered under Designs in the form menu, built site included).
 - `local/`: forms for the dev server only (and `local/pack.json`, the note of which team pack is installed: not a form). Every file you put in `local/` stays private (git-ignored). See the last section.
+
+### The QR payload (one complete JSON object per code)
+
+Every QR code of a JSON-QR form is a complete JSON object that parses on its own (the pipe-format form is the exception and is unchanged). Each code carries the whole envelope:
+
+```
+{"form": "LC-01", "version": "1.0", "saved": "2026-12-11T10:30", "complete": true, "part": "2/3", "data": {"Applicant_Address_1": "...", ...}}
+```
+
+`part` is `i/n`: code i of n, right in every code. A form with a long truncation also has `"truncated": [...]` after `complete` in every code, and an attached form's answers sit beside `data` under their code (e.g. `"BE"`).
+
+- **Packing** (`src/smartform/qr-pack.js`, `lcPackQr`): the pairs of `data` are walked in order. Before a pair is added, the candidate code is serialised and measured (envelope included, UTF-8 bytes, at most 2,300 per code). If it fits, the pair goes in. If not, the code is finished and a new one starts with that pair whole. A pair is never split.
+- **A value too long for an empty code** (e.g. a 10,000-character Goods Description) is cut into consecutive pieces, one filling each code, all under the SAME key.
+- **Merge rule (for readers):** take the codes in `part` order, copy every key of `data`; **a key that appears in several codes is one split value: its string pieces are joined in code order.**
+- The QR structured-append header is not used: a reader that joins the bytes of structured-append codes would hand back several objects stuck together, which no JSON parser accepts. `part` gives the order instead.
+- At most 16 codes. Long paragraphs are still shortened first (before packing) when the answers are too long for 16 codes, and listed in `truncated`; if packing then needs more than 16 codes, Generate QR Code says so.
+- The packing is applied to lc-form's generated script by `src/smartform/qr-objects.ts` (the generated files are not edited) and to the Fill step's codes by `generateQr` in `app.ts`. Readers outside this repository (the Trade Ops workbench, lc-form-extras `read_qr.py`) must parse each code on its own and merge by the rule above. Local forms (`pdfbuild/scripts.js`) still make one code with no `part`.
+
+Test: `npm test` (Node's built-in runner, `tests/qr-pack.test.mjs`; no dependency).
 
 ### Look: sizes, spacing and colours
 The form's `style` (Properties, nothing selected: the Style group) holds section heading, label and answer text sizes (6 to 36 pt), the space between sections, between questions and inside a section (0 to 60 pt), and the text, heading band, heading text and border colours (`#RRGGBB` only). A section's own `style` overrides only its heading colours and spacing. One source: `styleOf()` in `src/layout.ts`, so the canvas, the Fill preview and the PDF agree; no style set means the same output as before. The mandatory red is not a style: a text, border or heading band colour near it is refused. Values are checked by `readStyle()` in `src/storage.ts` wherever they come in (the Style controls, form files via `cleanForm`, country files in `src/countries.ts`); a bad one is ignored and listed in Review. The form title size is the existing header font size. Not styled yet: the colour of the answer boxes (border and fill) and of answers, because lc-form's Acrobat scripts repaint every box black and white as the rules run (changing that means changing those scripts). The lc-form Python file does not carry the look (it is saved in the changes files and in this browser).
@@ -123,8 +142,9 @@ Totals by folder:
 | scripts | 3 | 12.8 |
 | src | 19 | 1138.6 |
 | src/fill/gen | 16 | 1348.9 |
-| src/smartform | 3 | 113.2 |
-| **All** | **56** | **3789.2** |
+| src/smartform | 8 | 122.8 |
+| tests | 1 | 3.1 |
+| **All** | **62** | **3799.4** |
 
 Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_modules/`, `dist/` and any file in `local/` are not in git.
 
@@ -136,7 +156,7 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 | `countries.json` | 0.3 | The country versions of the forms: one entry per country (`BASE`, `SG`, `CN`, `HK`, `ID`, `TW`); each lists only what differs. Save as default writes one entry. | Optional |
 | `index.html` | 11.9 | The page: toolbar, steps, panels, help text. Loads src/app.ts. | Yes |
 | `package-lock.json` | 51.5 | Exact dependency versions. Recommended. `npm install` recreates it if missing (CI uses `npm ci`, which needs it). | Optional |
-| `package.json` | 0.8 | Scripts (dev, laptop, build, preview) and the 5 dependencies (pdf-lib, pdfjs-dist, @types/node, typescript, vite). | Yes |
+| `package.json` | 0.8 | Scripts (dev, laptop, build, test, preview) and the 5 dependencies (pdf-lib, pdfjs-dist, @types/node, typescript, vite). | Yes |
 | `README.md` | 18.7 | This file. | Optional |
 | `tsconfig.json` | 0.5 | TypeScript settings. `npm run build` type-checks with it first. | Build only |
 | `vite.config.ts` | 1.1 | Vite settings: relative base, build input, and the Content-Security-Policy added to the built page. | Yes |
@@ -232,8 +252,20 @@ No files are tracked here any more: `local/` is only for your own forms (dev ser
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
 | `acrobat-js.ts` | 112.0 | GENERATED. Acrobat script texts and the menu script used when writing smart-form PDFs. Paste whole. | Yes |
-| `payload-keys.ts` | 1.4 | Applies a form's `payloadKeys` table (the payload's own key names, e.g. the LC original design's master-list key for every answer: a one-box row renames an answer, a several-box row joins them) to the QR payload script. The payload carries no question wording (`labels`) for any form. | Yes |
-| **src/smartform: 2 files** | **113.4** | | |
+| `payload-keys.ts` | 1.5 | Applies a form's `payloadKeys` table (the payload's own key names, e.g. the LC original design's master-list key for every answer: a one-box row renames an answer, a several-box row joins them) to the QR payload script. The payload carries no question wording (`labels`) for any form. | Yes |
+| `payload-rename.js` | 1.1 | Plain JavaScript (`lcPayloadKeys`): applies the `payloadKeys` table to the payload's `data`. Written into the PDF's payload script and called by the Fill step. | Yes |
+| `payload-rename.d.ts` | 0.2 | Types for payload-rename.js. | Build only |
+| `qr-objects.ts` | 1.9 | Swaps lc-form's byte-slicing of the QR text for `lcPackQr` in the document script of every JSON-QR form (not the pipe form). | Yes |
+| `qr-pack.js` | 4.1 | Plain JavaScript (`lcPackQr`): packs the payload into one complete JSON object per QR code (see "The QR payload"). Written into the PDF script, called by the Fill step, run by the unit test. | Yes |
+| `qr-pack.d.ts` | 0.1 | Types for qr-pack.js. | Build only |
+| **src/smartform: 8 files** | **122.8** | | |
+
+### tests/
+
+| File | KB | What it does | Needed to run? |
+|---|---:|---|---|
+| `qr-pack.test.mjs` | 3.1 | `npm test`: a payload with a 10,000-character Goods Description is packed into several codes; each parses on its own, is within capacity, and the codes merge back to the answers. | Optional |
+| **tests: 1 file** | **3.1** | | |
 
 ## Copy to a laptop by hand
 

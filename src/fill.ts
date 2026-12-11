@@ -278,6 +278,8 @@ export class Engine {
   }
   /** The script of a button inside the form (a section's buttons=[...]). */
   sectionButton(name: string): keyof typeof buttons | undefined { return this.scripts.sectionButtons[name]; }
+  /** One QR code's picture for this text, as lcDrawQr writes it (no structured-append header): 177 rows of "n" (dark) and " ". */
+  qrRows(text: string): string[] { return this.lib.lcQrMatrix(String.fromCharCode(...new TextEncoder().encode(text)), null).map(r => r.map(dark => dark ? "n" : " ").join("")); }
   /** The QR codes now in the form, in order: each a 177 x 177 grid (rows of "n" and " "), as lcDrawQr wrote them. Codes 1 and 2 are
    *  on the QR code page, then two to a spawned page (found as lcExtra finds them: by the field name's ending). */
   codes(): { rows: string[]; label: string }[] {

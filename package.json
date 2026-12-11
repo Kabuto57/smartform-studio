@@ -8,6 +8,7 @@
     "dev": "vite",
     "laptop": "node scripts/make-laptop-bundle.mjs",
     "build": "tsc --noEmit && vite build",
+    "test": "node --test",
     "preview": "vite preview",
     "prebuild": "node -e \"require('fs').cpSync('node_modules/pdfjs-dist/standard_fonts','public/standard_fonts',{recursive:true})\"",
     "predev": "node -e \"require('fs').cpSync('node_modules/pdfjs-dist/standard_fonts','public/standard_fonts',{recursive:true})\""

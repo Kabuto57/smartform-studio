@@ -26,6 +26,8 @@ import {
   MENU_MAX, mergeVersion, nameFor, overrides, recordIn, revertDesign, revertQuestion, revertSection, sectionKeys, updateIn, type CountryFile,
 } from "./countries";
 import { MENU } from "./smartform/acrobat-js";
+import { lcPackQr } from "./smartform/qr-pack.js";
+import { lcPayloadKeys } from "./smartform/payload-rename.js";
 import type { Xfa } from "./pdf-read";
 import type { MenuItem } from "./pdf";
 import "./styles.css";
@@ -114,9 +116,17 @@ export async function generateQr(t: Template, values: Values): Promise<Result> {
   const eng = stock ? await (await import("./fill")).openForm(stock.file) : (await import("./fill")).openEdited(t, values);
   fillIn(eng, t, values);
   eng.press("generate-qr");
-  const codes = eng.codes();
+  let codes = eng.codes(), text = eng.doc.getField("__qr")!.value;
   if (!codes.length) return { message: eng.alerts.at(-1) ?? "The QR code could not be generated." };
-  return { qr: { key: qrKey(t, values), text: eng.doc.getField("__qr")!.value, codes, slots: eng.laid.qr.slots, extra: eng.laid.qr.extra, page: eng.laid.qr.page, heading: t.formCode ?? t.title } };
+  if ((stock?.form ?? t).qrFormat !== "pipe") { // the PDF's own script does this too (smartform/qr-objects.ts, payload-keys.ts): the form's key names, then one complete JSON object per code
+    const payload = JSON.parse(text) as { data: Record<string, unknown> };
+    if (t.payloadKeys?.length) lcPayloadKeys(payload.data, t.payloadKeys);
+    text = JSON.stringify(payload);
+    const parts = lcPackQr(text, 2300);
+    if (parts.length > 16) return { message: `The answers are too long for 16 QR codes (${parts.length} needed).` };
+    codes = parts.map((part, i) => ({ rows: eng.qrRows(part), label: parts.length < 2 ? "" : `QR code ${i + 1} of ${parts.length}` + (i ? "" : parts.length === 2 ? " (scan both codes)" : ` (scan all ${parts.length} codes)`) }));
+  }
+  return { qr: { key: qrKey(t, values), text, codes, slots: eng.laid.qr.slots, extra: eng.laid.qr.extra, page: eng.laid.qr.page, heading: t.formCode ?? t.title } };
 }
 
 /** One filled rectangle per run of dark squares of a code, in the slot's PDF units (origin bottom left; 4 squares quiet zone). */
