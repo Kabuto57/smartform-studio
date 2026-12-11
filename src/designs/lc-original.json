@@ -4949,12 +4949,6 @@
  ],
  "payloadKeys": [
   {
-   "key": "date_of_advising",
-   "from": [
-    "mode_of_advising"
-   ]
-  },
-  {
    "key": "Applicant_Address_1",
    "from": [
     "applicant_address_1"
@@ -5375,6 +5369,12 @@
    ]
   },
   {
+   "key": "Special_Paragraph_Certificate_of_Origin_Country",
+   "from": [
+    "origin_country"
+   ]
+  },
+  {
    "key": "Goods_Description",
    "from": [
     "goods_description"
@@ -5402,6 +5402,12 @@
    "key": "financing_currency",
    "from": [
     "financing_currency_text"
+   ]
+  },
+  {
+   "key": "HS_Code",
+   "from": [
+    "hs_code"
    ]
   }
  ]
