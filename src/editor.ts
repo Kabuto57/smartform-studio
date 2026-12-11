@@ -12,7 +12,7 @@ import {
 } from "./layout";
 import {
   BUTTONS, DATE_OPS, FORMATS, KINDS, TODAY, hasOptions, locate, allFields, rulesOf, dependents, wouldCycle, uniqueId, moveField, renameField, removeField, uniqueBlockId, removeBlock,
-  cloneFields, cloneSections, lineRun, boxGroup, outsideLines, type Field, type Block, type Rule, type Section, type Template, type ButtonName, type Check, type DateOp,
+  cloneFields, cloneSections, lineRun, boxGroup, outsideLines, followerIds, type Field, type Block, type Rule, type Section, type Template, type ButtonName, type Check, type DateOp,
   type HeaderSizes, type Spot, type Kind, type PageShape, type ShapeKind, type Values,
 } from "./model";
 import { imageUrl, putImage, storeStatus, LISTS, CAPTION_MAX, cleanButtons, cleanRule, cleanSizes, readStyle } from "./storage";
@@ -392,7 +392,7 @@ function snapshot() {
   redo.length = 0;
 }
 /** Every change goes through here: remember the form for Undo, change it, redraw. */
-function edit(change: (f: Template) => void, keepPanel = false) {
+function edit(change: (f: Template) => void, keepPanel = false, show = false) {
   if (!typing) snapshot();
   ruleMsg = ruleList = ruleHint = ruleNote = ifMsg = undefined;
   const fixed = isFixed(t());
@@ -400,6 +400,37 @@ function edit(change: (f: Template) => void, keepPanel = false) {
   if (fixed) placeNew(t()); // a form placed by hand stays so: whatever was added gets its frame
   host.changed();
   render(keepPanel);
+  if (show) reveal();
+}
+/** Takes the user to what was just added: scrolls it into view when it is not fully shown, and outlines it for a second (the selection is the new thing). */
+function reveal() {
+  const el = sel && (sel.id ? document.querySelector(`.cv-q[data-id="${CSS.escape(sel.id)}"]`) : sel.block ? undefined : document.querySelector(`.cv-sec[data-si="${sel.si}"]`));
+  if (!el) return;
+  const sc = document.getElementById("cvScroll")!, v = sc.getBoundingClientRect(), r = el.getBoundingClientRect();
+  const top = r.top < v.top + 50 || r.bottom > v.bottom - 20 ? r.top + r.height / 2 - (v.top + v.height / 2) : 0; // (out of view or cut off: its middle to the middle of the view)
+  const left = r.left < v.left + 8 || r.left > v.right - 40 ? r.left - (v.left + 40) : 0; // (a wide box only needs its left edge in view)
+  if (top || left) sc.scrollBy({ top, left, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  el.classList.remove("pulse");
+  void (el as HTMLElement).offsetWidth; // (restarts the animation when it is added again)
+  el.classList.add("pulse");
+  setTimeout(() => el.classList.remove("pulse"), 1000);
+}
+/** What a section is called in a message: its title, else the printed words at the top of its card (a form placed by hand: "01 APPLICANT"), else its number. */
+function sectionLabel(si: number, page: number) {
+  const s = t().sections[si], c = laid?.sections.find(x => x.si === si && x.page === page);
+  if (s?.title) return `${si + 1}. ${s.title}`;
+  const top = c ? c.y + c.h : 0;
+  const band = c ? [...(t().texts ?? []).map(x => ({ text: x.text, frame: x.frame, bold: !!x.frame.bold })), ...(t().shapes ?? []).flatMap(x => (x.kind === "text" && x.text ? [{ text: x.text, frame: x.frame, bold: !!x.bold }] : []))]
+    .filter(x => x.frame.page === page && x.frame.x >= c.x - 2 && x.frame.x < c.x + c.w && x.frame.y <= top + 4 && x.frame.y >= top - 18).sort((a, b) => b.frame.y - a.frame.y || a.frame.x - b.frame.x) : [];
+  const num = band.find(x => /^\d{1,2}$/.test(x.text.trim())), head = band.find(x => x !== num && x.bold && x.text.trim()); // (the number and the heading printed at the top of the card)
+  const words = [num, head].filter(Boolean).map(x => x!.text.trim()).join(" ");
+  return words ? (words.length > 40 ? `${words.slice(0, 38)}…` : words) : `section ${si + 1}`;
+}
+/** Says where the question `id` went. */
+function said(id: string, alone = false) {
+  const q = laid?.questions.find(x => x.id === id);
+  const grew = document.getElementById("cvToast")?.classList.contains("show") && document.getElementById("cvToast")!.textContent!.startsWith("There was no room") ? ` ${document.getElementById("cvToast")!.textContent}` : ""; // (a card that had to grow said so just now: keep that)
+  if (q) toast((alone ? `Added on page ${q.page + 1}, in a section of its own.` : `Added to ${sectionLabel(q.si, q.page)}, page ${q.page + 1}.`) + grew);
 }
 /** A free spot (page, x, top y) for a box w x hh on a form placed by hand: the free place nearest the selection on its page, else a new page at the end. Bounded: at most (page width / 10) x (page height / 10) tries. */
 function freeSpot(f: Template, w: number, hh: number, fallbackPage: number, pin = false) {
@@ -478,20 +509,79 @@ const NEW_SECTIONS: [string, () => Section][] = [
   ["Bank use section", () => ({ title: "For Bank Use Only", bankOnly: true, fields: [{ id: uniqueId(t(), "bank_reference"), label: "Bank reference", kind: "text", half: true, max: 35 }] })],
   ["Signature section", () => ({ title: "Authorised Signature(s)", signoff: true, fields: [{ id: uniqueId(t(), "signatory_name"), label: "Name of authorised signatory", kind: "text", half: true, max: 35 }] })],
 ];
-/** Where an added question goes: after the selected question, else at the end of the selected (or last) section. */
+let lastClick: { page: number; x: number; y: number } | undefined; // the last point clicked on a page (PDF points): where a clicked-to-add question goes when nothing is selected
+/** A box w x hh in card `c` clear of every question and printed text on its page, nearest to (tx, tt: the top edge) and preferring below it; none when the card has no room. */
+function freeIn(c: Box, w: number, hh: number, tx: number, tt: number) {
+  const used = [...laid!.questions, ...laid!.texts, ...laid!.deco.filter(d => !d.hidden && d.w * d.h < 0.6 * c.w * c.h)].filter(b => b.page === c.page); // (page items too, but not one as big as the card: a backdrop)
+  let best: { x: number; top: number; d: number } | undefined;
+  for (let top = c.y + c.h - 1; top - hh >= c.y + 1; top -= 2) for (let x = c.x + 1; x + w <= c.x + c.w - 1; x += 2) {
+    const dy = top - tt, d = Math.hypot(x - tx, dy > 0 ? dy * 3 : dy);
+    if ((!best || d < best.d) && !used.some(b => x < b.x + b.w + 1 && x + w > b.x - 1 && top > b.y - 1 && top - hh < b.y + b.h + 1)) best = { x, top, d }; // ponytail: a 2-point grid scan, a few ms for a page of boxes
+  }
+  return best;
+}
+/** Where a question clicked in from the Add panel goes on a form placed by hand: under the selected question, else at the selected card's last click, else at the last click on a page,
+ *  else in the card nearest the middle of what is in view on the current page. Always clear of other boxes; a card with no room grows. */
+type Card = Box & { si: number };
+function spotFor(f: Field) {
+  const L = laid!, hh = f.kind === "long" ? 50 : heightOf(f), dist = (c: Box, x: number, y: number) => Math.hypot(Math.max(c.x - x, 0, x - c.x - c.w), Math.max(c.y - y, 0, y - c.y - c.h));
+  const inCard = (c: Box, p: { x: number; y: number }) => dist(c, p.x, p.y) === 0;
+  let page: number, px: number, py: number, only: Card | undefined;
+  const q = sel?.id ? L.questions.find(x => x.id === sel!.id) : undefined, card = !q && sel && sel.text === undefined && !sel.shape && !sel.block && !sel.logo && !sel.qr ? L.sections.filter(x => x.si === sel!.si) : [];
+  if (q) { // right under it (under the whole box when it has lines)
+    const low = Math.min(...boxGroup(t(), q.id).flatMap(g => L.questions.filter(x => x.id === g.id).map(x => x.y)));
+    only = L.sections.find(x => x.si === q.si && x.page === q.page); page = q.page; px = q.x; py = low - 3;
+  } else if (card.length) { // a click inside the selected card, else its top
+    const c = card.find(x => lastClick?.page === x.page && inCard(x, lastClick)) ?? card[0];
+    only = c; page = c.page;
+    [px, py] = lastClick && inCard(c, lastClick) && lastClick.page === c.page ? [lastClick.x, lastClick.y] : [c.x + 4, c.y + c.h - 16];
+  } else if (lastClick && L.sections.some(x => x.page === lastClick!.page)) { page = lastClick.page; px = lastClick.x; py = lastClick.y; }
+  else { // the middle of what is in view, on the page that is
+    page = currentPage();
+    const sc = document.getElementById("cvScroll")!.getBoundingClientRect(), el = document.querySelector<HTMLElement>(`.cv-page[data-page="${page}"]`)!.getBoundingClientRect();
+    px = Math.max(0, Math.min(W, ((sc.left + sc.width / 2 - el.left) / el.width) * W)); py = Math.max(0, Math.min(H, H - ((sc.top + sc.height / 2 - el.top) / el.height) * H));
+  }
+  let cards = only ? [only] : L.sections.filter(x => x.page === page).sort((a, b) => dist(a, px, py) - dist(b, px, py));
+  if (!cards.length) cards = L.sections.filter(x => x.page !== page).sort((a, b) => Math.abs(a.page - page) - Math.abs(b.page - page));
+  if (!cards.length) return undefined;
+  const w0 = widthOf(f.kind);
+  const fit = (c: Card) => { const w = Math.min(w0, Math.max(40, c.w - 8)); return { c, w, at: freeIn(c, w, hh, Math.max(c.x, Math.min(px, c.x + c.w - w)), py) }; };
+  const got = cards.map(fit).find(r => r.at) ?? fit(cards[0]);
+  const { c, w } = got;
+  let x: number, top: number;
+  if (got.at) ({ x, top } = got.at);
+  else { // no room in the card: under its lowest question (it grows to hold it)
+    const low = Math.min(c.y + c.h - 16, ...L.questions.filter(b => b.si === c.si && b.page === c.page).map(b => b.y));
+    x = Math.max(c.x + 2, Math.min(px, c.x + c.w - w - 2)); top = low - 3;
+  }
+  return { si: c.si, page: c.page, at: { x: half(x - c.x), y: half(c.y + c.h - top), w, ...(f.kind === "long" ? { h: 50 } : {}) }, hh };
+}
+/** Where an added question goes: on a form placed by hand, near where the user is (see spotFor); on one that flows, after the selected question, else at the end of the selected section, else of the last section on the page in view. Then the user is taken there. */
 function addField(f: Field) {
+  const spot = isFixed(t()) && laid ? spotFor(f) : undefined;
   edit(form => {
     if (!form.sections.length) form.sections.push({ title: "Details", fields: [] });
+    if (spot) {
+      const s = form.sections[spot.si], a = spot.at;
+      f.at = a;
+      const ix = s.fields.findIndex(o => o.at && (o.at.y > a.y + 3 || (o.at.y > a.y - 3 && o.at.x > a.x))); // (reading order: down the card, then across)
+      s.fields.splice(outsideLines(s.fields, ix < 0 ? s.fields.length : ix), 0, f);
+      growSection(form, s, a.y + spot.hh + 4);
+      sel = { si: spot.si, id: f.id };
+      return;
+    }
     const at = sel?.id ? locate(form, sel.id) : undefined;
-    const si = at?.si ?? sel?.si ?? form.sections.length - 1;
+    const last = laid ? lastSectionOn(currentPage()) : -1;
+    const si = at?.si ?? sel?.si ?? (last >= 0 ? last : form.sections.length - 1);
     const fs = form.sections[si].fields;
     fs.splice(at ? outsideLines(fs, at.qi + 1) : fs.length, 0, f); // (after the selected question, and after the lines of its box when it heads one)
     sel = { si, id: f.id };
-  });
+  }, false, true);
+  said(f.id);
   focusLabel();
 }
 function addSection(s: Section, at = sel ? sel.si + 1 : t().sections.length) {
-  edit(form => { form.sections.splice(at, 0, s); sel = { si: at }; });
+  edit(form => { form.sections.splice(at, 0, s); sel = { si: at }; }, false, true);
 }
 /** Adds the first button the section doesn't have yet (Check form, then Reset form, ...). */
 function addButton(si = sel?.si ?? t().sections.length - 1) {
@@ -817,6 +907,7 @@ function build() {
 let spaceDown = false;
 function zoomAndPan(scroll: HTMLElement) {
   scroll.addEventListener("wheel", e => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); } }, { passive: false });
+  scroll.addEventListener("pointerdown", e => { if (e.button === 0) lastClick = pointAt(e); }, true); // (where the last click on a page was: a question added from the panel goes there)
   scroll.addEventListener("pointerdown", e => {
     if (!(e.button === 1 || (e.button === 0 && spaceDown))) return;
     e.preventDefault();
@@ -1055,8 +1146,7 @@ function paste(to?: { si?: number; id?: string; page?: number }) {
     f.sections[to_].fields.splice(afterGroup, 0, copy, ...rest);
     if (isFixed(f)) setBelow(f, f.sections[to_], [copy, ...rest]);
     sel = { si: to_, id: copy.id };
-  });
-  scrollTo(sel!.si, sel!.id);
+  }, false, true);
   toast(sel!.id ? `Pasted as ${num(sel!.id)}` : `Pasted section as ${sel!.si + 1}`);
 }
 
@@ -2020,7 +2110,12 @@ function fixedResize(e: PointerEvent, el: HTMLElement, edge: Edge) {
 function fixedNudge(e: KeyboardEvent) {
   const by = e.shiftKey ? 10 : 1, dx = e.key === "ArrowRight" ? by : e.key === "ArrowLeft" ? -by : 0, down = e.key === "ArrowDown" ? by : e.key === "ArrowUp" ? -by : 0;
   if (!placed(t(), sel!)) return;
-  edit(f => { const { o, rel } = placed(f, sel!)!; o.x = half(o.x + dx); o.y = half(rel ? o.y + down : o.y - down); if (sel!.shape) fixShape(f, sel!.shape); });
+  edit(f => {
+    const { o, rel } = placed(f, sel!)!, ox = o.x, oy = o.y;
+    o.x = half(o.x + dx); o.y = half(rel ? o.y + down : o.y - down);
+    if (sel!.id) for (const g of boxGroup(f, sel!.id).slice(1)) if (g.at) { g.at.x += o.x - ox; g.at.y += o.y - oy; } // (the lines of its box move with it)
+    if (sel!.shape) fixShape(f, sel!.shape);
+  });
 }
 /** Position and size of the selection on a form placed by hand, in points: X and Y (a question: from its section's top left; the others: from the page's top left), Width, Height. */
 function placeGroup(): Node {
@@ -2323,15 +2418,22 @@ function fieldDropAt(ev: PointerEvent, what?: Dragged): Drop {
   if (!at || !laid) return undefined;
   if (what?.kind === "new" && isFixed(t()) && !off("section-new") && !laid.sections.some(s => s.page === at.page && at.x >= s.x - GAP && at.x <= s.x + s.w + GAP && at.y >= s.y - GAP && at.y <= s.y + s.h + GAP)) {
     const q = what.make() as Field; // (a throwaway: only its kind sets the size; ids are made again on drop)
-    return freeBox(at, widthOf(q.kind) + 8, 20 + heightOf(q), 48);
+    const hh = q.kind === "long" ? 50 : heightOf(q), d = freeBox({ page: at.page, x: at.x - 4, y: at.y + 4 }, widthOf(q.kind) + 8, hh + 8, 48); // (a card 4 points wider all round: the box's top left is at the pointer)
+    if (!d || ev.altKey || ev.metaKey) return d;
+    const r = snapBox({ x: d.x + 4, y: d.y + 4, w: d.free!.w - 8, h: hh }, pageTargets(at.page, {}));
+    return { ...d, x: d.x + r.dx, y: d.y + r.dy };
   }
   const d = fieldSlot(at);
   const s = what?.kind === "new" && isFixed(t()) ? laid.sections.find(s => s.page === at.page && at.x >= s.x - GAP && at.x <= s.x + s.w + GAP && at.y >= s.y - GAP && at.y <= s.y + s.h + GAP) : undefined;
   if (!s) return d;
   // a form placed by hand: the new question lands at the pointer inside the section it was dropped on (qi only sets reading order)
-  const q = (what as { make: () => Field }).make(), hh = q.kind === "long" ? 50 : heightOf(q), w = Math.min(widthOf(q.kind), Math.max(40, s.w - 8));
-  const x = Math.max(0, Math.min(at.x - s.x, s.w - w)), y = Math.max(0, s.y + s.h - at.y);
-  return { si: s.si, qi: d && d.si === s.si ? d.qi : t().sections[s.si].fields.length, page: at.page, x: s.x + x, y: s.y + s.h - y - hh, h: hh, vertical: false, free: { w, h: hh }, at: { x, y, w, ...(q.kind === "long" ? { h: 50 } : {}) } };
+  const q = (what as { make: () => Field }).make(), hh = q.kind === "long" ? 50 : heightOf(q), w0 = Math.min(widthOf(q.kind), Math.max(40, s.w - 8)), w = Math.max(Math.min(w0, 60), Math.min(w0, s.w - Math.max(0, at.x - s.x))); // (near the card's right edge the box is narrower, so its top left stays at the pointer)
+  let x = Math.max(0, Math.min(at.x - s.x, s.w - w)), y = Math.max(0, s.y + s.h - at.y);
+  if (!ev.altKey && !ev.metaKey) { // pulled onto the edges and centres of other items (the dotted guide shows it); Alt or Cmd: placed freely
+    const r = snapBox({ x: s.x + x, y: s.y + s.h - y - hh, w, h: hh }, pageTargets(at.page, {}));
+    x = Math.max(0, Math.min(x + r.dx, s.w - w)); y = Math.max(0, y - r.dy);
+  }
+  return { si: s.si, qi: d && d.si === s.si ? d.qi : t().sections[s.si].fields.length, page: at.page, x: s.x + x, y: s.y + s.h - y - hh, h: hh, vertical: false, free: { w, h: hh }, at: { x: half(x), y: half(y), w, ...(q.kind === "long" ? { h: 50 } : {}) } };
 }
 /** A dashed box w x hh on bare page, top-left at the pointer, kept on the page and clear of a section to its right (not narrower than minW). */
 function freeBox(at: { page: number; x: number; y: number }, w: number, hh: number, minW: number): Drop {
@@ -2408,22 +2510,25 @@ function finishDrop(what: Dragged, drop: Drop | number) {
     edit(f => { const [s] = f.sections.splice(what.si, 1); const to = drop > what.si ? drop - 1 : drop; f.sections.splice(to, 0, s); sel = { si: to }; });
   } else if (what.kind === "new" && typeof drop === "number") addSection(what.make() as Section, drop);
   else if (typeof drop === "object") {
-    if (what.kind === "field") edit(f => { moveField(f, what.id, drop.si, drop.qi); sel = { si: locate(f, what.id)!.si, id: what.id }; });
+    if (what.kind === "field") edit(f => { moveGroup(f, what.id, drop.si, outsideLines(f.sections[drop.si].fields, drop.qi)); sel = { si: locate(f, what.id)!.si, id: what.id }; });
     else if (what.kind === "new") {
       if (isSectionMaker(what.make)) { // a form placed by hand: the section's frame has its top-left at the drop point
         if (!drop.free) return;
         const sec = what.make() as Section, fr = drop.free, si = t().sections.length;
-        edit(form => { form.sections.push({ ...sec, frame: { page: drop.page, x: drop.x, y: drop.y + fr.h, w: fr.w, h: fr.h } }); sel = { si }; });
+        edit(form => { form.sections.push({ ...sec, frame: { page: drop.page, x: drop.x, y: drop.y + fr.h, w: fr.w, h: fr.h } }); sel = { si }; }, false, true);
+        toast(`Added section ${si + 1}, page ${drop.page + 1}`);
         return;
       }
       const f = what.make() as Field;
       if (drop.at) { // inside a section of a form placed by hand: at the pointer; the section grows if the box would pass its foot
         const at = drop.at;
-        edit(form => { const s = form.sections[drop.si]; f.at = at; s.fields.splice(outsideLines(s.fields, drop.qi), 0, f); if (s.frame && s.frame.h > 0 && at.y + (at.h ?? heightOf(f)) + 4 > s.frame.h) s.frame.h = Math.ceil(at.y + (at.h ?? heightOf(f)) + 4); sel = { si: drop.si, id: f.id }; });
-      } else if (drop.free) { // bare page: a section of its own, its frame's top-left at the drop point
+        edit(form => { const s = form.sections[drop.si]; f.at = at; s.fields.splice(outsideLines(s.fields, drop.qi), 0, f); if (s.frame && s.frame.h > 0 && at.y + (at.h ?? heightOf(f)) + 4 > s.frame.h) s.frame.h = Math.ceil(at.y + (at.h ?? heightOf(f)) + 4); sel = { si: drop.si, id: f.id }; }, false, true);
+      } else if (drop.free) { // bare page: a section of its own, its frame's top-left 4 points up and left of the box, which is at the drop point
         const fr = drop.free, si = t().sections.length;
-        edit(form => { form.sections.push({ title: "", fields: [f], frame: { page: drop.page, x: drop.x, y: drop.y + fr.h, w: fr.w, h: fr.h } }); sel = { si, id: f.id }; });
-      } else edit(form => { const fs = form.sections[drop.si].fields; fs.splice(outsideLines(fs, drop.qi), 0, f); sel = { si: drop.si, id: f.id }; });
+        f.at = { x: 4, y: 4, w: Math.max(40, fr.w - 8), ...(f.kind === "long" ? { h: 50 } : {}) };
+        edit(form => { form.sections.push({ title: "", fields: [f], frame: { page: drop.page, x: drop.x, y: drop.y + fr.h, w: fr.w, h: fr.h } }); sel = { si, id: f.id }; }, false, true);
+      } else edit(form => { const fs = form.sections[drop.si].fields; fs.splice(outsideLines(fs, drop.qi), 0, f); sel = { si: drop.si, id: f.id }; }, false, true);
+      said(f.id, !!drop.free && !drop.at);
       focusLabel();
     }
   }
@@ -3437,8 +3542,16 @@ function duplicate() {
     f.sections[at.si].fields.splice(at.qi + group.length, 0, copy, ...rest);
     if (isFixed(f)) setBelow(f, f.sections[at.si], [copy, ...rest]);
     sel = { si: at.si, id: copy.id };
-  });
+  }, false, true);
   toast(sel!.id ? `Duplicated as ${num(sel!.id)}` : `Duplicated as section ${sel!.si + 1}`);
+}
+/** Moves a question to section si at position qi (counted before it is taken out), and with it the lines of its box when it heads one: the group moves as one. */
+function moveGroup(f: Template, id: string, si: number, qi: number) {
+  const g = boxGroup(f, id), from = locate(f, id);
+  if (g.length < 2 || !from) return moveField(f, id, si, qi);
+  const src = f.sections[from.si].fields, [lead] = src.splice(from.qi, g.length), to = f.sections[si].fields; // (the lines follow the lead straight after it)
+  for (const b of f.sections[from.si].blocks ?? []) if (b.before === id) b.before = src[from.qi]?.id;
+  to.splice(Math.max(0, Math.min(from.si === si && qi > from.qi ? qi - g.length : qi, to.length)), 0, lead, ...g.slice(1));
 }
 /** Moves the selection one place up or down (a question can move into the next section). */
 function nudge(by: 1 | -1) {
@@ -3464,12 +3577,15 @@ function nudge(by: 1 | -1) {
     const si = sel.si;
     return edit(f => { [f.sections[si], f.sections[j]] = [f.sections[j], f.sections[si]]; sel = { si: j }; });
   }
-  const id = sel.id, at = locate(t(), id)!;
+  const id = sel.id, at = locate(t(), id)!, n = boxGroup(t(), id).length; // (a box with lines moves whole: past the next question, or before the box above)
   const len = t().sections[at.si].fields.length;
   edit(f => {
-    if (by < 0 && at.qi === 0 && at.si > 0) moveField(f, id, at.si - 1, f.sections[at.si - 1].fields.length);
-    else if (by > 0 && at.qi === len - 1 && at.si < f.sections.length - 1) moveField(f, id, at.si + 1, 0);
-    else moveField(f, id, at.si, at.qi + (by > 0 ? 2 : -1));
+    const fs = f.sections[at.si].fields, later = followerIds(fs);
+    let before = at.qi - 1;
+    while (before > 0 && later.has(fs[before].id)) before--;
+    if (by < 0 && at.qi === 0 && at.si > 0) moveGroup(f, id, at.si - 1, f.sections[at.si - 1].fields.length);
+    else if (by > 0 && at.qi + n === len && at.si < f.sections.length - 1) moveGroup(f, id, at.si + 1, 0);
+    else moveGroup(f, id, at.si, by > 0 ? outsideLines(fs, at.qi + n + 1) : before);
     sel = { si: locate(f, id)!.si, id };
   });
 }

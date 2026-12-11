@@ -486,3 +486,7 @@ input.cv-ver-name { font-weight: 400; border: 1px solid var(--ctl-line); border-
 .qref { cursor: default; border-radius: 3px; } .qref:hover, .qref:focus-visible { background: var(--hl, #fff3bf); outline: none; } .qref .num { font-weight: 700; }
 .cv-group.cv-scope { counter-increment: none; }
 .cv-group.cv-scope > summary::before { display: none; }
+/* a question or section just added, dropped, copied or pasted: outlined for a second */
+.cv-q.pulse, .cv-sec.pulse { outline: 3px solid var(--proof, #2563eb); outline-offset: 2px; animation: cv-pulse 1s ease-out; }
+@keyframes cv-pulse { from { outline-color: var(--proof, #2563eb); outline-offset: 6px; } to { outline-color: transparent; outline-offset: 2px; } }
+@media (prefers-reduced-motion: reduce) { .cv-q.pulse, .cv-sec.pulse { animation: none; } }
