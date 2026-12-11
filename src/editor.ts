@@ -16,6 +16,8 @@ import {
   type HeaderSizes, type Spot, type Kind, type PageShape, type ShapeKind, type Values,
 } from "./model";
 import { imageUrl, putImage, storeStatus, LISTS, CAPTION_MAX, cleanButtons, cleanRule, cleanSizes, readStyle } from "./storage";
+import { styleProfile, PRESET_NAMES, PROFILE_RANGE, PROFILE_SCOPE, type RGB as ProfRGB } from "./layout";
+import { readProfile } from "./storage";
 import { h, NS } from "./dom";
 import { codePane, markLine, showCode, formFile, formFileName, readFormFile } from "./form-file";
 import {
@@ -203,7 +205,7 @@ function widget(w: Widget, type: string, value: unknown, on: boolean, multiline?
   }
   let s = w.under && w.border
     ? `<line x1="${n(x)}" y1="${Y(y + bw / 2)}" x2="${n(x + ww)}" y2="${Y(y + bw / 2)}"${stroke}/>` // a line to write on: only the bottom edge
-    : `<rect x="${n(x)}" y="${Y(y + hh)}" width="${n(ww)}" height="${n(hh)}" fill="${fill}"${stroke}/>`;
+    : `<rect x="${n(x)}" y="${Y(y + hh)}" width="${n(ww)}" height="${n(hh)}"${w.r ? ` rx="${n(w.r)}"` : ""} fill="${fill}"${stroke}/>`;
   if (type === "check" && on) s += `<path d="M${n(x + ww * 0.2)} ${Y(y + hh * 0.5)}l${n(ww * 0.22)} ${n(hh * 0.25)} ${n(ww * 0.38)} ${n(-hh * 0.55)}" fill="none" stroke="#000" stroke-width="1.2"/>`;
   if (w.caption) s = `<rect x="${n(x)}" y="${Y(y + hh)}" width="${n(ww)}" height="${n(hh)}" fill="#000"/><text x="${n(x + ww / 2)}" y="${Y(y + (hh - 8 * 0.72) / 2)}" font-size="8" fill="#fff" text-anchor="middle">${esc(w.caption)}</text>`;
   if (typeof value === "string" && value && (type === "text" || type === "choice")) {
@@ -2626,6 +2628,7 @@ function formPanel(): Node[] {
     h("p", { className: "cv-lead" }, "Nothing selected: these are the form's own settings. Click a question or a section heading on the page to change it."),
     formGroup(),
     styleGroup(),
+    profileGroup({ scope: "form", o: t() }),
     group("Header logo", ...logoControls()),
     ...(off("form-settings") ? [] : [group("Checks across answers", ...checksEditor())]), // (checks are part of lc-form's form file)
   ];
@@ -2716,6 +2719,57 @@ function styleGroup(si?: number): Node {
     ...(own ? [h("small", {}, "Only for this section; blank = the form's.")] : []));
 }
 
+// ---- Style profile: the form's design tokens (preset + keys), and a section's or question's overrides of them
+type ProfTarget = { scope: "form"; o: Template } | { scope: "section"; o: Section } | { scope: "question"; o: Field; s?: Section };
+const PROFILE_PARTS: [string, [string, "n" | "c" | "f", string][]][] = [
+  ["Section container", [["secFill", "c", "Fill"], ["secBorder", "c", "Border colour"], ["secBorderW", "n", "Border width (pt)"], ["secRadius", "n", "Corner radius (pt)"], ["secShadow", "f", "Soft shadow"]]],
+  ["Answer boxes", [["boxFill", "c", "Fill"], ["boxBorder", "c", "Border colour"], ["boxBorderW", "n", "Border thickness (pt)"], ["boxRadius", "n", "Corner radius (pt)"], ["boxHeight", "n", "Height (pt, 0 = by the text)"]]],
+  ["Typography", [["headBold", "f", "Section heading bold"], ["labelBeside", "f", "Label beside its box (not above)"], ["labelColor", "c", "Label colour"]]],
+  ["Tick boxes and pick-ones", [["tickSize", "n", "Size (pt)"], ["tickBorder", "c", "Border colour"]]],
+];
+const profHex = (c: ProfRGB | undefined, dflt: string) => (c ? `#${c.map(v => Math.round(v * 255).toString(16).padStart(2, "0")).join("")}` : dflt);
+let profileNote: string | undefined;
+const ownLook = (g: ProfTarget) => (g.scope === "form" ? g.o.profile : g.o.look) as Record<string, unknown> | undefined;
+/** Sets (value) or clears (undefined) one token of the form's profile or of a section's / question's own look, checked the way a file is; a refusal is said under the controls. */
+function setProfile(g: ProfTarget, key: string, value: unknown) {
+  const cur = ownLook(g) ?? {}, merged: Record<string, unknown> = { ...cur };
+  if (value === undefined) delete merged[key]; else merged[key] = value;
+  const r = readProfile(merged, g.scope);
+  profileNote = r.notes.join(" ") || undefined;
+  if (JSON.stringify(r.profile ?? {}) === JSON.stringify(cur)) { refreshPanel(); return; }
+  edit(() => { const o = g.o as { profile?: unknown; look?: unknown }, k = g.scope === "form" ? "profile" : "look"; if (r.profile) o[k] = r.profile; else delete o[k]; });
+}
+function profileField(g: ProfTarget, key: string, kind: "n" | "c" | "f", label: string) {
+  const own = ownLook(g)?.[key], sec = g.scope === "section" ? g.o : g.scope === "question" ? g.s : undefined, ques = g.scope === "question" ? g.o : undefined;
+  const eff = styleProfile(t(), sec, ques) as unknown as Record<string, unknown>, lock = off("style"), mark = own === undefined ? "" : " (own)";
+  if (kind === "f") return tickBox(label + mark, (own ?? eff[key]) === true, v => setProfile(g, key, v), undefined, lock);
+  if (kind === "n") {
+    const [lo, hi] = PROFILE_RANGE[key as keyof typeof PROFILE_RANGE];
+    return h("label", { className: "cv-field" }, h("span", {}, `${label} (${lo} to ${hi})${mark}`), h("input", { type: "number", min: String(lo), max: String(hi), step: "0.25", value: own ?? "", placeholder: String(eff[key]), disabled: lock, "aria-label": label,
+      onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); setProfile(g, key, v === "" ? undefined : Number(v)); } }));
+  }
+  const now = typeof own === "string" ? own : undefined, shown = profHex(eff[key] as ProfRGB | undefined, key.endsWith("Fill") ? "#ffffff" : "#000000");
+  const hex = h("input", { type: "text", value: now ?? "", placeholder: eff[key] ? shown : "none", maxLength: 7, spellcheck: false, disabled: lock, "aria-label": `${label} as #RRGGBB`, className: "mono",
+    onchange: (e: Event) => { const v = (e.target as HTMLInputElement).value.trim(); setProfile(g, key, v === "" ? undefined : v); } });
+  const pick = h("input", { type: "color", value: now ?? shown, disabled: lock, "aria-label": `${label}: pick a colour`, onchange: (e: Event) => setProfile(g, key, (e.target as HTMLInputElement).value) });
+  return h("label", { className: "cv-field" }, h("span", {}, label + mark), h("div", { className: "cv-inline" }, pick, hex));
+}
+/** The Style profile group of the form (preset and tokens), and the "Look" group of a section or a question (only the tokens it overrides; "Reset to profile" gives them all back). */
+function profileGroup(g: ProfTarget): Node {
+  const allowed = g.scope === "form" ? undefined : (PROFILE_SCOPE[g.scope] as readonly string[]), lock = off("style"), own = ownLook(g);
+  const parts = PROFILE_PARTS.map(([title, keys]) => ({ title, keys: keys.filter(([k]) => !allowed || allowed.includes(k)) })).filter(p => p.keys.length);
+  const preset = (g.scope === "form" ? g.o.profile?.preset : undefined) ?? "classic";
+  return group(g.scope === "form" ? "Style profile" : "Look",
+    h("p", { className: "cv-lead" }, g.scope === "form"
+      ? "The design tokens every section and question of this form follows, so a new question, drop-down, tick group or section looks like the rest. Pick a preset, then change any token. Blank = the preset's value."
+      : `Overrides for this ${g.scope} only; blank = the form's profile${g.scope === "question" ? " (or its section's)" : ""}.`),
+    ...(g.scope === "form" ? [segmented("Preset", (Object.keys(PRESET_NAMES) as (keyof typeof PRESET_NAMES)[]).map(k => [PRESET_NAMES[k], k] as [string, string]), preset, v => setProfile(g, "preset", v), "Classic grid: sharp black-bordered cells (the look before profiles). Soft cards: rounded light cards, soft boxes.", lock)] : []),
+    ...parts.map(p => h("div", { className: "cv-sub", "data-profile": p.title }, h("p", { className: "cv-lead" }, p.title), ...p.keys.map(([k, kind, label]) => profileField(g, k, kind, label)))),
+    ...(profileNote ? [h("p", { className: "cv-lead cv-warn", role: "alert", id: "cvProfileNote" }, profileNote)] : []),
+    h("button", { type: "button", className: "cv-small", id: "cvProfileReset", disabled: lock || !own || !Object.keys(own).length,
+      onclick: () => { profileNote = undefined; edit(() => { const o = g.o as { profile?: unknown; look?: unknown }; delete o[g.scope === "form" ? "profile" : "look"]; }); } }, g.scope === "form" ? "Reset to Classic grid" : "Reset to profile"));
+}
+
 /** The Header logo controls (the form's properties, and the panel of a selected logo). */
 function logoControls(): Node[] {
   const l = t().logo, pick = () => chooseImages(false, files => void setLogo(files[0]));
@@ -2795,6 +2849,7 @@ function sectionPanel(s: Section, si: number): Node[] {
     ...(host.country?.()?.changedSections.has(si) ? [scopeGroup(cvTitle(host.country!()!), h("p", { className: "cv-lead" }, "This section's width or minimum height differs from the form it is built on."),
       h("button", { type: "button", className: "cv-small", onclick: () => backSection(si) }, host.country!()!.base ? "Back to lc-form" : "Back to All"))] : []),
     styleGroup(si),
+    profileGroup({ scope: "section", o: s }),
     isFixed(t()) ? placeGroup() : group("Position and size",
       ...(isLocked({ si }) ? [h("p", { className: "cv-locknote" }, "Locked: unlock it (outline or toolbar) to change its width, height or place.")] : []),
       segmented("Width", SPANS, secSpan(s), v => edit(() => setSecSpan(s, v)),
@@ -2907,6 +2962,7 @@ function questionPanel(f: Field): Node[] {
         h("option", { value: "" }, "Any text"), ...Object.keys(FORMATS).map(k => h("option", { value: k, selected: f.format === k }, FORMAT_NAMES[k] ?? k)))) : "",
     ),
     group("Rules", ...rulesEditor(f, rulesCtx(f))),
+    profileGroup({ scope: "question", o: f, s: t().sections.find(x => x.fields.includes(f)) }),
     group("Advanced", ...(cv ? [backButton(f.id)] : [h("p", { className: "cv-lead" }, "Nothing more to set for this question.")])),
     h("div", { className: "cv-actions" },
       h("button", { type: "button", onclick: () => duplicate() }, "Duplicate"),

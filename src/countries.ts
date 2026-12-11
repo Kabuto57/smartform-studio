@@ -5,9 +5,9 @@
 //   src/canvas/version-diff.ts         Plain-words differences between a saved version's form and the working copy, for the Versi
 //   src/canvas/versions-panel.ts       The Versions tab (left panel, beside Pages): this form's saved versions in the selected sc
 
-import { LOCAL_FILES, DESIGNS, cleanBlock, cleanButtons, cleanField, cleanLogo, cleanRule, cleanSizes, cleanStyle, readStyle, isHash, LISTS, versionsOf, defaultOf, saveVersion, makeDefault, renameVersion, deleteVersion, NAME_MAX, problem, type SmartForm, type Version } from "./storage";
+import { LOCAL_FILES, DESIGNS, cleanBlock, cleanButtons, cleanField, cleanLogo, cleanRule, cleanSizes, cleanStyle, readStyle, cleanProfile, readProfile, isHash, LISTS, versionsOf, defaultOf, saveVersion, makeDefault, renameVersion, deleteVersion, NAME_MAX, problem, type SmartForm, type Version } from "./storage";
 import {
-  KINDS, hasOptions, slug, allFields, locate, removeBlock, removeField, wouldCycle, LINES_MAX, validLines, type Block, type Field, type HeaderButtons, type PageShape, type HeaderSizes, type Kind, type Logo, type Rule, type RuleEdit, type Section, type Style,
+  KINDS, hasOptions, slug, allFields, locate, removeBlock, removeField, wouldCycle, LINES_MAX, validLines, type Block, type Field, type HeaderButtons, type PageShape, type HeaderSizes, type Kind, type Logo, type Profile, type Rule, type RuleEdit, type Section, type Style,
   type Template,
   MENU_CODE,
 } from "./model";
@@ -109,7 +109,7 @@ export const SECTION_MAX = { title: 120, note: 500 } as const;
 export interface Move { id: string; after?: string; section?: string }  // just after a question, or at the start of a section (by its key)
 export interface AddedQuestion { after?: string; question: Field }  // no "after": at the start of the form
 /** The form's header texts (see the header). `code` is without the country's suffix. */
-export interface FormHeader { title?: string; note?: string; issuer?: string; code?: string; buttons?: HeaderButtons; rule?: RuleEdit; sizes?: HeaderSizes; style?: Style }
+export interface FormHeader { title?: string; note?: string; issuer?: string; code?: string; buttons?: HeaderButtons; rule?: RuleEdit; sizes?: HeaderSizes; style?: Style; profile?: Profile }
 export const HEADER_MAX = { title: 200, note: 2000, issuer: 100, code: 100 } as const;
 /** "Form LC-01 · v1.0-HK" -> "Form LC-01 · v1.0": the base part of a form code. */
 export const baseCode = (code: string | undefined) => code?.replace(/(v\d+(?:\.\d+)*)-[A-Z]{2}(?![\d.])/, "$1");
@@ -277,7 +277,8 @@ export function readCountry(raw: unknown, base = false): CountryFile {
     if (ch.form !== undefined) {
       const w = `${at}.form`;
       if (!obj(ch.form)) throw new Error(`${w} must be { "title": ..., "note": ..., "issuer": ..., "code": ... }`);
-      only(w, ch.form, ["title", "note", "issuer", "code", "buttons", "rule", "sizes", "style"]);
+      only(w, ch.form, ["title", "note", "issuer", "code", "buttons", "rule", "sizes", "style", "profile"]);
+      if (ch.form.profile !== undefined && !obj(ch.form.profile)) throw new Error(`${w}.profile must be an object`);
       if (ch.form.style !== undefined && !obj(ch.form.style)) throw new Error(`${w}.style must be an object`); // (what is wrong inside it is dropped when applied, and listed in Review)
       for (const [k, clean] of [["buttons", cleanButtons], ["rule", cleanRule], ["sizes", cleanSizes]] as const) { // read leniently: caps, clamps to the page, unknown keys dropped ({} = back to the form underneath)
         if (ch.form[k] === undefined) continue;
@@ -439,7 +440,8 @@ export function applyChanges(base: Template, ch: FormChanges, where = "the form"
     if (f.requiredIf?.length) delete f.required; // a condition replaces plain "required"
   }
   if (ch.form) { // the header's texts (an empty issuer or code removes it)
-    const { title, note, issuer, code, buttons, rule, sizes, style } = ch.form;
+    const { title, note, issuer, code, buttons, rule, sizes, style, profile } = ch.form;
+    if (profile !== undefined) { const r = readProfile(profile); stale.push(...r.notes.map(n => `${where}: form style profile: ${n}`)); if (r.profile) form.profile = r.profile; else delete form.profile; }
     if (style !== undefined) { const r = readStyle(style); stale.push(...r.notes.map(n => `${where}: form style: ${n}`)); if (r.style) form.style = r.style; else delete form.style; }
     if (buttons !== undefined) { const b = cleanButtons(buttons); if (b) form.buttons = b; else delete form.buttons; }
     if (rule !== undefined) { const r = cleanRule(rule); if (r) form.rule = r; else delete form.rule; }
@@ -703,6 +705,7 @@ export function diffForm(base: Template, edited: Template): FormChanges {
   if (canon(edited.rule) !== canon(base.rule)) header.rule = edited.rule ?? {};
   if (canon(edited.sizes) !== canon(base.sizes)) header.sizes = edited.sizes ?? {};
   if (canon(cleanStyle(edited.style)) !== canon(cleanStyle(base.style))) header.style = cleanStyle(edited.style) ?? {};
+  if (canon(cleanProfile(edited.profile)) !== canon(cleanProfile(base.profile))) header.profile = cleanProfile(edited.profile) ?? {};
   if (Object.keys(header).length) out.form = header;
   if (canon(readShapes(edited.shapes).shapes) !== canon(readShapes(base.shapes).shapes)) out.shapes = readShapes(edited.shapes).shapes; // page items: the whole list when it differs
   if (base.logo || edited.logo || [base, edited].some(t => t.sections.some(s => s.blocks?.length))) { // design: the logo and the blocks, against the form as the changes so far make it
@@ -1011,7 +1014,7 @@ export const baseText = (c: CountryFile) => { const { country: _none, name: _nam
 // what it would record to turn the version into the working copy is read out as a list.
 
 const KEYS: Record<string, string> = { label: "wording", ask: "name when the wording is hidden", required: "mandatory", max: "most characters", options: "options", cols: "width", box: "answer box length", height: "paragraph height", beside: "label beside the box" };
-const HEAD: Record<string, string> = { title: "form title", note: "instructions", issuer: "issuer", code: "form code", buttons: "header buttons", rule: "header rule", style: "look (sizes, spacing, colours)" };
+const HEAD: Record<string, string> = { title: "form title", note: "instructions", issuer: "issuer", code: "form code", buttons: "header buttons", rule: "header rule", style: "look (sizes, spacing, colours)", profile: "style profile" };
 
 /** What differs in the working copy compared with the version's form (empty: nothing). */
 export function compareForms(version: Template, working: Template): string[] {

@@ -107,7 +107,7 @@ export function formFile(t: Template, defaults: Values = {}, pdfName?: string, f
     '"""',
     ...(t.logo || t.sections.some(s => s.blocks?.length) ? ["# NOTE: design blocks and the logo (images, headings) are not in this file"] : []),
     ...(t.shapes?.length ? ["# NOTE: the page items (rectangles, ellipses, lines, text boxes) are not in this file"] : []),
-    ...(t.buttons || t.rule || t.sizes || t.style || t.sections.some(x => x.style) ? ["# NOTE: the moved or renamed Check form / Reset form buttons, the header rule, the header font sizes and the look (sizes, spacing, colours) are not in this file"] : []),
+    ...(t.buttons || t.rule || t.sizes || t.style || t.profile || t.sections.some(x => x.style || x.look || x.fields.some(q => q.look)) ? ["# NOTE: the moved or renamed Check form / Reset form buttons, the header rule, the header font sizes and the look (sizes, spacing, colours) are not in this file"] : []),
     `from build import ${helpers.join(", ")}`,
     ...(lists.length && !self ? [`from lc_form import ${lists.join(", ")}`] : []),
     ...(self ? Object.keys(LISTS).map(n => `${n} = [${LISTS[n as keyof typeof LISTS].map(py).join(", ")}]`) : []),
