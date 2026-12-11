@@ -11,7 +11,7 @@ import {
   titleDrop, titleLead, safe, QR_BLOCK, qrFrame, width, wrap, STYLE_DEFAULT, STYLE_RANGE, styleOf, readShape, SHAPE_MAX, SHAPE_SIZE, SHAPE_SW, type Box, type Laid, type RGB, type Widget,
 } from "./layout";
 import {
-  BUTTONS, DATE_OPS, FORMATS, KINDS, TODAY, hasOptions, locate, allFields, rulesOf, dependents, wouldCycle, uniqueId, moveField, renameField, removeField, uniqueBlockId, removeBlock,
+  BUTTONS, DATE_OPS, KINDS, TODAY, hasOptions, locate, allFields, rulesOf, dependents, wouldCycle, uniqueId, moveField, renameField, removeField, uniqueBlockId, removeBlock,
   cloneFields, cloneSections, lineRun, boxGroup, outsideLines, followerIds, type Field, type Block, type Rule, type Section, type Template, type ButtonName, type Check, type DateOp,
   type HeaderSizes, type Spot, type Kind, type PageShape, type ShapeKind, type Values,
 } from "./model";
@@ -21,8 +21,7 @@ import { readProfile } from "./storage";
 import { h, NS } from "./dom";
 import { codePane, markLine, showCode, formFile, formFileName, readFormFile } from "./form-file";
 import {
-  cardKey, conditionsOf, linkTarget, setAnswers as setCardAnswers, setThen as setCardThen, setValue as setCardValue, unlinkTarget, applySet,
-  conditionPopup, copyRuleSet, defaultRule, ruleTip, rulesEditor, whyNotDecide, review, type IfThen, type Effect, type Key, type RulesCtx, type Issue,
+  applySet, conditionPopup, copyRuleSet, ruleTip, rulesTab, ruleSentences, closeRuleEditor, whyNotDecide, review, type Effect, type RulesCtx, type Issue,
 } from "./rules-ui";
 import { drawVersions, type VersionsDeps, countryNames, HEADER_MAX, SECTION_MAX, canRecord, sectionKey, type Control, type Target } from "./countries";
 
@@ -339,7 +338,6 @@ type Drop = { si: number; qi: number; page: number; x: number; y: number; h: num
 type Dragged = { kind: "field"; id: string } | { kind: "new"; make: () => Field | Section } | { kind: "section"; si: number } | { kind: "text"; ti: number } | { kind: "button" } | { kind: "block"; make: () => Block } | { kind: "shape"; id: string } | { kind: "newshape"; make: () => PageShape } | { kind: "qr" } | { kind: "newqr" };
 
 const WIDTHS: [string, number | undefined][] = [["Auto", undefined], ["1/4", 3], ["1/3", 4], ["1/2", 6], ["2/3", 8], ["3/4", 9], ["Full", 12]];
-const FORMAT_NAMES: Record<string, string> = { number: "Numbers only (0-9)", amount: "Amount", phone: "Phone", account: "Account no.", cif: "C.I.F. (7 digits)", ref12: "Reference (12 digits)", fx8: "FX contract (8 digits)", fx2: "FX sequence (2 digits)", swift: "SWIFT BIC", letters: "Letters only (A-Z)", alnum: "Letters and numbers (A-Z, 0-9)" };
 const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 
 let host: CanvasHost, root: HTMLElement, laid: Laid | undefined, sel: Sel, zoom = 1, tab: "props" | "review" = "props", showAllLogic = false, preview = false;
@@ -354,14 +352,8 @@ const undo: string[] = [], redo: string[] = [];
 let typing = false; // an inspector box is being typed in: one undo step for the whole edit
 const autoKey = new WeakSet<Field>(); // new questions whose key follows their wording until the key is edited
 let picking: string | undefined; // choosing the question that decides this one: waiting for a click on it
-let pickSlot: { key: Key; i: number } | undefined; // the click fills this card of the question (none: a pop-up asks what the new "if" does)
-let ruleMsg: RulesCtx["message"]; // the message under a card ("2.1 already depends on this question, so it can't decide it.")
-let ruleList: RulesCtx["open"]; // the open list of questions on a card
-let thenPick: IfThen | undefined; // IF -> THEN: the card whose questions are being clicked on the page (picking is its deciding question)
-let freshCard: IfThen | undefined; // a card no question has joined yet
-let answersShown: Values = {}, previewKey: string | undefined; // IF -> THEN "Show this on the page": the answer the canvas draws the form with (none = the blank page; hidden blocks stay hidden)
-let ifMsg: RulesCtx["ifMessage"]; // the refusal under that card
-let ruleHint: { id: string; text: string } | undefined; // "Suggested: ..." after Only if... filled the first card
+let qTab: "field" | "rules" = "field"; // the selected question's panel: its own look and wording, or its rules and checks
+let answersShown: Values = {}, previewKey: string | undefined; // "Show on the page" of a rule: the answer the canvas draws the form with (none = the blank page; hidden blocks stay hidden)
 let ruleNote: { id: string; text: string } | undefined; // what the rule pickers refused
 const remembered = (key: string) => { try { return localStorage.getItem(`${NS}cv-${key}`); } catch { return null; } };
 const remember = (key: string, v: string) => { try { localStorage.setItem(`${NS}cv-${key}`, v); } catch { /* not remembered */ } };
@@ -394,7 +386,7 @@ function snapshot() {
 /** Every change goes through here: remember the form for Undo, change it, redraw. */
 function edit(change: (f: Template) => void, keepPanel = false, show = false) {
   if (!typing) snapshot();
-  ruleMsg = ruleList = ruleHint = ruleNote = ifMsg = undefined;
+  ruleNote = undefined;
   const fixed = isFixed(t());
   change(t());
   if (fixed) placeNew(t()); // a form placed by hand stays so: whatever was added gets its frame
@@ -483,7 +475,7 @@ function placeNew(f: Template) {
 function restore(from: string[], to: string[]) {
   const prev = from.pop();
   if (!prev) return;
-  ruleMsg = ruleList = ruleHint = ruleNote = ifMsg = undefined;
+  ruleNote = undefined;
   to.push(JSON.stringify(t()));
   const form = t() as unknown as Record<string, unknown>; // changed in place: the studio holds this object
   for (const k of Object.keys(form)) delete form[k];
@@ -736,7 +728,7 @@ export function applyForm(next: Template) {
 /** Sets the form code (the version in it, from Make default): one undo step, recorded like any edit. */
 export function setFormCode(code: string) { edit(f => { f.formCode = code; }); }
 /** Selects nothing (a different form was opened). */
-export function resetCanvas() { answersShown = {}; previewKey = undefined; sel = headSel = undefined; ruleMsg = ruleList = ruleHint = ruleNote = ifMsg = undefined; freshCard = thenPick = undefined; undo.length = redo.length = 0; }
+export function resetCanvas() { answersShown = {}; previewKey = undefined; sel = headSel = undefined; ruleNote = undefined; closeRuleEditor(); undo.length = redo.length = 0; }
 
 export function render(keepPanel = false) {
   if (sel?.block && !blockAt(sel.block)) sel = t().sections[sel.si] ? { si: sel.si } : undefined; // a block that is gone (undone, or deleted)
@@ -1364,6 +1356,12 @@ function drawPages() {
       const f = locate(t(), q.id)?.field;
       const box = hit("cv-q", q.x - 2, q.y - 1, q.w + 4, q.h + 2, { "data-id": q.id, "aria-label": `${num(q.id)} ${f?.label ?? ""}` });
       if (f && rulesOf(f).length) box.classList.add("cond");
+      if (f?.optionsBy) { const by = f.optionsBy, n = Object.keys(by.lists).length; box.append(h("span", { className: "cv-cpill", "aria-hidden": "true" }, `depends on ${locate(t(), by.field)?.field.label.trim() || by.field} · ${n} list${n === 1 ? "" : "s"}`)); }
+      const says = f ? ruleSentences(f, rulesCtx(f)) : [];
+      if (f && says.length) { // the badge: this question has rules (the editor only, never the PDF); hover reads them, a click opens the Rules & checks tab
+        box.append(h("button", { type: "button", className: "cv-rbadge", title: says.join("\n"), "aria-label": `${says.length} rule${says.length === 1 ? "" : "s"} on ${num(q.id)}: ${says.join("; ")}. Open Rules and checks.`,
+          onpointerdown: (e: Event) => e.stopPropagation(), onclick: (e: Event) => { e.stopPropagation(); if (picking) return; qTab = "rules"; select({ si: q.si, id: q.id }); } }, "R"));
+      }
       if (locked.has(qLock(q.id))) box.classList.add("locked");
       if (f) { // its two parts: the wording and the answer box (inert until the question is selected, or Alt is held)
         const { lb, box: bx } = partRects(q, f);
@@ -1383,7 +1381,7 @@ function drawPages() {
         }
       }
       box.onpointerdown = e => {
-        if (picking) { e.stopPropagation(); return thenPick ? pickThen(q.id) : pickTrigger(q.id); }
+        if (picking) { e.stopPropagation(); return pickTrigger(q.id); }
         startDrag(e, box, { kind: "field", id: q.id }, f?.label ?? q.id, () => select({ si: q.si, id: q.id }));
       };
       box.ondblclick = () => editLabel(q.id);
@@ -1581,7 +1579,7 @@ function select(s: Sel, p?: typeof part) {
   sel = s;
   headSel = undefined;
   part = s?.id ? p : undefined;
-  ruleMsg = ruleList = ruleHint = ruleNote = ifMsg = undefined;
+  ruleNote = undefined;
   if (s) tab = "props";
   paintSelection();
   drawOutline();
@@ -1612,6 +1610,7 @@ function paintSelection() {
 /** Condition highlights, no lines: for the selected question and the one the pointer is over, a red outline + "IF" tag on the questions that decide it and a red outline + "THEN" tag on those it decides; "Show all conditions" adds calm dashed outlines for every rule. The tag sits just outside the box, wherever it covers no wording and no other box. */
 function drawLogic() {
   document.querySelectorAll(".cv-chip, .cv-arrows").forEach(el => el.remove());
+  document.querySelectorAll(".cv-cas").forEach(el => el.classList.remove("cv-cas"));
   document.querySelectorAll(".cv-tr, .cv-de, .cv-atr, .cv-ade").forEach(el => el.classList.remove("cv-tr", "cv-de", "cv-atr", "cv-ade"));
   if (!laid || preview) return;
   const mark = new Map<string, { cls: string; chips: string[] }>(), put = (id: string, cls: string, chip?: string) => {
@@ -1677,6 +1676,31 @@ function drawLogic() {
     if (isIf && !ifChip.has(id)) ifChip.set(id, placed[placed.length - 1]);
   }
   drawArrows(links, ifChip);
+  drawCascade();
+}
+
+/** The drop-downs whose choices depend on another: a thin dashed line from the parent's box to each child's box (the editor only, never the PDF), and a soft highlight on the family of the selection. */
+function drawCascade() {
+  const scroll = document.getElementById("cvScroll"), pairs = allFields(t()).flatMap(c => (c.optionsBy ? [[c.optionsBy.field, c.id] as const] : []));
+  if (!scroll || !pairs.length) return;
+  const sr = scroll.getBoundingClientRect(), NSV = "http://www.w3.org/2000/svg";
+  const X = (x: number) => x - sr.left + scroll.scrollLeft, Y = (y: number) => y - sr.top + scroll.scrollTop;
+  const svg = document.createElementNS(NSV, "svg");
+  svg.setAttribute("class", "cv-arrows cv-casc"); svg.setAttribute("aria-hidden", "true");
+  svg.style.width = `${scroll.scrollWidth}px`; svg.style.height = `${scroll.scrollHeight}px`;
+  const q = (id: string) => document.querySelector<HTMLElement>(`.cv-q[data-id="${CSS.escape(id)}"]`);
+  for (const [from, to] of pairs) {
+    const fq = q(from), tq = q(to);
+    if (!fq || !tq) continue;
+    if (sel?.id === from || sel?.id === to) { fq.classList.add("cv-cas"); tq.classList.add("cv-cas"); }
+    const a = (fq.querySelector<HTMLElement>('.cv-part[data-part="box"]') ?? fq).getBoundingClientRect(), b = (tq.querySelector<HTMLElement>('.cv-part[data-part="box"]') ?? tq).getBoundingClientRect();
+    const below = b.top >= a.bottom - 2, sx = X(below ? a.left + a.width / 2 : a.right), sy = Y(below ? a.bottom : a.top + a.height / 2), tx = X(below ? b.left + b.width / 2 : b.left), ty = Y(below ? b.top : b.top + b.height / 2);
+    const path = document.createElementNS(NSV, "path");
+    path.setAttribute("d", below ? `M${sx} ${sy}C${sx} ${(sy + ty) / 2},${tx} ${(sy + ty) / 2},${tx} ${ty}` : `M${sx} ${sy}C${sx + 24} ${sy},${tx - 24} ${ty},${tx} ${ty}`);
+    path.setAttribute("class", "cv-cpath");
+    svg.append(path);
+  }
+  scroll.append(svg);
 }
 
 /** Thin arrows (an SVG over the scrolling pages, so they follow zoom and scroll) from each IF question's chip to the top of every question it decides. */
@@ -2263,11 +2287,9 @@ function setLabel(id: string, label: string) {
   if (f.id !== was && locked.delete(qLock(was))) { locked.add(qLock(f.id)); drawOutline(); }
 }
 
-// ---- choosing the question that decides another, by clicking it on the page
-function startPick(id: string, slot?: { key: Key; i: number }) {
+// ---- choosing the question that decides another, by clicking it on the page (the toolbar's Condition button)
+function startPick(id: string) {
   picking = id;
-  pickSlot = slot;
-  if (ruleList) { ruleList = undefined; refreshPanel(); }
   const bar = document.getElementById("cvPickBar")!;
   bar.replaceChildren(h("span", {}, "Click the question that decides this. Esc cancels."), h("button", { type: "button", onclick: stopPick }, "Cancel"));
   bar.hidden = false;
@@ -2280,65 +2302,21 @@ function markPick() {
   document.querySelectorAll(".cv-q.nopick").forEach(el => el.classList.remove("nopick"));
   if (!picking) return;
   const me = picking;
-  // IF -> THEN: the clicked question is the one decided (it must not decide `me`, or be it); otherwise `me` is decided by the clicked one
-  document.querySelectorAll<HTMLElement>(".cv-q").forEach(el => el.classList.toggle("nopick", el.dataset.id === me || (thenPick ? wouldCycle(t(), el.dataset.id!, me) : wouldCycle(t(), me, el.dataset.id!))));
+  document.querySelectorAll<HTMLElement>(".cv-q").forEach(el => el.classList.toggle("nopick", el.dataset.id === me || wouldCycle(t(), me, el.dataset.id!)));
 }
 function stopPick() {
-  const was = thenPick;
-  thenPick = undefined;
   picking = undefined;
-  pickSlot = undefined;
   document.getElementById("cvPickBar")!.hidden = true;
   document.querySelectorAll(".cv-pop").forEach(el => el.remove());
   root.classList.remove("picking");
   markPick();
   drawHandles();
-  if (was) refreshPanel();
-}
-// ---- IF -> THEN: clicking the questions a condition affects, on the page
-function startThenPick(trigger: string, card: IfThen | "new") {
-  if (card === "new") {
-    const rule = defaultRule(locate(t(), trigger)?.field);
-    if (!rule) return;
-    card = freshCard = { trigger, rule, then: "required", targets: [] };
-  } else if (!card.targets.length) freshCard = card;
-  thenPick = card;
-  startPick(trigger);
-  const bar = document.getElementById("cvPickBar")!;
-  bar.replaceChildren(h("span", {}, "Click the questions this affects. Done or Esc to finish."), h("button", { type: "button", onclick: stopPick }, "Done"));
-  refreshPanel();
-}
-/** The question is added to the card, or taken off again if it is already there. A refusal shows under the card. */
-function pickThen(id: string) {
-  const c = thenPick;
-  if (!c) return;
-  const cur = conditionsOf(t(), c.trigger).find(x => cardKey(x) === cardKey(c));
-  if (cur?.targets.includes(id)) { if (cur.targets.length === 1) freshCard = { ...c, targets: [] }; return edit(f => unlinkTarget(f, cur, id)); } // the last one: the card stays, empty, while picking
-  linkThen(c, id);
-}
-function linkThen(c: IfThen, id: string) {
-  const text = linkTarget(structuredClone(t()), c, id, num); // tried on a copy: a refusal changes nothing and takes no undo step
-  if (text) { ifMsg = { id: c.trigger, key: cardKey(c), text }; return refreshPanel(); }
-  freshCard = undefined; // the card is real now
-  edit(f => { linkTarget(f, c, id, num); });
-}
-/** Whether this card is the one being picked or the new empty one: they follow the panel's edits to its answers and action. */
-const isFresh = (c: IfThen) => !!freshCard && !c.targets.length && cardKey(freshCard) === cardKey(c) && freshCard.trigger === c.trigger;
-
-/** Card i of on `trigger`: its first answer is chosen. A loop is refused, with the reason under the card. */
-function chooseTrigger(id: string, key: Key, i: number, trigger: string) {
-  const f = locate(t(), id)?.field, r = defaultRule(locate(t(), trigger)?.field);
-  if (!f || !r || !f[key]?.[i]) return;
-  const text = whyNotDecide(t(), id, trigger, num);
-  if (text) { ruleList = undefined; ruleMsg = { id, key, i, text }; return refreshPanel(); }
-  edit(() => { f[key]![i] = r; });
 }
 function pickTrigger(triggerId: string) {
   const target = picking && locate(t(), picking)?.field, trigger = locate(t(), triggerId)?.field;
   const box = laid?.questions.find(q => q.id === triggerId);
   if (!target || !trigger || !box) return;
   document.querySelectorAll(".cv-pop").forEach(el => el.remove());
-  if (pickSlot) { const slot = pickSlot; stopPick(); return chooseTrigger(target.id, slot.key, slot.i, triggerId); }
   const pop = conditionPopup(trigger, target, num(triggerId), (rule: Rule, effect: Effect) => {
     const id = target.id;
     stopPick();
@@ -2347,6 +2325,7 @@ function pickTrigger(triggerId: string) {
       else (target.activeIf ??= []).push(rule);
       sel = { si: locate(t(), id)!.si, id };
     });
+    qTab = "rules"; refreshPanel();
   }, stopPick, whyNotDecide(t(), target.id, triggerId, num));
   // beside the clicked question, kept inside the canvas (fixed, so no pane cuts it off); scrolling closes it
   const r = document.querySelector(`.cv-q[data-id="${CSS.escape(triggerId)}"]`)!.getBoundingClientRect();
@@ -2834,41 +2813,6 @@ function checksEditor(): Node[] {
   return [...(list.length ? list : [none]), h("div", { className: "cv-new-rule" }, kind, a, extra, msg, add)];
 }
 
-/** "Validate as currency amount": a switch and the form's currency question; the amount then follows that currency's ISO 4217 decimals (JPY 0, KWD 3, others 2). */
-function currencyControls(f: Field): Node[] {
-  const cands = allFields(t()).filter(q => q.id !== f.id && (q.kind === "select" || q.kind === "radio" || q.kind === "text") && (/currenc/i.test(`${q.id} ${q.label}`) || (q.options ?? []).includes("USD")));
-  const on = f.currency !== undefined;
-  return [
-    h("label", { className: "cv-tick", ...(!cands.length && !on ? { title: "Add a currency question (a drop-down of currency codes) first" } : {}) }, h("input", { type: "checkbox", checked: on, disabled: !cands.length && !on, onchange: (e: Event) => edit(() => {
-      if ((e.target as HTMLInputElement).checked) { f.currency = cands[0]?.id; if (!f.format) f.format = "amount"; } else delete f.currency;
-    }) }), h("span", {}, "Validate as currency amount", h("small", {}, cands.length || on ? "The decimals follow the currency (JPY KRW VND IDR none, KWD BHD OMR JOD TND three, others two); too many is wrong." : "Needs a currency question on the form."))),
-    ...(on ? [h("label", { className: "cv-field" }, h("span", {}, "Currency question"), h("select", { "aria-label": "Currency question", onchange: (e: Event) => edit(() => { f.currency = (e.target as HTMLSelectElement).value; }) },
-      ...(cands.some(q => q.id === f.currency) ? cands : [...cands, { id: f.currency!, label: "(missing)" } as Field]).map(q => h("option", { value: q.id, selected: f.currency === q.id }, `${num(q.id)} ${q.label || q.id}`))))] : []),
-  ];
-}
-
-/** "Choices depend on": a drop-down takes its choices from a table keyed on another question's answer: one row per option of the parent, its own choices one per line. */
-function cascadeGroup(f: Field): Node {
-  const parents = allFields(t()).filter(q => q.id !== f.id && (q.kind === "select" || q.kind === "radio") && q.options?.length);
-  const by = f.optionsBy, parent = by && parents.find(q => q.id === by.field);
-  return group("Choices depend on",
-    h("p", { className: "cv-lead" }, "Fill this drop-down from another answer, e.g. the branches of the bank picked above. With no answer above, it shows its own list; changing the answer above clears a pick that is no longer in the list."),
-    h("label", { className: "cv-field" }, h("span", {}, "Depends on"), h("select", { "aria-label": "Choices depend on", onchange: (e: Event) => edit(() => {
-      const v = (e.target as HTMLSelectElement).value;
-      if (!v) delete f.optionsBy; else if (f.optionsBy?.field !== v) f.optionsBy = { field: v, lists: {} };
-    }) }, h("option", { value: "" }, "(nothing: always the same list)"), ...parents.map(q => h("option", { value: q.id, selected: by?.field === q.id }, `${num(q.id)} ${q.label || q.id}`)))),
-    ...(by && !parent ? [h("p", { className: "cv-lead cv-warn" }, `The question it depended on (${by.field}) is no longer a drop-down or pick-one with options.`)] : []),
-    ...(by && parent ? [
-      h("div", { className: "cv-table", role: "group", "aria-label": "Choices for each answer above" },
-        ...parent.options!.map(o => h("label", { className: "cv-field cv-row" }, h("span", {}, `When "${o}"`),
-          h("textarea", { rows: 3, "aria-label": `Choices when ${parent.label} is ${o}`, placeholder: "one choice per line", value: (by.lists[o] ?? []).join("\n"),
-            onchange: (e: Event) => edit(() => { const lines = (e.target as HTMLTextAreaElement).value.split("\n").map(x => x.trim()).filter(Boolean); if (lines.length) by.lists[o] = lines; else delete by.lists[o]; }) })))),
-      h("small", {}, `An answer with no row (or no answer yet) shows this drop-down's own list: ${f.options?.length ? `${f.options.length} choices` : "none"}.`),
-    ] : []),
-    ...(by ? [h("button", { type: "button", className: "cv-small", onclick: () => edit(() => { delete f.optionsBy; }) }, "Clear: choices no longer depend on another answer")] : []),
-  );
-}
-
 /** A number box that sets (or, blank, removes) a value, kept between min and max. */
 const numberBox = (label: string, value: number | undefined, placeholder: string, min: number, max: number, set: (n: number | undefined) => void, hint?: string) =>
   h("label", { className: "cv-field" }, h("span", {}, label), h("input", { type: "number", min: String(min), max: String(max), value: value ?? "", placeholder, "aria-label": label,
@@ -3110,8 +3054,9 @@ function questionPanel(f: Field): Node[] {
     if (v === "above") at.above = true; else if (v === "below") at.below = true;
     else if (v === "left" || v === "right") { if (!at.lab) at.left = true; if (v === "right") at.after = true; } // the room is worked out when drawn (layout.ts), so it follows the wording and a * for mandatory
   }), "Auto and Left put the words beside the box when they fit, else above it. Below puts them under the box, at its right.", off("beside")));
-  const opts = hasOptions(f.kind) ? textBox("Options, one per line", (f.options ?? []).join("\n"), v => { f.options = v.split("\n").map(o => o.trim()).filter(Boolean); }, { long: true }) : "";
-  return [
+  const kids = hasOptions(f.kind) ? allFields(t()).filter(q => q.optionsBy?.field === f.id) : [];
+  const opts = kids.length ? parentOptions(f, kids) : hasOptions(f.kind) ? textBox("Options, one per line", (f.options ?? []).join("\n"), v => { f.options = v.split("\n").map(o => o.trim()).filter(Boolean); }, { long: true }) : "";
+  const all: Node[] = [
     headCard(glyph(f.kind), f.label || "(no wording)", `${num(f.id)} · ${page === undefined ? "" : `page ${page + 1} · `}${KINDS[f.kind]}`),
     h("p", { className: "cv-crumb" }, h("button", { type: "button", className: "cv-link", onclick: () => select({ si: at.si }) }, `Section ${at.si + 1}: ${t().sections[at.si].title}`), ` / question ${num(f.id)}`),
     ...(cv ? [scopeGroup(cvTitle(cv), h("p", { className: "cv-lead" }, cv.also.length > 1 ? `Edits to this question are saved in each selected country's changes (${cv.also.join(", ")}) and marked on the page.` : `Edits to this question are saved as ${cv.base ? "the changes for All countries" : `${cv.code}'s changes`} and marked on the page.`),
@@ -3142,25 +3087,8 @@ function questionPanel(f: Field): Node[] {
       opts,
       f.kind === "select" ? h("div", { className: "cv-inline" }, h("small", {}, "Fill with:"),
         ...Object.keys(LISTS).map(n => h("button", { type: "button", className: "cv-small", onclick: () => edit(() => { f.options = [...LISTS[n as keyof typeof LISTS]]; }) }, LIST_NAMES[n] ?? n))) : "",
-      f.kind === "text" || f.kind === "long" ? h("label", { className: "cv-field" }, h("span", {}, "Most characters"), h("input", { type: "number", min: "1", value: f.max ?? "", placeholder: "35",
-        onchange: (e: Event) => edit(() => { const v = parseInt((e.target as HTMLInputElement).value, 10); if (v > 0) f.max = v; else delete f.max; }) })) : "",
-      f.kind === "text" || f.kind === "long" ? h("label", { className: "cv-field" }, h("span", {}, "Fewest characters"), h("input", { type: "number", min: "1", value: f.min ?? "", placeholder: "no minimum", "aria-label": "Fewest characters",
-        onchange: (e: Event) => edit(() => { const v = parseInt((e.target as HTMLInputElement).value, 10); if (v > 0) f.min = v; else delete f.min; }) }), h("small", {}, "Checked when the box is left or Check form is pressed. A blank answer is for Mandatory.")) : "",
-      f.kind === "text" || f.kind === "long" ? h("label", { className: "cv-tick" }, h("input", { type: "checkbox", checked: f.swiftSet === true, onchange: (e: Event) => edit(() => { if ((e.target as HTMLInputElement).checked) f.swiftSet = true; else delete f.swiftSet; }) }),
-        h("span", {}, "Enforce SWIFT character set", h("small", {}, "Only letters, digits, space and / - ? : ( ) . , ' + (and line breaks in a paragraph box). A refused character is named."))) : "",
-      ...(f.kind === "text" ? currencyControls(f) : []),
-      // typing rules in plain words (what the person can type, key by key)
-      ...(f.kind === "text" ? [
-        h("label", { className: "cv-field" }, h("span", {}, "Type here only after answering"), h("select", { "aria-label": "Needs another answer first", onchange: (e: Event) => edit(() => { const v = (e.target as HTMLSelectElement).value; if (v) f.needs = v; else delete f.needs; }) },
-          h("option", { value: "" }, "(anytime)"), ...allFields(t()).filter(q => q.id !== f.id && q.kind !== "check").map(q => h("option", { value: q.id, selected: f.needs === q.id }, `${num(q.id)} ${q.label || q.id}`)))),
-        h("label", { className: "cv-field" }, h("span", {}, f.currency ? "Decimals shown (not used: the currency decides)" : "Decimals shown (amounts)"), h("input", { type: "number", min: "0", max: "4", value: f.decimals ?? "", placeholder: "as typed",
-          onchange: (e: Event) => edit(() => { const v = parseInt((e.target as HTMLInputElement).value, 10); if (v >= 0) f.decimals = v; else delete f.decimals; }) })),
-        h("label", { className: "cv-field" }, h("span", {}, "Shares its length limit with"), h("select", { "aria-label": "Shares its length limit with", onchange: (e: Event) => edit(() => { const v = (e.target as HTMLSelectElement).value; if (v) { f.with = v; f.total ??= 65; } else { delete f.with; delete f.total; } }) },
-          h("option", { value: "" }, "(nothing)"), ...allFields(t()).filter(q => q.id !== f.id && q.kind === "text").map(q => h("option", { value: q.id, selected: f.with === q.id }, `${num(q.id)} ${q.label || q.id}`)))),
-        f.with ? h("label", { className: "cv-field" }, h("span", {}, "Both together at most (characters)"), h("input", { type: "number", min: "1", value: f.total ?? 65, onchange: (e: Event) => edit(() => { const v = parseInt((e.target as HTMLInputElement).value, 10); if (v > 0) f.total = v; }) })) : "",
-      ] : []),
+      (f.kind === "select" || f.kind === "radio") && f.options?.length ? h("button", { type: "button", className: "cv-small", id: "cvAddChild", onclick: () => addChild(f) }, "+ Add a drop-down that depends on this") : "",
     ),
-    ...(f.kind === "select" ? [cascadeGroup(f)] : []),
     isFixed(t()) ? placeGroup() : group("Position and size",
       ...(!free ? [h("p", { className: "cv-locknote" }, "Locked: unlock it (outline or toolbar) to change its width, height or place.")] : []),
       segmented("Width", WIDTHS, g.cols, v => edit(() => { if (v) g.cols = v; else delete g.cols; }),
@@ -3172,19 +3100,15 @@ function questionPanel(f: Field): Node[] {
         if (v === 50) delete f.height; else f.height = v;
       }) })) : "",
     ),
-    group("Data binding",
+    group("Data key",
       keyBox(f),
-      defaultBox(f),
       h("label", { className: "cv-field" }, h("span", {}, "Answer type"),
         h("select", { ...no("question-type", qTarget(f.id)), onchange: (e: Event) => edit(() => {
           f.kind = (e.target as HTMLSelectElement).value as Kind;
           if (hasOptions(f.kind) && !f.options?.length) f.options = [...SAMPLE_OPTIONS];
           if (!hasOptions(f.kind)) delete f.options;
         }) }, ...(Object.keys(KINDS) as Kind[]).map(k => h("option", { value: k, selected: k === f.kind }, KINDS[k])))),
-      f.kind === "text" ? h("label", { className: "cv-field" }, h("span", {}, "Format"), h("select", { ...no("question-format", qTarget(f.id)), onchange: (e: Event) => edit(() => { const v = (e.target as HTMLSelectElement).value; if (v) f.format = v as Field["format"]; else delete f.format; }) },
-        h("option", { value: "" }, "Any text"), ...Object.keys(FORMATS).map(k => h("option", { value: k, selected: f.format === k }, FORMAT_NAMES[k] ?? k)))) : "",
     ),
-    group("Rules", ...rulesEditor(f, rulesCtx(f))),
     profileGroup({ scope: "question", o: f, s: t().sections.find(x => x.fields.includes(f)) }),
     group("Advanced", ...(cv ? [backButton(f.id)] : [h("p", { className: "cv-lead" }, "Nothing more to set for this question.")])),
     h("div", { className: "cv-actions" },
@@ -3192,6 +3116,12 @@ function questionPanel(f: Field): Node[] {
       h("button", { type: "button", className: "danger", onclick: () => deleteSelection() }, "Delete question"),
     ),
   ];
+  const lead = all.slice(0, cv ? 3 : 2), rc = rulesCtx(f), count = ruleSentences(f, rc).length; // the card, the way back, and the country note
+  const tabBtn = (k: "field" | "rules", name: string) => h("button", { type: "button", role: "tab", id: `cvQTab-${k}`, "aria-selected": String(qTab === k), "aria-controls": "cvPanel", tabIndex: qTab === k ? 0 : -1,
+    onclick: () => { qTab = k; refreshPanel(); },
+    onkeydown: (e: KeyboardEvent) => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); qTab = k === "field" ? "rules" : "field"; refreshPanel(); requestAnimationFrame(() => document.getElementById(`cvQTab-${qTab}`)?.focus()); } } }, name);
+  const tabs = h("div", { className: "cv-qtabs", role: "tablist", "aria-label": "This question" }, tabBtn("field", "Field"), tabBtn("rules", count ? `Rules & checks (${count})` : "Rules & checks"));
+  return [...lead, tabs, ...(qTab === "rules" ? rulesTab(f, rc) : all.slice(lead.length))];
 }
 
 /** Gives these rules to the questions in `ids`, in one undo step; a loop is refused with the usual message under the box, and the rest still go through. */
@@ -3202,73 +3132,50 @@ function applyRules(from: string, set: ReturnType<typeof copyRuleSet>, ids: stri
   if (!probe.done.length || ruleNote) refreshPanel();
 }
 
-/** What the Rules group needs from the canvas. */
+/** What the Rules & checks tab needs from the canvas. */
+/** "+ Add a drop-down that depends on this": a new drop-down after the parent (the usual placement and reveal), its choices following the parent's answer; its Rules tab opens with the mapping. */
+function addChild(parent: Field) {
+  const c = newField("select");
+  c.label = `${parent.label.trim() || "Drop-down"} - details`;
+  c.options = [];
+  c.optionsBy = { field: parent.id, lists: {} };
+  c.id = uniqueId(t(), c.label, c);
+  qTab = "rules";
+  select({ si: locate(t(), parent.id)!.si, id: parent.id });
+  addField(c);
+}
+/** A parent's options box, when drop-downs depend on it: committed when left, so a renamed choice carries its list and a removed choice asks before its list is dropped. */
+function parentOptions(f: Field, kids: Field[]): Node {
+  return h("label", { className: "cv-field" }, h("span", {}, "Options, one per line"), h("textarea", { rows: 4, value: (f.options ?? []).join("\n"), "aria-label": "Options, one per line",
+    onchange: (e: Event) => {
+      const old = f.options ?? [], next = (e.target as HTMLTextAreaElement).value.split("\n").map(o => o.trim()).filter(Boolean);
+      const gone = old.filter(o => !next.includes(o)), added = next.filter(o => !old.includes(o));
+      const rename = old.length === next.length && gone.length === 1 && added.length === 1 ? ([gone[0], added[0]] as const) : undefined;
+      const lost = rename ? [] : kids.flatMap(k => gone.filter(o => k.optionsBy!.lists[o]).map(o => `"${o}" (${k.label})`));
+      if (lost.length && !confirm(`Removing ${lost.join(", ")} also drops the list${lost.length > 1 ? "s" : ""} typed for ${lost.length > 1 ? "them" : "it"}. Remove anyway?`)) return refreshPanel();
+      edit(() => {
+        f.options = next;
+        for (const k of kids) { const l = k.optionsBy!.lists; if (rename) { if (l[rename[0]]) { l[rename[1]] = l[rename[0]]; delete l[rename[0]]; } } else for (const o of gone) delete l[o]; }
+      });
+    } }), h("small", {}, "The drop-downs that depend on this one have a list for each choice: renaming a choice keeps its list."));
+}
+
 const rulesCtx = (f: Field): RulesCtx => ({
-  t, no: num, edit: change => edit(change),
-  pick: (key, i) => startPick(f.id, { key, i }),
-  choose: (key, i, trigger) => chooseTrigger(f.id, key, i, trigger),
-  message: ruleMsg, open: ruleList,
-  hint: ruleHint?.id === f.id ? ruleHint.text : undefined, note: ruleNote?.id === f.id ? ruleNote.text : undefined,
-  dismissHint: () => { ruleHint = undefined; refreshPanel(); },
-  suggest: text => { ruleHint = { id: f.id, text }; refreshPanel(); },
+  addChild: () => addChild(f),
+  t, no: num, values: () => host.values(), edit: change => edit(change), redraw: () => refreshPanel(), hover, select: id => { const at = locate(t(), id); if (at) { select({ si: at.si, id }); scrollTo(at.si, id); } },
+  formatOff: off("question-format", qTarget(f.id)), recorded: recorded(), checksOff: off("form-settings"),
+  setDefault: v => { const all = { ...host.values() }; if (v === undefined || v === "" || v === false) delete all[f.id]; else all[f.id] = v; host.setValues(all); host.changed(); render(); },
+  note: ruleNote?.id === f.id ? ruleNote.text : undefined,
   applyTo: ids => applyRules(f.id, copyRuleSet(f), ids),
   copyFrom: id => { const from = locate(t(), id)?.field; if (from) applyRules(from.id, copyRuleSet(from), [f.id], f.id); },
-  toggleList: (key, i) => { ruleList = ruleList?.id === f.id && ruleList.key === key && ruleList.i === i ? undefined : { id: f.id, key, i }; refreshPanel(); },
-  hover,
-  picking: thenPick?.trigger === f.id ? cardKey(thenPick) : undefined, fresh: freshCard, ifMessage: ifMsg,
-  pickTargets: card => startThenPick(f.id, card),
-  link: (card, target) => linkThen(card, target),
-  unlink: (card, target) => {
-    if (card.targets.length === 1) { if (isFresh(card)) freshCard = undefined; if (thenPick && cardKey(thenPick) === cardKey(card)) stopPick(); }
-    edit(form => unlinkTarget(form, card, target));
-  },
-  setAnswers: (card, rule) => {
-    if (thenPick) stopPick();
-    if (isFresh(card)) { freshCard = { ...card, rule }; return refreshPanel(); }
-    edit(form => setCardAnswers(form, { ...card }, rule));
-  },
   previewing: previewKey,
-  preview: card => {
-    if (previewKey === cardKey(card)) { answersShown = {}; previewKey = undefined; }
-    else { const q = locate(t(), card.trigger)?.field; answersShown = { [card.trigger]: q?.kind === "check" ? card.rule.values[0] !== "false" : card.rule.values[0] ?? "" }; previewKey = cardKey(card); }
+  preview: rule => {
+    const key = JSON.stringify(rule);
+    if (previewKey === key) { answersShown = {}; previewKey = undefined; }
+    else { const q = locate(t(), rule.field)?.field; answersShown = { [rule.field]: q?.kind === "check" ? rule.values[0] !== "false" : rule.values[0] ?? "" }; previewKey = key; }
     render(true); refreshPanel();
   },
-  setValue: (card, value) => { if (thenPick) stopPick(); if (isFresh(card)) { freshCard = { ...card, value }; return refreshPanel(); } edit(form => { setCardValue(form, { ...card }, value); }); },
-  setThen: (card, then) => {
-    if (thenPick) stopPick();
-    if (isFresh(card)) { freshCard = { ...card, then }; return refreshPanel(); }
-    const text = setCardThen(structuredClone(t()), { ...card }, then, num); // on a copy first: a refusal changes nothing
-    if (text) { ifMsg = { id: f.id, key: cardKey(card), text }; return refreshPanel(); }
-    edit(form => { setCardThen(form, { ...card }, then, num); });
-  },
-  removeCard: card => {
-    if (thenPick && cardKey(thenPick) === cardKey(card)) stopPick();
-    if (isFresh(card)) freshCard = undefined;
-    if (card.targets.length) edit(form => card.targets.forEach(id => unlinkTarget(form, card, id))); else refreshPanel();
-  },
-  editRuleOf: (trigger, card) => {
-    const at = locate(t(), trigger);
-    if (!at) return;
-    select({ si: at.si, id: trigger });
-    scrollTo(at.si, trigger);
-    const el = document.querySelector<HTMLElement>(`[data-ifkey="${CSS.escape(cardKey(card))}"]`);
-    el?.scrollIntoView({ block: "center" });
-    el?.classList.add("flash");
-  },
-  select: id => { const at = locate(t(), id); if (at) { select({ si: at.si, id }); scrollTo(at.si, id); } },
 });
-
-/** The answer the form starts with (the form file's DEFAULTS): a box, a choice, or a tick. Not for "tick any" lists, and not in Base or a country (the changes file cannot hold it). */
-function defaultBox(f: Field): Node | "" {
-  if (f.kind === "checks" || recorded()) return "";
-  const set = (v: string | boolean) => { const all = { ...host.values() }; if (v === "" || v === false) delete all[f.id]; else all[f.id] = v; host.setValues(all); host.changed(); };
-  const cur = host.values()[f.id];
-  if (f.kind === "check") return h("label", { className: "cv-tick" }, h("input", { type: "checkbox", checked: cur === true, "aria-label": "Default answer", onchange: (e: Event) => set((e.target as HTMLInputElement).checked) }), h("span", {}, "Ticked to start with"));
-  const input = hasOptions(f.kind)
-    ? h("select", { "aria-label": "Default answer", onchange: (e: Event) => set((e.target as HTMLSelectElement).value) }, h("option", { value: "" }, "None"), ...(f.options ?? []).map(o => h("option", { value: o, selected: cur === o }, o)))
-    : h("input", { value: typeof cur === "string" ? cur : "", "aria-label": "Default answer", onchange: (e: Event) => set((e.target as HTMLInputElement).value) });
-  return h("label", { className: "cv-field" }, h("span", {}, "Default answer"), input);
-}
 
 function keyBox(f: Field) {
   const input = h("input", { value: f.id, id: "cvKey", className: "mono", spellcheck: false, "aria-describedby": "cvKeyHint", ...no("question-key", qTarget(f.id)),

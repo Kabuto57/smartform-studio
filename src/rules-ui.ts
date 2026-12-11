@@ -5,7 +5,7 @@
 //   src/canvas/review.ts               DESIGN REVIEW: plain rules that look over a form and its layout, and say what to fix. No g
 
 import { h } from "./dom";
-import { TODAY, activeRules, isActive, isRequired, hasOptions, FORMATS, allFields, followerIds, locate, rulesOf, wouldCycle, dependents, moveField, type Field, type Rule, type Template, type Values } from "./model";
+import { TODAY, DATE_OPS, activeRules, isActive, isRequired, hasOptions, FORMATS, choicesOf, allFields, followerIds, locate, rulesOf, wouldCycle, dependents, moveField, type Check, type DateOp, type Field, type Rule, type Template, type Values } from "./model";
 import { BOTTOM, H, type Laid } from "./layout";
 import { READ_NOTES, hasImage } from "./storage";
 const readNotes = (t: Template) => READ_NOTES.get(t) ?? [];
@@ -223,62 +223,6 @@ export function firstTrigger(t: Template, f: Field): Field | undefined {
   return list.find(ok);
 }
 
-// ---- the inspector's Rules group
-
-export interface RulesCtx {
-  t(): Template;
-  no(id: string): string;
-  edit(change: () => void): void;
-  /** Click the question on the page that decides card i. */
-  pick(key: Key, i: number): void;
-  /** The list (or a page click) chose a question for card i; the canvas refuses a loop with a message. */
-  choose(key: Key, i: number, trigger: string): void;
-  /** An inline message under card i. */
-  message?: { id: string; key: Key; i: number; text: string };
-  /** The list that is open (one at a time), and how to open or close it. */
-  open?: { id: string; key: Key; i: number };
-  toggleList(key: Key, i: number): void;
-  hover(ids: string[]): void;
-  select(id: string): void;
-  /** The hint after "Only if..." filled the first card in; and how to dismiss it. */
-  hint?: string;
-  dismissHint(): void;
-  suggest(text: string): void;
-  /** Apply this question's rules to other questions (one undo step), or take another question's rules for this one; the message says what was refused. */
-  applyTo(ids: string[]): void;
-  copyFrom(id: string): void;
-  note?: string;
-  /** IF -> THEN cards. pickTargets: start picking THEN questions on the page for this card ("new": a card with no question yet). */
-  pickTargets(card: IfThen | "new"): void;
-  link(card: IfThen, target: string): void;
-  unlink(card: IfThen, target: string): void;
-  setAnswers(card: IfThen, rule: Rule): void;
-  setThen(card: IfThen, then: Then): void;
-  /** "Fill in with": the text the card's questions are filled in with. */
-  setValue(card: IfThen, value: string): void;
-  /** Show this condition's state on the page (the canvas draws the form as if the answer were chosen); again to go back. */
-  preview(card: IfThen): void;
-  previewing?: string;
-  /** Removes the whole condition (every question of the card). */
-  removeCard(card: IfThen): void;
-  /** The Edit link: select the deciding question and show that condition. */
-  editRuleOf(trigger: string, card: IfThen): void;
-  /** The card being filled in by clicking on the page (its key), a card with no question yet, and the refusal text under it. */
-  picking?: string;
-  fresh?: IfThen;
-  ifMessage?: { id: string; key: string; text: string };
-}
-
-/** "Try it" answers kept while the panel is redrawn: card -> the answer being tried. */
-const tried = new Map<string, string | boolean>();
-
-const svgIcon = (d: string) => {
-  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("width", "18"); s.setAttribute("height", "18"); s.setAttribute("aria-hidden", "true");
-  s.innerHTML = `<path d="${d}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
-  return s;
-};
-const TARGET = "M12 3v4M12 17v4M3 12h4M17 12h4M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z", CLOSE = "M6 6l12 12M18 6 6 18";
 
 const trunc = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 2)}…` : s);
 
@@ -289,65 +233,6 @@ function answerRow(q: Field | undefined, r: Rule, set: (next: Rule) => void, a: 
   if (q && q.options?.length && hasOptions(q.kind))
     return h("div", { className: "ifv" }, h("span", {}, a === "isnot" ? "is not" : "is"), ...q.options.map(o => btn(o, a !== "any" && r.values.includes(o), () => set(toggleAnswer(r, q, o)))), btn("any answer", a === "any", () => set(anyAnswer(q.id))));
   return q ? h("div", { className: "ifv" }, h("span", {}, "has any answer")) : "";
-}
-
-function card(f: Field, key: Key, i: number, r: Rule, c: RulesCtx): HTMLElement {
-  const q = c.t().sections.flatMap(s => s.fields).find(x => x.id === r.field);
-  const set = (next: Rule) => c.edit(() => { f[key]![i] = next; });
-  const lbl = (k: string) => `${k}, card ${i + 1}`;
-  const vals = answerRow(q, r, set, ruleAnswers(r));
-  const msg = c.message?.id === f.id && c.message.key === key && c.message.i === i ? c.message.text : "";
-  const broken = brokenRule(c.t(), r);
-  const warn = broken ? h("div", { className: "cv-warn", role: "alert" },
-    h("span", {}, broken.kind === "missing" ? "This question no longer exists."
-      : broken.gone.length === 1 ? `'${broken.gone[0]}' is no longer an answer of ${c.no(r.field)}` : `${broken.gone.map(g => `'${g}'`).join(" and ")} are no longer answers of ${c.no(r.field)}`),
-    h("span", { className: "cv-inline" },
-      ...(broken.kind === "answers" ? [h("button", { type: "button", className: "cv-small", onclick: () => set(fixBroken(c.t(), r)) }, "Remove that answer")] : []),
-      h("button", { type: "button", className: "cv-small", onclick: () => c.toggleList(key, i) }, "Pick another"))) : "";
-  const listed = c.open?.id === f.id && c.open.key === key && c.open.i === i;
-  return h("div", { className: "ifcard", "data-hl": r.field, onmouseover: () => c.hover([r.field]), onmouseout: () => c.hover([]), onfocusin: () => c.hover([r.field]), onfocusout: () => c.hover([]) },
-    h("div", { className: "ifr" }, h("b", { className: "ifw" }, "IF"),
-      h("button", { type: "button", className: `rbchip${q ? "" : " empty"}`, "aria-expanded": String(listed), "aria-label": lbl("Question that decides this"), onclick: () => c.toggleList(key, i) },
-        h("span", { className: "rbt" }, q ? h("b", { className: "num" }, c.no(q.id)) : "", q ? ` ${q.label}` : "Choose a question…")),
-      h("button", { type: "button", className: "ib", title: "Pick on the page", "aria-label": lbl("Pick the question on the page"), onclick: () => c.pick(key, i) }, svgIcon(TARGET)),
-      h("button", { type: "button", className: "ib cv-x", title: "Remove this if", "aria-label": lbl("Remove this if"), onclick: () => c.edit(() => {
-        f[key]!.splice(i, 1);
-        if (!f[key]!.length) delete f[key]; // requiredIf: back to Optional; activeIf: back to the default
-      }) }, svgIcon(CLOSE))),
-    listed ? questionList(f, key, i, c) : "",
-    warn,
-    vals,
-    q && !broken ? tryIt(f, key, i, r, q, c) : "",
-    msg ? h("div", { className: "err", role: "alert" }, msg) : "",
-    h("div", { className: "ifr" }, h("b", { className: "ifw" }, "THEN"), h("span", { className: "ift" }, `${c.no(f.id)} ${f.label} ${key === "requiredIf" ? "is required" : "opens"}`)));
-}
-
-/** "Try it": pick an answer of the deciding question and read what this question would do. Only a read-out: nothing is changed. */
-function tryIt(f: Field, key: Key, i: number, r: Rule, q: Field, c: RulesCtx): HTMLElement {
-  const id = `${f.id}:${key}:${i}`, out = h("p", { className: "cv-try-out", "aria-live": "polite" });
-  const choices: [string, string | boolean][] = q.kind === "check" ? [["ticked", true], ["not ticked", false]] : q.options?.length ? q.options.map(o => [o, o]) : [["has an answer", "x"]];
-  const chips = choices.map(([name, v]) => h("button", { type: "button", className: "ifc", "aria-pressed": String(tried.get(id) === v),
-    onclick: () => { if (tried.get(id) === v) tried.delete(id); else tried.set(id, v); paint(); } }, name));
-  const paint = () => {
-    chips.forEach((b, k) => b.setAttribute("aria-pressed", String(tried.get(id) === choices[k][1])));
-    out.textContent = tryOutcome(f, r, tried.get(id), c.no(f.id));
-  };
-  paint();
-  return h("details", { className: "cv-try" }, h("summary", {}, "Try it"), h("div", { className: "ifv" }, ...chips), out);
-}
-
-/** The searchable list of questions that can decide this one (a loop is refused with a message when chosen). */
-function questionList(f: Field, key: Key, i: number, c: RulesCtx): HTMLElement {
-  const t = c.t(), list = h("div", { className: "rbl", role: "listbox", "aria-label": "Questions" });
-  const fill = (q: string) => {
-    const items = allFields(t).filter(x => x.id !== f.id && (!q || [c.no(x.id), x.label, x.id].join(" ").toLowerCase().includes(q.toLowerCase())))
-      .map(x => h("button", { type: "button", role: "option", className: wouldCycle(t, f.id, x.id) ? "bad" : "", onclick: () => c.choose(key, i, x.id) }, h("span", { className: "num" }, c.no(x.id)), h("span", { className: "rbt" }, x.label)));
-    list.replaceChildren(...(items.length ? items : [h("div", { className: "note" }, "No question matches.")]));
-  };
-  fill("");
-  const search = h("input", { type: "search", id: "cvIfSearch", "aria-label": "Search questions", placeholder: "Search questions", autocomplete: "off", oninput: (e: Event) => fill((e.target as HTMLInputElement).value) });
-  requestAnimationFrame(() => search.focus());
-  return h("div", { className: "rbd" }, search, list);
 }
 
 /** The two rule pickers under the Rules cards. "give": choose the questions that get a copy of this question's rules. "take": choose ONE question and see its rules before using them here. One undo step. */
@@ -408,79 +293,400 @@ function ruleTools(f: Field, c: RulesCtx): HTMLElement {
     slot, c.note ? h("div", { className: "err", role: "alert" }, c.note) : "");
 }
 
-/** One IF -> THEN card on the deciding question `f`: the answers, the action, the questions it reaches (chips), and a read-back. */
-function ifCard(f: Field, cd: IfThen, c: RulesCtx): HTMLElement {
-  const t = c.t(), by = (id: string) => allFields(t).find(q => q.id === id), key = cardKey(cd), picking = c.picking === key;
-  const msg = c.ifMessage?.id === f.id && c.ifMessage.key === key ? c.ifMessage.text : "";
-  const chips = cd.targets.map(id => {
-    const q = by(id);
-    return h("button", { type: "button", className: "ifc ifchip", "aria-label": `Remove ${q?.label ?? id} from this condition`, title: "Remove from this condition", onclick: () => c.unlink(cd, id),
-      onmouseover: () => c.hover([id]), onmouseout: () => c.hover([]), onfocus: () => c.hover([id]), onblur: () => c.hover([]) },
-      h("b", { className: "num" }, c.no(id)), ` ${q?.label ?? id} `, svgIcon(CLOSE));
-  });
-  const then = h("select", { "aria-label": "What happens", onchange: (e: Event) => c.setThen(cd, (e.target as HTMLSelectElement).value as Then) },
-    h("option", { value: "required", selected: cd.then === "required" }, "Make required"), h("option", { value: "opens", selected: cd.then === "opens" }, "Grey out until then"), h("option", { value: "shows", selected: cd.then === "shows" }, "Show / Hide"), h("option", { value: "fills", selected: cd.then === "fills" }, "Fill in with…"));
-  const fill = cd.then === "fills" ? h("div", { className: "ifr" }, h("b", { className: "ifw" }, "WITH"),
-    h("input", { type: "text", "aria-label": "Fill in with", value: String(cd.value ?? ""), placeholder: "the words to fill in", onchange: (e: Event) => c.setValue(cd, (e.target as HTMLInputElement).value) })) : "";
-  return h("div", { className: "ifcard ifthen", "data-ifkey": key },
-    h("div", { className: "ifr" }, h("b", { className: "ifw" }, "IF"), h("span", { className: "ift" }, h("b", { className: "num" }, c.no(f.id)), ` ${f.label}`)),
-    answerRow(f, cd.rule, rule => c.setAnswers(cd, rule), ruleAnswers(cd.rule)),
-    h("div", { className: "ifr" }, h("b", { className: "ifw" }, "THEN"), then), fill,
-    h("div", { className: "ifchips" }, ...chips,
-      h("button", { type: "button", className: "cv-small ifpick", "aria-pressed": String(picking), onclick: () => c.pickTargets(cd) },
-        picking ? "Picking on the page…" : cd.targets.length ? "+ Pick more on the page" : "Click the questions it affects on the page")),
-    msg ? h("div", { className: "err", role: "alert" }, msg) : "",
-    h("p", { className: "rbs", "aria-live": "polite" }, ...renderSay(sayIfThen(cd), by, c.no, c.hover)),
-    h("button", { type: "button", className: "cv-small", "aria-pressed": String(c.previewing === key), onclick: () => c.preview(cd) }, c.previewing === key ? "Back to the blank page" : "Show this on the page"),
-    h("button", { type: "button", className: "cv-small", onclick: () => c.removeCard(cd) }, "Remove condition"));
+// ---- the "Rules & checks" tab: every rule on one question as a plain sentence, and one "+ Add rule" button.
+// A VIEW AND AN EDITOR over the same data the old scattered controls wrote (required, requiredIf, showIf, activeIf, set, default, optionsBy, min, max, format, swiftSet,
+// currency, decimals, needs, with / total, oneOf, and the form's checks): nothing new is stored, so the PDF, the QR code, the changes files and Fill need nothing new.
+
+/** What the tab needs from the canvas. */
+export interface RulesCtx {
+  /** "+ Add a drop-down that depends on this" (for the selected question). */
+  addChild(): void;
+  t(): Template;
+  /** The form's starting answers (a question's default answer is one of them). */
+  values(): Values;
+  no(id: string): string;
+  /** One undo step: `change` mutates the form (the same object `t()` returns). */
+  edit(change: () => void): void;
+  /** Draws the panel again (a draft changed shape; what was typed is kept in the draft). */
+  redraw(): void;
+  hover(ids: string[]): void;
+  select(id: string): void;
+  /** Base or a country version: the changes file cannot hold a format (nor a default answer), and the form's checks are lc-form's. */
+  formatOff: boolean;
+  recorded: boolean;
+  checksOff: boolean;
+  setDefault(v: string | boolean | undefined): void;
+  /** "Show on the page": the canvas draws the form as if the deciding answer were chosen; again to go back. */
+  preview(rule: Rule): void;
+  previewing?: string;
+  /** Apply this question's rules to other questions (one undo step), or take another question's rules for this one; the note says what was refused. */
+  applyTo(ids: string[]): void;
+  copyFrom(id: string): void;
+  note?: string;
 }
 
-/** "Conditions": what this question's answers do to other questions. */
-function conditionsGroup(f: Field, c: RulesCtx): Node {
-  const cards = conditionsOf(c.t(), f.id);
-  const fresh = c.fresh && c.fresh.trigger === f.id && !cards.some(x => cardKey(x) === cardKey(c.fresh!)) ? c.fresh : undefined;
-  return h("div", { className: "cv-field cv-conds" }, h("span", {}, "Conditions"),
-    h("small", {}, "When this question has a certain answer, make other questions required, show or hide them, grey them out until then, or fill them in."),
-    ...cards.map(x => ifCard(f, x, c)), ...(fresh ? [ifCard(f, fresh, c)] : []),
-    h("button", { type: "button", className: "cv-small", id: "cvAddCond", onclick: () => c.pickTargets("new") }, "+ Add condition"));
-}
+export type RuleKind = "required" | "show" | "lock" | "cascade" | "fill" | "default" | "length" | "chars" | "currency" | "dates" | "bic" | "oneof" | "share" | "first";
+/** One rule on a question, as a sentence card. `key` names it (a kind and, for a list, its place); `at` is its place in the question's list (or the form's checks). */
+interface Card { key: string; kind: RuleKind; at?: number; say: Part[]; sub?: string; table?: Node; rule?: Rule; fix?: () => void; why?: string; edit?: boolean; goto?: string; remove?: () => void }
 
-/** A rule on this question, read only: it is changed on the question that decides it. */
-function ruleLine(f: Field, key: Key, r: Rule, c: RulesCtx): HTMLElement {
-  const q = c.t().sections.flatMap(s => s.fields).find(x => x.id === r.field);
-  return h("div", { className: "ifline" },
-    h("span", { className: "ift" }, `${key === "requiredIf" ? "Required if" : "Opens if"} `, ...renderSay(phrase(r), (id) => q?.id === id ? q : undefined, c.no, c.hover)),
-    h("button", { type: "button", className: "cv-small", "aria-label": `Edit this condition on ${q?.label ?? r.field}`, onclick: () => c.editRuleOf(r.field, { trigger: r.field, rule: r, then: key === "requiredIf" ? "required" : "opens", targets: [f.id] }) }, "Edit"));
-}
+const CHAR_SAY: Record<string, string> = { number: "Numbers only", letters: "Letters only (A-Z)", alnum: "Letters and numbers only (A-Z, 0-9)", phone: "Phone number format", account: "Account number format", cif: "C.I.F.: 7 digits", ref12: "Reference: 12 digits", fx8: "FX contract: 8 digits", fx2: "FX sequence: 2 digits", amount: "Amount: digits and a decimal point" };
+const SWIFT_CHARS = "swiftchars";
+const OP_SAY: Record<string, string> = { ...DATE_OPS };
+const shown = (v: string | boolean | undefined) => (v === true ? "ticked" : v === false ? "not ticked" : `'${clip(String(v ?? ""))}'`);
+const textish = (f: Field) => f.kind === "text" || f.kind === "long";
 
-/** The Rules group: the radio choice, this question's rules (read only), the read-back, its own conditions, and "Answers here affect". */
-export function rulesEditor(f: Field, c: RulesCtx): Node[] {
-  const t = c.t(), by = (id: string) => allFields(t).find(q => q.id === id);
-  const mode = modeOf(f);
-  // "Only if..." is not chosen here: a rule is made on the question that decides it, so there is one place to change it
-  const radio = (v: Mode, text: string, off = false) => h("label", { className: "rdr", ...(off ? { title: "Set on the question that decides it." } : {}) },
-    h("input", { type: "radio", name: `cv-when-${f.id}`, value: v, checked: mode === v, disabled: off, onchange: () => c.edit(() => setMode(f, v, undefined)) }), text);
-  const rules = (["requiredIf", "activeIf"] as const).flatMap(key => (f[key] ?? []).map((r, i) => brokenRule(t, r) ? card(f, key, i, r, c) : ruleLine(f, key, r, c)));
-  const out: Node[] = [h("div", { className: "cv-field" }, h("span", { id: "cvWhenQ" }, "When must this be answered?"),
-    h("div", { className: "rdo", role: "radiogroup", "aria-labelledby": "cvWhenQ" },
-      radio("optional", "Optional"), radio("always", "Always required"), radio("when", "Only if…", true)),
-    mode === "always" ? h("small", {}, "Marked * and outlined in red until answered.") : "",
-    mode === "when" ? h("small", {}, "Set on the question that decides it.") : "")];
-  if (rules.length) out.push(...rules);
-  if (mode === "when") {
-    const grey = greyOut(f);
-    out.push(h("label", { className: "cv-tick" }, h("input", { type: "checkbox", checked: grey.on, disabled: !grey.enabled, onchange: (e: Event) => c.edit(() => setGreyOut(f, (e.target as HTMLInputElement).checked)) }),
-      h("span", {}, "Grey it out until then")));
+/** Every rule on `f`, in the order a person reads them. */
+function cardsOf(f: Field, c: RulesCtx): Card[] {
+  const t = c.t(), out: Card[] = [], grey = greyOut(f);
+  const when = (rs: Rule[]): Part[] => rs.flatMap((r, i) => [...(i ? [" or "] : []), ...phrase(r)]);
+  const drop = (key: "requiredIf" | "showIf" | "activeIf", i: number) => () => c.edit(() => { f[key]!.splice(i, 1); if (!f[key]!.length) delete f[key]; });
+  const listed = (key: "requiredIf" | "showIf" | "activeIf", kind: RuleKind, lead: string) => (f[key] ?? []).forEach((r, i) => out.push({
+    key: `${kind}:${i}`, kind, at: i, edit: true, rule: r, remove: drop(key, i),
+    say: [lead, ...phrase(r), ...(key === "requiredIf" && !r.not && grey.on ? [", locked until then"] : [])],
+    ...(brokenRule(t, r) ? { fix: () => c.edit(() => { f[key]![i] = fixBroken(t, r); }), why: brokenRule(t, r)!.kind === "missing" ? "This question no longer exists." : `'${(brokenRule(t, r) as { gone: string[] }).gone.join("' and '")}' ${(brokenRule(t, r) as { gone: string[] }).gone.length > 1 ? "are" : "is"} no longer an answer of ${c.no(r.field)}.` } : {}),
+  }));
+  if (f.required) out.push({ key: "required:always", kind: "required", edit: true, say: ["Required always"], remove: () => c.edit(() => { delete f.required; }) });
+  listed("requiredIf", "required", "Required when ");
+  listed("showIf", "show", "Shown only when ");
+  listed("activeIf", "lock", "Locked until ");
+  if (f.optionsBy) {
+    const by = f.optionsBy, p = allFields(t).find(q => q.id === by.field), n = Object.keys(by.lists).length;
+    out.push({ key: "cascade", kind: "cascade", edit: true, say: ["Choices depend on ", { q: by.field }, `: ${n} ${n === 1 ? "answer" : "answers"} set`], remove: () => c.edit(() => { delete f.optionsBy; }),
+      ...(p ? {} : { why: `The question it depended on (${by.field}) is no longer a drop-down or pick-one.` }),
+      table: p ? mapping(f, c) : undefined });
   }
-  out.push(h("p", { className: "rbs", "aria-live": "polite" }, ...renderSay(sayEffect(f), by, c.no, c.hover)));
-  out.push(conditionsGroup(f, c));
-  out.push(ruleTools(f, c));
-  const chips = dependentChips(t, f.id, c.no);
-  if (chips.length)
-    out.push(h("div", { className: "cv-field" }, h("span", {}, "Answers here affect:"),
-      h("div", { className: "dchips" }, ...chips.map(d => h("button", { type: "button", className: "dchip", "data-id": d.id, onclick: () => c.select(d.id),
-        onmouseover: () => c.hover([d.id]), onmouseout: () => c.hover([]), onfocus: () => c.hover([d.id]), onblur: () => c.hover([]) }, d.text)))));
+  (f.set ?? []).forEach((s, i) => out.push({ key: `fill:${i}`, kind: "fill", at: i, edit: true, rule: s.when[0], say: ["Filled in with ", shown(s.value), " when ", ...when(s.when)],
+    remove: () => c.edit(() => { f.set!.splice(i, 1); if (!f.set!.length) delete f.set; }),
+    ...(s.when[0] && brokenRule(t, s.when[0]) ? { fix: () => c.edit(() => { s.when[0] = fixBroken(t, s.when[0]); }), why: "One of the answers it listens to is gone." } : {}) }));
+  const dv = c.values()[f.id];
+  if (dv !== undefined && dv !== "" && dv !== false && !Array.isArray(dv)) out.push({ key: "default", kind: "default", edit: !c.recorded, say: dv === true ? ["Starts ticked"] : ["Starts with: ", shown(dv)], ...(c.recorded ? {} : { remove: () => c.setDefault(undefined) }) });
+  if (f.min || f.max) out.push({ key: "length", kind: "length", edit: true, say: [f.min && f.max ? `At least ${f.min}, at most ${f.max} characters` : f.max ? `At most ${f.max} characters` : `At least ${f.min} characters`], remove: () => c.edit(() => { delete f.min; delete f.max; }) });
+  if (f.format && f.format !== "swift" && !(f.format === "amount" && f.currency !== undefined)) out.push({ key: "chars:format", kind: "chars", edit: !c.formatOff, say: [CHAR_SAY[f.format] ?? f.format], ...(c.formatOff ? {} : { remove: () => c.edit(() => { delete f.format; }) }) });
+  if (f.swiftSet) out.push({ key: "chars:swift", kind: "chars", edit: true, say: ["Only SWIFT characters"], remove: () => c.edit(() => { delete f.swiftSet; }) });
+  if (f.format === "swift") out.push({ key: "bic", kind: "bic", say: ["SWIFT BIC format"], ...(c.formatOff ? {} : { remove: () => c.edit(() => { delete f.format; }) }) });
+  if (f.currency !== undefined) out.push({ key: "currency", kind: "currency", edit: true, say: ["Amount: decimals follow ", { q: f.currency }], remove: () => c.edit(() => { delete f.currency; }) });
+  else if (f.decimals !== undefined) out.push({ key: "currency", kind: "currency", edit: true, say: [`Amount: ${f.decimals} decimal${f.decimals === 1 ? "" : "s"} shown`], remove: () => c.edit(() => { delete f.decimals; }) });
+  (t.checks ?? []).forEach((ck, i) => {
+    const mine = ck.a === f.id, other = (ck.t === "order" || ck.t === "cmp" || ck.t === "lengths") && ck.b === f.id;
+    if (!mine && !other) return;
+    const op = ck.t === "order" ? (ck.s ? "after" : "on or after") : ck.t === "cmp" ? OP_SAY[ck.op] : "";
+    const say: Part[] = ck.t === "range" ? [`Must be from ${ck.lo} to ${ck.hi}`] : ck.t === "lengths" ? (mine ? ["Length depends on the currency ", { q: ck.b }] : [{ q: ck.a }, " has a length set for this currency"])
+      : mine ? ["Must be ", op, " ", ...(ck.b === TODAY ? ["today"] : [{ q: ck.b } as Part])] : [{ q: ck.a }, ` must be ${op} this date`];
+    out.push({ key: `dates:${i}`, kind: "dates", at: i, say, sub: `Otherwise: "${ck.m}"`, edit: mine && (ck.t === "order" || ck.t === "cmp") && !c.checksOff, goto: mine ? undefined : ck.a,
+      ...(c.checksOff ? {} : { remove: () => c.edit(() => { t.checks!.splice(i, 1); if (!t.checks!.length) delete t.checks; }) }) });
+  });
+  if (f.oneOf?.length) out.push({ key: "oneof", kind: "oneof", edit: true, say: ["At least one of ", ...f.oneOf.flatMap((id, i) => [...(i ? [", "] : []), { q: id } as Part])], remove: () => c.edit(() => setOneOf(t, f, undefined)) });
+  if (f.with) out.push({ key: "share", kind: "share", edit: true, say: [`Shares a ${f.total ?? 65}-character limit with `, { q: f.with }], remove: () => c.edit(() => { delete f.with; delete f.total; }) });
+  if (f.needs) out.push({ key: "first", kind: "first", edit: true, say: ["Answer ", { q: f.needs }, " first"], remove: () => c.edit(() => { delete f.needs; }) });
   return out;
+}
+
+/** "At least one of": the members all carry the same list (this question first), as lc-form's files have it; `ids` undefined: the group is dissolved. */
+function setOneOf(t: Template, f: Field, ids: string[] | undefined) {
+  const same = (g: Field) => JSON.stringify(g.oneOf) === JSON.stringify(f.oneOf);
+  for (const id of f.oneOf ?? []) { const g = allFields(t).find(x => x.id === id); if (g && g !== f && same(g)) delete g.oneOf; }
+  delete f.oneOf;
+  if (!ids) return;
+  const all = [f.id, ...ids];
+  for (const id of all) { const g = allFields(t).find(x => x.id === id); if (g) g.oneOf = [...all]; }
+}
+
+/** The rules of a question as plain sentences ("Required when 2.1 Back-to-back is ticked"): the badge on the page, and its hover. */
+export function ruleSentences(f: Field, c: RulesCtx): string[] {
+  const by = (id: string) => allFields(c.t()).find(q => q.id === id);
+  return cardsOf(f, c).map(k => k.say.map(p => (typeof p === "string" ? p : `${c.no(p.q)}${by(p.q)?.label.trim() ? ` ${clip(by(p.q)!.label.trim())}` : ""}`)).join("") + (k.sub ? `. ${k.sub}` : ""));
+}
+
+// ---- the mapping: one block per choice of the parent, each with the child's list for it (on the parent's tab and on the child's)
+
+const lines = (v: string) => v.split("\n").map(x => x.trim()).filter(Boolean);
+const countSay = (n: number) => (n ? `${n} choice${n === 1 ? "" : "s"}` : "empty: shows its own list");
+const peek: Record<string, string> = {}; // child id -> the parent choice "preview as" shows
+
+/** The mapping editor of drop-down `child`: a block per choice of its parent (in the parent's order), "choices, one per line", a count, and a preview of what it would offer. Each box is saved when left. */
+function mapping(child: Field, c: RulesCtx): HTMLElement {
+  const by = child.optionsBy!, p = allFields(c.t()).find(q => q.id === by.field);
+  if (!p) return h("p", { className: "cv-warn" }, "The question it depends on is gone.");
+  const blocks = (p.options ?? []).map(o => {
+    const n = by.lists[o]?.length ?? 0, count = h("span", { className: "rt-count", "aria-live": "polite" }, countSay(n));
+    const ta = h("textarea", { rows: 3, "aria-label": `${child.label}: choices when ${p.label} is ${o}`, placeholder: "choices, one per line", value: (by.lists[o] ?? []).join("\n"),
+      oninput: (e: Event) => { count.textContent = countSay(lines((e.target as HTMLTextAreaElement).value).length); },
+      onchange: (e: Event) => c.edit(() => { const l = lines((e.target as HTMLTextAreaElement).value); if (l.length) by.lists[o] = l; else delete by.lists[o]; }) });
+    return h("div", { className: "rt-block" }, h("div", { className: "rt-bh" }, h("strong", {}, o), count), ta,
+      child.options?.length ? h("button", { type: "button", className: "cv-small", "aria-label": `Copy the current list into the box for ${o}`, onclick: () => { ta.value = child.options!.join("\n"); ta.dispatchEvent(new Event("input")); ta.dispatchEvent(new Event("change")); } }, "Copy the current list") : "");
+  });
+  const stale = Object.keys(by.lists).filter(a => !(p.options ?? []).includes(a));
+  const at = peek[child.id] ?? "", offer = choicesOf({ options: child.options, optionsBy: by }, at ? { [p.id]: at } : {});
+  return h("div", { className: "rt-rows", role: "group", "aria-label": `Choices of ${child.label} for each choice of ${p.label}` },
+    ...blocks,
+    ...(stale.length ? [h("p", { className: "cv-warn", role: "status" }, `Lists for choices ${p.label} no longer has: ${stale.join(", ")}. `, h("button", { type: "button", className: "cv-small", onclick: () => c.edit(() => { for (const a of stale) delete by.lists[a]; }) }, "Drop them"))] : []),
+    h("small", {}, `Fallback: with no answer yet, or a choice with an empty box, it shows its own list (${child.options?.length ? countSay(child.options.length) : "none"}).`),
+    h("label", { className: "rt-peek" }, h("span", {}, "Preview as:"), h("select", { "aria-label": "Preview as this choice", onchange: (e: Event) => { peek[child.id] = (e.target as HTMLSelectElement).value; c.redraw(); } },
+      h("option", { value: "" }, "(no answer)"), ...(p.options ?? []).map(o => h("option", { value: o, selected: o === at }, o)))),
+    h("small", { className: "rt-offer", "aria-live": "polite" }, `It would offer: ${offer.length ? offer.join(", ") : "nothing"}`));
+}
+
+/** On a drop-down or pick-one: the drop-downs that depend on it (each with its mapping), "make another one depend on this", and "+ Add a drop-down that depends on this". */
+function dependentsOfTab(f: Field, c: RulesCtx): Node[] {
+  if ((f.kind !== "select" && f.kind !== "radio") || !f.options?.length) return [];
+  const t = c.t(), kids = allFields(t).filter(q => q.optionsBy?.field === f.id);
+  const free = allFields(t).filter(q => q.kind === "select" && q.id !== f.id && !q.optionsBy && !wouldCycle(t, f.id, q.id));
+  let pickId = "";
+  const pick = h("select", { "aria-label": "Make another drop-down depend on this", onchange: (e: Event) => { pickId = (e.target as HTMLSelectElement).value; go.disabled = !pickId; } }, h("option", { value: "" }, "(choose a drop-down)"), ...free.map(q => h("option", { value: q.id }, qLabel(c, q))));
+  const go = h("button", { type: "button", className: "cv-small", disabled: true, onclick: () => { const q = allFields(t).find(x => x.id === pickId); if (q) c.edit(() => { q.optionsBy = { field: f.id, lists: {} }; }); } }, "Make it depend on this");
+  return [h("div", { className: "rt-deps", "data-deps": f.id },
+    h("strong", {}, kids.length ? "Drop-downs that depend on this one" : "Choices that follow this answer"),
+    ...kids.flatMap(k => [h("p", { className: "rt-say" }, ...renderSay([{ q: k.id }, ` shows a list for each choice of this one`], id => allFields(t).find(q => q.id === id), c.no, c.hover),
+      " ", h("button", { type: "button", className: "cv-small", onclick: () => c.select(k.id) }, "Open it")), mapping(k, c)]),
+    h("button", { type: "button", className: "cv-small", id: "cvAddChildRules", onclick: () => c.addChild() }, "+ Add a drop-down that depends on this"),
+    ...(free.length ? [h("div", { className: "cv-inline" }, pick, go)] : []))];
+}
+
+// ---- the menu
+
+const MENU: { group: 0 | 1; kind: RuleKind; label: string; fits(f: Field, c: RulesCtx): boolean }[] = [
+  { group: 0, kind: "required", label: "Required", fits: f => !f.required },
+  { group: 0, kind: "show", label: "Show only when", fits: () => true },
+  { group: 0, kind: "lock", label: "Lock until", fits: () => true },
+  { group: 0, kind: "cascade", label: "Choices depend on", fits: f => f.kind === "select" && !f.optionsBy },
+  { group: 0, kind: "fill", label: "Fill in when", fits: f => f.kind !== "checks" },
+  { group: 0, kind: "default", label: "Default answer", fits: (f, c) => f.kind !== "checks" && !c.recorded && (c.values()[f.id] === undefined || c.values()[f.id] === "" || c.values()[f.id] === false) },
+  { group: 1, kind: "length", label: "Length", fits: f => textish(f) && f.min === undefined && f.max === undefined },
+  { group: 1, kind: "chars", label: "Allowed characters", fits: (f, c) => (f.kind === "text" && !f.format && !c.formatOff) || (textish(f) && !f.swiftSet) },
+  { group: 1, kind: "currency", label: "Currency amount", fits: f => f.kind === "text" && f.currency === undefined && f.decimals === undefined },
+  { group: 1, kind: "dates", label: "Date order", fits: (f, c) => f.kind === "date" && !c.checksOff },
+  { group: 1, kind: "bic", label: "SWIFT BIC", fits: (f, c) => f.kind === "text" && !f.format && !c.formatOff },
+  { group: 1, kind: "oneof", label: "At least one of", fits: f => f.kind !== "check" && f.kind !== "checks" && !f.oneOf?.length },
+  { group: 1, kind: "share", label: "Shared limit", fits: f => f.kind === "text" && !f.with },
+  { group: 1, kind: "first", label: "Answer another first", fits: f => f.kind === "text" && !f.needs },
+];
+
+// ---- one rule being added or changed: a sentence with inline controls
+
+interface Draft { id: string; kind: RuleKind; key?: string; at?: number; v: Record<string, any> } // eslint-disable-line @typescript-eslint/no-explicit-any
+let draft: Draft | undefined, menuOpen = false;
+/** Closes the open editor and the menu (another question was chosen). */
+export function closeRuleEditor() { draft = undefined; menuOpen = false; }
+
+const qLabel = (c: RulesCtx, q: Field) => `${c.no(q.id)} ${q.label.trim() || q.id}`;
+const qDrop = (c: RulesCtx, label: string, pool: Field[], value: string | undefined, set: (id: string) => void, blank?: string) =>
+  h("select", { "aria-label": label, onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
+    ...(blank !== undefined ? [h("option", { value: "" }, blank)] : []),
+    ...(value && !pool.some(q => q.id === value) ? [h("option", { value, selected: true }, `${c.no(value)} (missing)`)] : []),
+    ...pool.map(q => h("option", { value: q.id, selected: q.id === value }, qLabel(c, q))));
+const pickOf = (label: string, opts: [string, string][], value: string, set: (v: string) => void) =>
+  h("select", { "aria-label": label, onchange: (e: Event) => set((e.target as HTMLSelectElement).value) }, ...opts.map(([v, name]) => h("option", { value: v, selected: v === value }, name)));
+const numIn = (label: string, value: number | string | undefined, set: (n: number | undefined) => void, min = 0, max?: number) =>
+  h("input", { type: "number", className: "rt-num", min: String(min), ...(max !== undefined ? { max: String(max) } : {}), value: value ?? "", "aria-label": label, oninput: (e: Event) => { const v = (e.target as HTMLInputElement).value; set(v === "" ? undefined : Number(v)); } });
+const sentence = (...kids: (Node | string | false)[]) => h("div", { className: "rt-sentence" }, ...kids.map(k => (typeof k === "string" ? h("span", {}, k) : k)));
+
+/** "[Question ▾] is [Yes] [No] [any answer]": the deciding question and its answers (the same chips the IF cards had). */
+function whenControls(f: Field, c: RulesCtx, d: Draft): Node[] {
+  const t = c.t(), pool = allFields(t).filter(q => q.id !== f.id && !whyNotDecide(t, f.id, q.id, c.no)), r = d.v.rule as Rule | undefined, q = pool.find(x => x.id === r?.field);
+  if (!pool.length) return [h("p", { className: "cv-warn", role: "status" }, "No other question can decide this one.")];
+  return [qDrop(c, "Question that decides this", pool, r?.field, id => { d.v.rule = defaultRule(pool.find(x => x.id === id)); c.redraw(); }),
+    ...(q && r ? [answerRow(q, r, next => { d.v.rule = next; c.redraw(); }, ruleAnswers(r)) as Node] : [])];
+}
+/** What a condition draft saves as: refuses a loop. */
+function ruleOf(f: Field, c: RulesCtx, d: Draft): { rule: Rule } | { err: string } {
+  const r = d.v.rule as Rule | undefined;
+  if (!r) return { err: "Choose the question that decides it." };
+  const why = whyNotDecide(c.t(), f.id, r.field, c.no);
+  return why ? { err: why } : { rule: { ...r, values: [...r.values] } };
+}
+function putRule(f: Field, key: "requiredIf" | "showIf" | "activeIf", d: Draft, rule: Rule) {
+  const list = (f[key] ??= []);
+  if (d.at !== undefined) list[d.at] = rule; else if (!list.some(x => sameRule(x, rule))) list.push(rule);
+}
+
+/** The value a "fill in" or "default" rule gives: a tick, one of the options, or words. */
+function valueControl(f: Field, d: Draft): Node {
+  const set = (v: string | boolean) => { d.v.value = v; };
+  if (f.kind === "check") return pickOf("Value", [["true", "ticked"], ["false", "not ticked"]], String(d.v.value !== false), v => set(v === "true"));
+  if (hasOptions(f.kind)) return h("select", { "aria-label": "Value", onchange: (e: Event) => set((e.target as HTMLSelectElement).value) }, h("option", { value: "" }, "(choose)"), ...(f.options ?? []).map(o => h("option", { value: o, selected: d.v.value === o }, o)));
+  return h("input", { type: "text", className: "rt-text", "aria-label": "Value", placeholder: "the words", value: typeof d.v.value === "string" ? d.v.value : "", oninput: (e: Event) => set((e.target as HTMLInputElement).value) });
+}
+
+/** The editor of one draft: its sentence, and `save`, which returns the reason it cannot (or undefined once it has changed the form). */
+function editorOf(f: Field, c: RulesCtx, d: Draft): { body: Node[]; save(): string | undefined } {
+  const t = c.t(), fields = allFields(t), others = fields.filter(q => q.id !== f.id), v = d.v;
+  switch (d.kind) {
+    case "required": {
+      return { body: [
+        sentence("Required", d.at === undefined && !f.requiredIf?.length ? pickOf("When", [["always", "always"], ["when", "when…"]], v.mode, m => { v.mode = m; c.redraw(); }) : "when", ...(v.mode === "when" ? whenControls(f, c, d) : [])),
+        ...(v.mode === "when" && !f.activeIf?.length ? [h("label", { className: "cv-tick" }, h("input", { type: "checkbox", checked: v.lock !== false, onchange: (e: Event) => { v.lock = (e.target as HTMLInputElement).checked; } }), h("span", {}, "Locked (greyed out) until then"))] : []),
+      ], save: () => {
+        if (v.mode === "always") { c.edit(() => setMode(f, "always", undefined)); return; }
+        const r = ruleOf(f, c, d);
+        if ("err" in r) return r.err;
+        c.edit(() => { delete f.required; putRule(f, "requiredIf", d, r.rule); if (!f.activeIf?.length) setGreyOut(f, v.lock !== false); /* locked until then is what the form does unless it is switched off */ });
+      } };
+    }
+    case "show": case "lock": {
+      const key = d.kind === "show" ? "showIf" : "activeIf";
+      return { body: [sentence(d.kind === "show" ? "Shown only when" : "Locked until", ...whenControls(f, c, d))],
+        save: () => { const r = ruleOf(f, c, d); if ("err" in r) return r.err; c.edit(() => putRule(f, key, d, r.rule)); } };
+    }
+    case "fill": return { body: [sentence("Filled in with", valueControl(f, d), "when", ...whenControls(f, c, d)), h("small", {}, "Once, when the condition starts to hold. The person can change it.")],
+      save: () => {
+        const r = ruleOf(f, c, d);
+        if ("err" in r) return r.err;
+        if (v.value === undefined || v.value === "") return f.kind === "check" ? undefined : "Say what it is filled in with.";
+        c.edit(() => { const s = { ...(d.at !== undefined ? f.set![d.at] : {}), when: [r.rule], value: v.value as string | boolean }; if (d.at !== undefined) f.set![d.at] = s; else (f.set ??= []).push(s); });
+      } };
+    case "default": return { body: [sentence("Starts with", valueControl(f, d))], save: () => { if (v.value === undefined || v.value === "") return "Say what it starts with."; c.setDefault(v.value as string | boolean); } };
+    case "length": return { body: [sentence("At least", numIn("Fewest characters", v.min, n => { v.min = n; }, 1), "and at most", numIn("Most characters", v.max, n => { v.max = n; }, 1), "characters"), h("small", {}, "Leave a box empty for no limit on that side. Checked when the box is left or Check form is pressed; a blank answer is for Required.")],
+      save: () => { if (!(v.min > 0) && !(v.max > 0)) return "Give a fewest or a most."; if (v.min > 0 && v.max > 0 && v.min > v.max) return "The fewest cannot be more than the most."; c.edit(() => { if (v.min > 0) f.min = Math.round(v.min); else delete f.min; if (v.max > 0) f.max = Math.round(v.max); else delete f.max; }); } };
+    case "chars": {
+      const opts: [string, string][] = [...(!f.swiftSet || d.key === "chars:swift" ? [[SWIFT_CHARS, "Only SWIFT characters"] as [string, string]] : []),
+        ...(f.kind === "text" && !c.formatOff && (!f.format || d.key === "chars:format") ? Object.entries(CHAR_SAY).map(([k, n]) => [k, n] as [string, string]) : [])];
+      return { body: [sentence("Allowed:", pickOf("Allowed characters", opts, v.pick, p => { v.pick = p; }))],
+        save: () => { c.edit(() => {
+          if (d.key === "chars:swift") delete f.swiftSet; else if (d.key === "chars:format") delete f.format;
+          if (v.pick === SWIFT_CHARS) f.swiftSet = true; else f.format = v.pick as Field["format"];
+        }); return undefined; } };
+    }
+    case "currency": {
+      const cands = others.filter(q => (q.kind === "select" || q.kind === "radio" || q.kind === "text") && (/currenc/i.test(`${q.id} ${q.label}`) || (q.options ?? []).includes("USD")));
+      return { body: [sentence("Amount:", pickOf("How the decimals are set", [["follow", "decimals follow the currency"], ["fixed", "always show this many decimals"]], v.mode, m => { v.mode = m; c.redraw(); }),
+        ...(v.mode === "follow" ? [qDrop(c, "Currency question", cands, v.field, id => { v.field = id; })] : [numIn("Decimals shown", v.n, n => { v.n = n; }, 0, 4)])),
+        h("small", {}, v.mode === "follow" ? (cands.length ? "JPY KRW VND IDR have none, KWD BHD OMR JOD TND three, others two; too many is wrong." : "Add a currency question (a drop-down of currency codes) first.") : "Shown with this many decimals when the person leaves the box.")],
+      save: () => {
+        if (v.mode === "follow") { if (!v.field) return "Choose the currency question."; c.edit(() => { f.currency = v.field; if (!f.format) f.format = "amount"; delete f.decimals; }); return; }
+        if (!(v.n >= 0)) return "Say how many decimals.";
+        c.edit(() => { delete f.currency; f.decimals = Math.round(v.n); });
+      } };
+    }
+    case "dates": {
+      const dates = fields.filter(q => q.kind === "date" && q.id !== f.id), ofB = (id: string) => (id === TODAY ? "today's date" : `${c.no(id)} ${fields.find(q => q.id === id)?.label ?? id}`);
+      return { body: [sentence("Must be", pickOf("Order", (Object.keys(DATE_OPS) as DateOp[]).map(o => [o, DATE_OPS[o]] as [string, string]), v.op, o => { v.op = o; }),
+          h("select", { "aria-label": "Compared with", onchange: (e: Event) => { v.b = (e.target as HTMLSelectElement).value; } }, h("option", { value: TODAY, selected: v.b === TODAY }, "Today"), ...dates.map(q => h("option", { value: q.id, selected: q.id === v.b }, qLabel(c, q))))),
+        h("label", { className: "cv-field" }, h("span", {}, "Message when it fails"), h("input", { type: "text", "aria-label": "Message when it fails", placeholder: "Please check this date.", value: v.m ?? "", oninput: (e: Event) => { v.m = (e.target as HTMLInputElement).value; } }))],
+      save: () => {
+        const op = v.op as DateOp, m = String(v.m ?? "").trim() || `must be ${DATE_OPS[op]} ${ofB(v.b)}`;
+        const ck: Check = (op === "ge" || op === "gt") && v.b !== TODAY ? { t: "order", a: f.id, b: v.b, s: op === "gt" ? 1 : 0, m } : { t: "cmp", a: f.id, b: v.b, op, m }; // as the form's checks have always been written
+        c.edit(() => { if (d.at !== undefined) t.checks![d.at] = ck; else (t.checks ??= []).push(ck); });
+      } };
+    }
+    case "oneof": return { body: [sentence("At least one of this and:"),
+      h("div", { className: "rbl rt-pool", role: "group", "aria-label": "Questions, one of which must be answered" }, ...others.map(q => h("label", { className: "rdr" }, h("input", { type: "checkbox", checked: (v.ids as string[]).includes(q.id), onchange: (e: Event) => { v.ids = (e.target as HTMLInputElement).checked ? [...v.ids, q.id] : (v.ids as string[]).filter(x => x !== q.id); } }), h("span", { className: "rbt" }, qLabel(c, q))))),
+      h("small", {}, "One of them must be answered, once this question is required.")],
+      save: () => { if (!(v.ids as string[]).length) return "Tick at least one other question."; c.edit(() => setOneOf(t, f, v.ids)); } };
+    case "share": return { body: [sentence("Shares a", numIn("Characters shared", v.total, n => { v.total = n; }, 1), "character limit with", qDrop(c, "Shares its limit with", others.filter(q => q.kind === "text"), v.with, id => { v.with = id; }))],
+      save: () => { if (!v.with) return "Choose the other question."; if (!(v.total > 0)) return "Give the shared limit."; c.edit(() => { f.with = v.with; f.total = Math.round(v.total); }); } };
+    case "first": return { body: [sentence("Answer", qDrop(c, "Needs another answer first", others.filter(q => q.kind !== "check"), v.needs, id => { v.needs = id; }), "first"), h("small", {}, "Nothing can be typed here while that one is blank.")],
+      save: () => { if (!v.needs) return "Choose the question."; c.edit(() => { f.needs = v.needs; }); } };
+    case "cascade": {
+      const parents = others.filter(q => (q.kind === "select" || q.kind === "radio") && q.options?.length), p = parents.find(q => q.id === v.field);
+      const rows = p ? p.options!.map(o => {
+        const ta = h("textarea", { rows: 3, "aria-label": `Choices when ${p.label} is ${o}`, placeholder: "choices, one per line", value: v.text[o] ?? "", oninput: (e: Event) => { v.text[o] = (e.target as HTMLTextAreaElement).value; } });
+        return h("div", { className: "rt-row" }, h("label", {}, h("span", {}, `When it is "${o}", offer:`), ta),
+          h("button", { type: "button", className: "cv-small", disabled: !f.options?.length, title: f.options?.length ? "" : "This drop-down has no list of its own yet.", "aria-label": `Copy the current list into the row for ${o}`, onclick: () => { ta.value = (f.options ?? []).join("\n"); v.text[o] = ta.value; } }, "Copy the current list"));
+      }) : [];
+      return { body: [sentence("Choices depend on", qDrop(c, "Choices depend on", parents, v.field, id => { v.field = id; v.text = id === f.optionsBy?.field ? Object.fromEntries(Object.entries(f.optionsBy.lists).map(([a, l]) => [a, l.join("\n")])) : {}; c.redraw(); }, "(choose a question)")),
+        ...(parents.length ? [] : [h("p", { className: "cv-warn", role: "status" }, "Add a drop-down or pick-one with options first: this list follows its answer.")]),
+        ...(p ? [h("div", { className: "rt-rows", role: "group", "aria-label": "Choices for each answer above" }, ...rows),
+          h("small", {}, `Fallback: with no answer yet, or an answer with no row, this drop-down shows its own list (${f.options?.length ? `${f.options.length} choice${f.options.length === 1 ? "" : "s"}` : "none"}). Changing the answer above clears a pick that is no longer in the list.`)] : [])],
+      save: () => {
+        if (!p) return "Choose the question the choices depend on.";
+        c.edit(() => {
+          const lists: Record<string, string[]> = {};
+          for (const o of p.options!) { const lines = String(v.text[o] ?? "").split("\n").map(x => x.trim()).filter(Boolean); if (lines.length) lists[o] = lines; }
+          for (const [a, l] of Object.entries(f.optionsBy?.field === p.id ? f.optionsBy.lists : {})) if (!p.options!.includes(a)) lists[a] = l; // rows of answers the parent no longer has are kept as they are
+          f.optionsBy = { field: p.id, lists };
+        });
+      } };
+    }
+    default: return { body: [], save: () => undefined };
+  }
+}
+
+/** The starting values of a new rule, or of an existing one being changed. */
+function begin(f: Field, c: RulesCtx, kind: RuleKind, key?: string, at?: number): Draft {
+  const t = c.t(), v: Record<string, any> = {}; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const first = defaultRule(firstTrigger(t, f)), others = allFields(t).filter(q => q.id !== f.id);
+  const startValue = f.kind === "check" ? true : hasOptions(f.kind) ? "" : "";
+  switch (kind) {
+    case "required": {
+      const r = at !== undefined ? f.requiredIf?.[at] : undefined;
+      v.mode = at !== undefined || f.requiredIf?.length ? "when" : "always"; v.rule = structuredClone(r ?? first); v.lock = f.activeIf === undefined || f.activeIf.length > 0; break;
+    }
+    case "show": v.rule = structuredClone(at !== undefined ? f.showIf?.[at] : first); break;
+    case "lock": v.rule = structuredClone(at !== undefined ? f.activeIf?.[at] : first); break;
+    case "fill": { const s = at !== undefined ? f.set?.[at] : undefined; v.rule = structuredClone(s?.when[0] ?? first); v.value = s ? s.value : startValue; break; }
+    case "default": { const cur = c.values()[f.id]; v.value = key && cur !== undefined && !Array.isArray(cur) ? cur : startValue; break; }
+    case "length": v.min = f.min; v.max = f.max; break;
+    case "chars": v.pick = key === "chars:swift" ? SWIFT_CHARS : key === "chars:format" ? f.format : !f.swiftSet && (f.kind !== "text" || f.format) ? SWIFT_CHARS : f.kind === "text" && !f.format ? "number" : SWIFT_CHARS; break;
+    case "currency": v.mode = key && f.currency === undefined ? "fixed" : "follow"; v.field = f.currency ?? others.find(q => (q.kind === "select" || q.kind === "radio" || q.kind === "text") && (/currenc/i.test(`${q.id} ${q.label}`) || (q.options ?? []).includes("USD")))?.id; v.n = f.decimals ?? 2; break;
+    case "dates": { const ck = at !== undefined ? t.checks?.[at] : undefined; if (ck?.t === "order") { v.op = ck.s ? "gt" : "ge"; v.b = ck.b; v.m = ck.m; } else if (ck?.t === "cmp") { v.op = ck.op; v.b = ck.b; v.m = ck.m; } else { v.op = "ge"; v.b = TODAY; v.m = ""; } break; }
+    case "oneof": v.ids = (f.oneOf ?? []).filter(id => id !== f.id); break;
+    case "share": v.with = f.with ?? others.find(q => q.kind === "text")?.id; v.total = f.total ?? 65; break;
+    case "first": v.needs = f.needs ?? others.find(q => q.kind !== "check")?.id; break;
+    case "cascade": { const by = f.optionsBy; v.field = by?.field ?? others.find(q => (q.kind === "select" || q.kind === "radio") && q.options?.length)?.id; v.text = Object.fromEntries(Object.entries(by?.lists ?? {}).map(([a, l]) => [a, l.join("\n")])); break; }
+  }
+  return { id: f.id, kind, key, at, v };
+}
+
+/** The open editor as a card: the sentence, Save and Cancel. */
+function editorCard(f: Field, c: RulesCtx, d: Draft): HTMLElement {
+  const e = editorOf(f, c, d), err = h("div", { className: "err", role: "alert", hidden: true });
+  const save = () => { draft = undefined; const why = e.save(); if (why) { draft = d; err.textContent = why; err.hidden = false; } }; // saved: the form redraws without the editor
+  return h("form", { className: "ifcard rt-edit", "aria-label": `${d.key ? "Change" : "Add"} rule: ${MENU.find(m => m.kind === d.kind)?.label ?? ""}`, onsubmit: (ev: Event) => { ev.preventDefault(); save(); },
+    onkeydown: (ev: KeyboardEvent) => { if (ev.key === "Escape") { ev.stopPropagation(); draft = undefined; c.redraw(); } } },
+    ...e.body, err,
+    h("div", { className: "cv-inline rt-btns" }, h("button", { type: "submit", className: "primary", id: "cvRuleSave" }, "Save"), h("button", { type: "button", id: "cvRuleCancel", onclick: () => { draft = undefined; c.redraw(); } }, "Cancel")));
+}
+
+function cardNode(f: Field, c: RulesCtx, k: Card): HTMLElement {
+  const by = (id: string) => allFields(c.t()).find(q => q.id === id), name = k.say.map(p => (typeof p === "string" ? p : c.no(p.q))).join("");
+  const ids = k.say.flatMap(p => (typeof p === "string" ? [] : [p.q]));
+  const pv = k.rule ? JSON.stringify(k.rule) : undefined;
+  return h("div", { className: "ifcard rt-card", "data-rule": k.key, onmouseover: () => c.hover(ids), onmouseout: () => c.hover([]), onfocusin: () => c.hover(ids), onfocusout: () => c.hover([]) },
+    h("p", { className: "rt-say" }, ...renderSay(k.say, by, c.no, c.hover)),
+    k.sub ? h("small", {}, k.sub) : "",
+    k.table ?? "",
+    k.why ? h("div", { className: "cv-warn", role: "alert" }, h("span", {}, k.why), k.fix ? h("button", { type: "button", className: "cv-small", onclick: k.fix }, "Remove that answer") : "") : "",
+    h("div", { className: "cv-inline rt-btns" },
+      k.edit ? h("button", { type: "button", className: "cv-small", "aria-label": `Edit: ${name}`, onclick: () => { draft = begin(f, c, k.kind, k.key, k.at); menuOpen = false; c.redraw(); } }, "Edit") : "",
+      k.goto ? h("button", { type: "button", className: "cv-small", "aria-label": `Edit on ${c.no(k.goto)}: ${name}`, onclick: () => c.select(k.goto!) }, `Edit on ${c.no(k.goto)}`) : "",
+      k.remove ? h("button", { type: "button", className: "cv-small danger", "aria-label": `Delete: ${name}`, onclick: () => { if (draft?.key === k.key) draft = undefined; k.remove!(); } }, "Delete") : "",
+      pv ? h("button", { type: "button", className: "cv-small", "aria-pressed": String(c.previewing === pv), onclick: () => c.preview(k.rule!) }, c.previewing === pv ? "Back to the blank page" : "Show on the page") : ""));
+}
+
+/** The "Rules & checks" tab of a question: its rules as sentences, the open editor, "+ Add rule", and the rule tools. */
+export function rulesTab(f: Field, c: RulesCtx): Node[] {
+  if (draft && draft.id !== f.id) closeRuleEditor();
+  const cards = cardsOf(f, c);
+  if (draft?.key && !cards.some(k => k.key === draft!.key)) draft = undefined; // the rule it was changing is gone (deleted, undone)
+  const list = cards.map(k => (draft?.key === k.key ? editorCard(f, c, draft) : cardNode(f, c, k)));
+  const fresh = draft && !draft.key ? editorCard(f, c, draft) : undefined;
+  const items = MENU.filter(m => m.fits(f, c));
+  const choose = (m: typeof MENU[number]) => {
+    menuOpen = false;
+    if (m.kind === "bic") { c.edit(() => { f.format = "swift"; }); return; }
+    draft = begin(f, c, m.kind);
+    c.redraw();
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(".rt-edit select, .rt-edit input, .rt-edit textarea")?.focus());
+  };
+  const group = (g: 0 | 1, title: string) => items.some(m => m.group === g) ? [h("div", { className: "rt-gt", role: "presentation" }, title), ...items.filter(m => m.group === g).map(m => h("button", { type: "button", role: "menuitem", className: "rt-mi", "data-kind": m.kind, onclick: () => choose(m) }, m.label))] : [];
+  const menu = menuOpen ? h("div", { className: "rt-menu", role: "menu", "aria-label": "Add a rule", onkeydown: (e: KeyboardEvent) => {
+    if (e.key === "Escape") { e.stopPropagation(); menuOpen = false; c.redraw(); requestAnimationFrame(() => document.getElementById("cvAddRule")?.focus()); }
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); const mi = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLElement>(".rt-mi")], i = mi.indexOf(document.activeElement as HTMLElement); mi[(i + (e.key === "ArrowDown" ? 1 : -1) + mi.length) % mi.length]?.focus(); }
+  } }, ...group(0, "When it applies"), ...group(1, "What the answer must be"), ...(items.length ? [] : [h("p", { className: "cv-lead" }, "Every rule that fits this question is already set.")])) : "";
+  if (menu) requestAnimationFrame(() => (menu as HTMLElement).querySelector<HTMLElement>(".rt-mi")?.focus());
+  const chips = dependentChips(c.t(), f.id, c.no);
+  return [
+    ...(cards.length || fresh ? list : [h("p", { className: "cv-lead rt-empty" }, "No rules yet. Add one below.")]),
+    ...(fresh ? [fresh] : []),
+    h("div", { className: "rt-add" },
+      h("button", { type: "button", className: "primary", id: "cvAddRule", "aria-haspopup": "menu", "aria-expanded": String(menuOpen), onclick: () => { menuOpen = !menuOpen; c.redraw(); } }, "+ Add rule"),
+      menu),
+    ...dependentsOfTab(f, c),
+    ruleTools(f, c),
+    ...(chips.length ? [h("div", { className: "cv-field" }, h("span", {}, "Answers here affect:"),
+      h("div", { className: "dchips" }, ...chips.map(x => h("button", { type: "button", className: "dchip", "data-id": x.id, onclick: () => c.select(x.id),
+        onmouseover: () => c.hover([x.id]), onmouseout: () => c.hover([]), onfocus: () => c.hover([x.id]), onblur: () => c.hover([]) }, x.text))))] : []),
+  ];
 }
 
 // ---- the pop-up that adds an "if" on the page
