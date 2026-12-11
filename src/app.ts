@@ -10,7 +10,7 @@ import { resizer, applyForm, mountCanvas, render as renderCanvas, resetCanvas, s
 import { review } from "./rules-ui";
 import {
   SMART_FORMS, defaultOf, nextNumber, LOCAL_FILES, LOCAL_FORMS, LOCAL_WARNING, DESIGNS, withLogo, groupSmartForms, smartFormLabel,
-  imageBytes, preload, storeStatus, hashesOf, cleanForm, latest, canonical, stockForm, type SmartForm,
+  preload, storeStatus, hashesOf, cleanForm, latest, canonical, stockForm, type SmartForm,
 } from "./storage";
 import { H, W, isFixed, safe, layout } from "./layout";
 import type { Engine } from "./fill";
@@ -18,9 +18,10 @@ import { BAD_CHARS, FORMATS, KINDS, hasOptions, isActive, isRequired, slug, type
 import { download as saveFile, h, NS } from "./dom";
 import { GUARANTEE, sampleFor } from "./samples";
 import { initPack } from "./pack";
+import { embedPictures, flushDraft, keepStorage, loadDraft, readTemplate, saveDraft, templateFileName, templateText } from "./persist";
 import { formFile, formFileName } from "./form-file";
 import {
-  compareForms, makeDefaultLabel, saveNow, type VersionsDeps,
+  compareForms, makeDefaultLabel, resetToDefault, saveNow, type VersionsDeps,
   allCountries, COUNTRY_MATRIX, COUNTRY_NAMES, inButtonOrder, saveCountry, editedHere, problems, baseChanges, baseEditedHere, baseText, saveBase,
   baseCode, canon, changedIds, matchSections, designOf, designPart, differingCountries, differingIn, forCountry, mergeCountry, readCountry, tidy,
   MENU_MAX, mergeVersion, nameFor, overrides, recordIn, revertDesign, revertQuestion, revertSection, sectionKeys, updateIn, type CountryFile,
@@ -233,7 +234,6 @@ const withQr = async (pdf: Promise<Uint8Array>, q = live()) => (q ? addQr(await 
 const text = () => import("./pdf-read"); // pdf.js is big: load it only when a PDF without fields needs reading
 
 type View = "design" | "fill";
-const STORE = `${NS}pdf-template-studio`;
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 /** The Blank form option's form (also what New blank form writes into local/). */
 const BLANK_FORM: Template = { title: "Untitled form", note: "", issuer: "Demo Bank · Trade Services", sections: [{ title: "Details", fields: [{ id: "name", label: "Name", kind: "text", half: true, max: 35, required: true }] }] };
@@ -282,7 +282,7 @@ let pristine = ""; // the form as opened, to tell whether switching forms would 
 // The copy saved in this browser. One that cannot be opened is never thrown away: nothing is saved over it until the person edits the sample
 // that is shown instead (`held`), and a copy is put under its own key (see keepUnreadable) and offered for download.
 let saved: string | null = null, held = false, unreadableForm: { why: string } | undefined;
-try { saved = localStorage.getItem(STORE); } catch { /* storage blocked: start from the sample */ }
+saved = await loadDraft(); // IndexedDB (a copy left in localStorage by an older version is moved there first); null: nothing saved, or storage blocked: start from the sample
 if (saved) {
   try {
     const c = cleanForm(JSON.parse(saved)); dryRun(c); t = c;
@@ -335,23 +335,27 @@ function paintSave(st: "ok" | "busy" | "fail" | "held") {
   const el = $("#lastSaved");
   el.className = `saved ${st}`;
   el.innerHTML = st === "ok"
-    ? `${SV_ICON.ok}<span class="svtx"><span class="svl">Last saved · </span><span id="lastSavedAt" class="svt">${svTime}</span></span>`
+    ? `${SV_ICON.ok}<span class="svtx"><span class="svl">Draft saved locally at </span><span id="lastSavedAt" class="svt">${svTime}</span></span>`
     : `${SV_ICON[st]}<span class="svx">${SV_TEXT[st]}</span>`;
   el.title = (st === "ok" ? "" : `${SV_TEXT[st]}. `) + SV_TIP;
-  el.setAttribute("aria-label", st === "ok" ? `Last saved ${svTime}. Saved automatically in this browser after every change.` : SV_TEXT[st as "busy"]);
+  el.setAttribute("aria-label", st === "ok" ? `Draft saved locally at ${svTime}. Saved automatically in this browser after every change.` : SV_TEXT[st as "busy"]);
 }
-/** Remembers the form for next time. `edit`: the person just changed something (shows "Saving…" for a moment). */
+/** Remembers the form for next time: written to IndexedDB 500 ms after the last change (a page that closes sooner leaves it in localStorage, which the next load moves). `edit`: the person just changed something (shows "Saving…"). */
 function save(edit = true) {
   if (held) return; // a saved form that could not be opened stays as it is until the first edit
-  let ok = true;
-  try { localStorage.setItem(STORE, JSON.stringify(t)); } catch { ok = false; }
-  const now = new Date();
-  const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-  if (ok) svTime = time;
   clearTimeout(svTimer);
   if (edit) paintSave("busy");
-  svTimer = window.setTimeout(() => paintSave(ok ? "ok" : "fail"), edit ? 400 : 0);
+  dirty = true;
+  svTimer = window.setTimeout(async () => {
+    dirty = false;
+    const ok = await saveDraft(JSON.stringify(t)), now = new Date();
+    if (ok) svTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    paintSave(ok ? "ok" : "fail");
+  }, 500);
 }
+let dirty = false;
+addEventListener("pagehide", () => { if (dirty && !held) flushDraft(JSON.stringify(t)); });
+keepStorage();
 function refresh(now = false) {
   if (!now) held = false; // (refresh(true) is a redraw; the others follow an edit)
   save(!now);
@@ -728,18 +732,7 @@ async function toDisk() {
   if (isSmart()) for (const c of files().filter(editedFile)) out.push({ path: "countries.json", country: c.country || "BASE", content: changesText(c) });
   else if (!localFile) throw new Error("this form isn't linked to a file (a Local form is written back to its file): reopen it from the Local menu");
   else {
-    const f = cleanForm(t);
-    // every picture the form refers to goes into the file itself (`src`, base64), so the file is complete on another computer
-    for (const it of [f.logo, ...f.sections.flatMap(x => x.blocks ?? []).filter(x => x.type === "image")] as ({ img: string; src?: string } | undefined)[]) {
-      if (!it?.img) continue;
-      let src = localSrcs.get(it.img); // the same picture as the file held: its own bytes, not a second re-encode
-      if (!src) {
-        const im = await imageBytes(it.img);
-        if (!im) throw new Error("a picture is not available in this browser");
-        src = btoa(Array.from(im.bytes, b => String.fromCharCode(b)).join(""));
-      }
-      it.src = src; it.img = "";
-    }
+    const f = await embedPictures(cleanForm(t), localSrcs); // every picture the form refers to goes into the file itself (`src`, base64), so the file is complete on another computer
     out.push({ path: `local/${localFile}`, content: `${JSON.stringify(f, null, 1)}\n` });
   }
   if (!out.length) return "";
@@ -1387,6 +1380,40 @@ $("#helpDialog .dev").addEventListener("click", e => { if ((e.target as HTMLElem
 
 addEventListener("dragover", e => e.preventDefault()); // a PDF dropped on the page must not navigate away
 addEventListener("drop", e => e.preventDefault());
+
+// ---- Template file and reset (the "Template" menu in the top bar): Export / Import the whole form as one .json, Reset to Default behind an in-page dialog.
+const tplMenu = $<HTMLDetailsElement>("#tplMenu"), tplIn = $<HTMLInputElement>("#tplIn"), resetDialog = $<HTMLDialogElement>("#resetDialog");
+addEventListener("pointerdown", e => { if (tplMenu.open && !tplMenu.contains(e.target as Node)) tplMenu.open = false; }, true);
+tplMenu.addEventListener("click", e => { if ((e.target as HTMLElement).closest("button")) tplMenu.open = false; });
+$("#tplExport").onclick = async () => {
+  try { download(await templateText(t, localSrcs), templateFileName(t), "application/json"); infoBox("Template exported. The file holds the whole form, pictures included."); } catch (e) { alertBox(`Not exported: ${(e as Error).message}`); }
+};
+$("#tplImport").onclick = () => tplIn.click();
+tplIn.onchange = async () => {
+  const file = tplIn.files?.[0];
+  tplIn.value = "";
+  if (!file) return;
+  try {
+    const srcs = new Map<string, string>(), next = await withLogo(readTemplate(await file.text()), srcs);
+    const smart = !t.base && !next.base && !!next.file && SMART_FORMS.some(f => f.file === next.file);
+    // a smart form is opened as the menu opens it, then the file is applied as one undoable edit that is recorded like any other (the country files); any other form replaces the open one
+    const form = smart ? opened(inCountry(next.file!)) : next, vals = smart ? clone(inCountry(next.file!).defaults) : {};
+    if (!await openForm(form, () => { values = vals; qr = undefined; localOpen = false; localFile = undefined; localSrcs = srcs; linkLocal(); })) return;
+    resetCanvas();
+    go("design");
+    pristine = JSON.stringify(t);
+    held = false;
+    if (smart) applyForm(next); else save(); // (applyForm saves through the canvas)
+    infoBox(`Imported ${file.name}. The draft is saved in this browser.`);
+  } catch (e) { alertBox(`${file.name} was not imported (${(e as Error).message}); nothing changed.`); }
+};
+$("#tplReset").onclick = () => resetDialog.showModal();
+$("#resetNo").onclick = () => resetDialog.close();
+$("#resetYes").onclick = async () => {
+  resetDialog.close();
+  if (view !== "design") go("design");
+  await resetToDefault(versionDeps); // the default version of the first selected scope, else lc-form's original; one undoable edit, saved like any other
+};
 
 initPack(notice); // the team pack's two buttons (Save & Export) and its dialog
 try {

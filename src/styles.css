@@ -316,3 +316,6 @@ input:invalid, select:invalid { box-shadow: none; }
 .mm-row { border-bottom: 1px solid var(--line, #ddd); padding: 4px 0; }
 .mm-row > div { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
 .mm-edit .mm-row button { display: inline-block; width: auto; margin: 0; }
+
+#tplMenu .tplsum { padding: 0 6px; min-width: 36px; justify-content: center; } #tplMenu .tplsum::after { content: none; } /* Template file menu: one icon, its words are in the tooltip and the list */
+#tplMenu .menu-list { width: 230px; }
