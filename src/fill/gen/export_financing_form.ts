@@ -1,4 +1,4 @@
-// @ts-nocheck: lc-form's Acrobat JavaScript, copied word for word by scripts/fill-engine.py (do not edit; rerun it)
+// @ts-nocheck: the Acrobat JavaScript of one stock smart form in the Fill step. This repository owns it: edit it here (it is no longer generated from lc-form).
 export const document = function (app, color, display, console) {
 // =====================================================================================================================
 // THE RULES ENGINE (runs inside Acrobat). Built into the PDF as the document script "lcRules".

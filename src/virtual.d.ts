@@ -1,0 +1,4 @@
+// The Fill step's rules engine, built from src/smartform/js by scripts/fill-engine-plugin.ts (the same text the PDF's document script is).
+declare module "virtual:fill-engine" {
+  export const document: (...args: unknown[]) => Record<string, unknown>;
+}

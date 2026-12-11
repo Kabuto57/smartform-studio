@@ -1,4 +1,4 @@
-// THE FILL STEP'S ENGINE: runs lc-form's own Acrobat scripts in the browser, so the fill page and Generate QR Code behave as in Acrobat. (src/fill/gen/*.ts are generated and stay as they are.)
+// THE FILL STEP'S ENGINE: runs lc-form's own Acrobat scripts in the browser, so the fill page and Generate QR Code behave as in Acrobat. (src/fill/gen/*.ts are this repository's own: the stock forms' scripts; an edited form runs src/smartform/js, as the PDF does.)
 // Contents, in order (each section starts with a line `// ===== from <old file> =====` and keeps that file's own top comment):
 //   src/fill/doc.ts                    A STAND-IN FOR ACROBAT'S DOCUMENT, with no page in it: the fields lc-form's PDF has, and t
 //   src/fill/engine.ts                 ONE FORM, RUNNING LC-FORM'S OWN SCRIPTS. The document script (rules, payload, QR encoder),
@@ -9,7 +9,7 @@ import { SMART_FORMS, type SmartForm } from "./storage";
 import { buttons, libNames, onCalc, onEvent } from "./fill/gen/buttons";
 import type { Template, Values } from "./model";
 import { rulesTable, scriptData } from "./pdf";
-import { document } from "./fill/gen/dynamic";
+import { document } from "virtual:fill-engine";
 
 // ===== from src/fill/doc.ts =====================================================================================
 
@@ -163,7 +163,7 @@ export function buildDoc(laid: Laid): Doc {
 // ===== from src/fill/engine.ts ==================================================================================
 
 // ONE FORM, RUNNING LC-FORM'S OWN SCRIPTS. The document script (rules, payload, QR encoder), the button scripts and the
-// boxes' keystroke / validate scripts are lc-form's Acrobat JavaScript, copied by scripts/fill-engine.py (src/fill/gen/).
+// boxes' keystroke / validate scripts are Acrobat JavaScript owned by this repository (src/fill/gen/).
 // They run here against doc.ts, the stand-in for Acrobat's document. This file only does what Acrobat does around them:
 // when to call which script, and what `app.alert` and `this.print` do.
 
@@ -319,7 +319,7 @@ export async function openForm(file: string): Promise<Engine> {
 // PDF's own script is (smartform/rules.ts scriptData): so its Generate QR Code checks, text and codes are the PDF's. Loaded only when
 // a form has been edited (studio-qr.ts), since it carries the rules builder.
 
-const run = document as unknown as (this: unknown, ...args: unknown[]) => ReturnType<FormScripts["document"]>; // (generated JavaScript: its types are guesses)
+const run = document as unknown as (this: unknown, ...args: unknown[]) => ReturnType<FormScripts["document"]>; // (JavaScript: its types are guesses)
 
 export function openEdited(t: Template, values: Values): Engine {
   const d = scriptData(t, rulesTable(t));

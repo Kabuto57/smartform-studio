@@ -1292,11 +1292,11 @@ export const latin1 = (s: string): Uint8Array => Uint8Array.from(s, ch => (ch.ch
 // ===== from src/smartform/rules.ts ==============================================================================
 
 // STEP 2's TEXT: the rules table and the document script, filled in for one form (lc-form pdf_writer.py: rules_table,
-// dependency_index, document_script, script). The script texts themselves are acrobat-js.ts, generated from acrobat_js.py.
+// dependency_index, document_script, script). The script texts themselves are src/smartform/js/*.js (acrobat-js.ts imports them as text).
 
 // Acrobat stops reading the whole form script at the first character it does not expect, so scripts must be plain ASCII (pdf_writer.py).
 for (const [name, text] of [["DOCUMENT_JS", DOCUMENT_JS], ["PIPE_JS", PIPE_JS], ...Object.entries(BUTTON_JS)])
-  if (/[^\n\t\x20-\x7e]/.test(text)) throw new Error(`The script ${name} has characters that break Acrobat: regenerate src/smartform/acrobat-js.ts with scripts/fill-engine.py`);
+  if (/[^\n\t\x20-\x7e]/.test(text)) throw new Error(`The script ${name} has characters that break Acrobat: fix it in src/smartform/js`);
 
 /** A script ("document", or a button's name such as "check-form") with its __PLACEHOLDERS__ filled in. */
 export function script(name: string, values: Record<string, string> = {}): string {
@@ -1436,8 +1436,7 @@ export function documentScript(form: Template, table: RulesTable, rewrite: (s: s
 
 // ONE SMART FORM AS A FILLABLE PDF WITH ITS ACROBAT SCRIPTS, built in the browser
 // A port of lc-form's pdf_writer.py: step 2 (add the events, helper fields, QR code rows and buttons to the layout) and step 3 (write
-// the pages, fields, scripts and appearances). Step 1 is src/canvas/layout.ts. The script texts are acrobat-js.ts, generated from
-// lc-form's acrobat_js.py; this file only fills them in. tests/smartform-parity.test.ts compares every form with lc-form's own PDF.
+// the pages, fields, scripts and appearances). Step 1 is src/canvas/layout.ts. The script texts are src/smartform/js (via acrobat-js.ts); this file only fills them in.
 // The main-menu PDF (menu-pdf.ts) builds each form with addForm() too, with its scripts renamed to sit beside the others.
 
 // Field flags (Ff): required, read-only, multiline, comb, drop-down, radio, push button.
