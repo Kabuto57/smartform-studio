@@ -914,6 +914,45 @@
    }
   },
   {
+   "title": "中文 / Chinese",
+   "note": "Simplified (简体) and Traditional (繁體) text in labels, and Chinese typed in a plain box. The SWIFT box refuses it: 只接受英文 (SWIFT cannot carry Chinese).",
+   "fields": [
+    {
+     "id": "zh_sc",
+     "label": "申请人名称（简体）",
+     "kind": "text",
+     "max": 35
+    },
+    {
+     "id": "zh_tc",
+     "label": "申請人名稱（繁體）",
+     "kind": "text",
+     "max": 35
+    },
+    {
+     "id": "zh_mix",
+     "label": "Applicant name 申请人",
+     "kind": "text",
+     "max": 35
+    },
+    {
+     "id": "zh_free",
+     "label": "Remarks 备注 (free text: Chinese accepted)",
+     "kind": "long",
+     "max": 200,
+     "height": 40
+    },
+    {
+     "id": "zh_swift",
+     "label": "Goods (SWIFT set: Chinese refused)",
+     "kind": "long",
+     "swiftSet": true,
+     "max": 200,
+     "height": 40
+    }
+   ]
+  },
+  {
    "title": "Not available yet",
    "note": "Studio cannot do this yet. Add a supplementary form in the Fill step (works in the OBC / EBLC PDF only).",
    "fields": []

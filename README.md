@@ -167,7 +167,7 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 | `countries.json` | 0.3 | The country versions of the forms: one entry per country (`BASE`, `SG`, `CN`, `HK`, `ID`, `TW`); each lists only what differs. Save as default writes one entry. | Optional |
 | `index.html` | 11.9 | The page: toolbar, steps, panels, help text. Loads src/app.ts. | Yes |
 | `package-lock.json` | 51.5 | Exact dependency versions. Recommended. `npm install` recreates it if missing (CI uses `npm ci`, which needs it). | Optional |
-| `package.json` | 0.8 | Scripts (dev, laptop, build, test, preview) and the 5 dependencies (pdf-lib, pdfjs-dist, @types/node, typescript, vite). | Yes |
+| `package.json` | 0.8 | Scripts (dev, laptop, build, test, preview) and the 6 dependencies (pdf-lib, @pdf-lib/fontkit, pdfjs-dist, @types/node, typescript, vite). | Yes |
 | `README.md` | 18.7 | This file. | Optional |
 | `tsconfig.json` | 0.5 | TypeScript settings. `npm run build` type-checks with it first. | Build only |
 | `vite.config.ts` | 1.1 | Vite settings: relative base, build input, and the Content-Security-Policy added to the built page. | Yes |
@@ -208,8 +208,9 @@ No files are tracked here any more: `local/` is only for your own forms (dev ser
 |---|---:|---|---|
 | `check-script-fill.mjs` | 1.6 | `node scripts/check-script-fill.mjs [folder]`: exits 1 if a question label or title in a form file can break or run inside the exported PDF's script. | Optional |
 | `dev-save.ts` | 7.0 | Dev server only (used by vite.config.ts, never in the built site): the `/__studio/save` endpoint behind Save as default and the team pack's Apply. Writes only `local/<name>.json` or one country's entry in `countries.json`, same-origin requests only, keeps the old `local/` file in `local/backup/`. | Optional |
+| `make-cjk-fonts.py` | 1.6 | Cuts src/fonts from the official Noto Sans SC / TC files (README, "Chinese text"). | Optional |
 | `make-laptop-bundle.mjs` | 4.2 | `npm run laptop`: packs every tracked file except laptop/ and .github/ into laptop/studio-part-*.txt. | Optional |
-| **scripts: 3 files** | **12.8** | | |
+| **scripts: 4 files** | **14.4** | | |
 
 ### src/
 
@@ -217,6 +218,7 @@ No files are tracked here any more: `local/` is only for your own forms (dev ser
 |---|---:|---|---|
 | `app.ts` | 73.8 | The app: Design / Fill steps, form menu, country scope, save and export, the Form builder / Code / PDF columns, opening a form safely (dry run), and Generate QR Code in the Fill step (runs the form's script, draws the code on the PDF). | Yes |
 | `countries.ts` | 84.3 | Country versions: merges a country's entry into the base forms and works out the changes to record; the country list; reads countries.json and the copies edited in this browser; the Versions tab (its panel and the plain-words Compare); the changes files carry the form's page items as `shapes`. | Yes |
+| `cjk.ts` | 3.7 | Chinese in PDFs: loads and subsets the Noto fonts (only when a form has Chinese), draws mixed Latin / Chinese text in runs, and the non-embedded STSong font the answer boxes use. | Yes |
 | `dom.ts` | 1.1 | Small DOM helpers, file download, and the storage prefix NS ("smartform-studio:"). Its own file because every UI file imports it. | Yes |
 | `editor.css` | 44.5 | Styles for the Design canvas, panels, inspector and code pane. | Yes |
 | `editor.ts` | 217.5 | The Design editor: add/outline/pages panels, drag and resize, inspector, modes; draws the laid-out form as SVG pages (page items too: handles, Layers list, properties); snap guides; the draggable column divider. (The in-place edits to a form and the one-box-with-lines helpers are in model.ts.) | Yes |
@@ -224,7 +226,8 @@ No files are tracked here any more: `local/` is only for your own forms (dev ser
 | `form-file.ts` | 23.2 | Writes a form as an lc-form Python form file, reads one back (so editing the code changes the canvas), and the code pane beside the pages. | Yes |
 | `layout.ts` | 93.8 | The layout engine: where every section, question and box goes on the pages, the form's look (sizes, spacing, colours), and the page items (rectangles, ellipses, lines, text boxes): their checks (`readShapes`) and drawing (`shapeDraw`). | Yes |
 | `lists.ts` | 4.5 | Standard drop-down lists: currency codes and country names. | Yes |
-| `metrics.json` | 25.9 | Helvetica/Arial character widths, used by layout.ts to measure text. | Yes |
+| `fonts/` | 2,700 | NotoSansSC-Subset.ttf, NotoSansTC-Subset.ttf (cut to the common characters) and OFL.txt, their licence. | Yes (only for a form with Chinese) |
+| `metrics.json` | 25.9 | Helvetica/Arial character widths, used by layout.ts to measure text; page text is drawn in Arial (not embedded). | Yes |
 | `model.ts` | 30.2 | The form model: question, rule, section, template, page items (`PageShape`), answer formats, text helpers, "is this question required / does it apply right now?", and the in-place edits to a form (find, move, rename, remove, copy) with the one-box-with-lines helpers. No PDF code, no drawing. | Yes |
 | `repeat.ts` | 3.9 | Repeating rows ("+" / "-"): turns a section's `repeat` group into ordinary questions with a hidden row counter before layout and rules (`expandRepeat`), the id and geometry rules, and the add / remove moves of the Fill step. | Yes |
 | `pack.ts` | 35.9 | The team pack: exports the Local forms and the country files as one `smartform-pack-v<N>.json`, reads a teammate's pack as untrusted (size, depth, names, every form, country and picture checked before anything is shown), shows what would change, and installs it through the dev save endpoint (or browser storage only in the built site). Restore previous pack. | Yes |
@@ -278,11 +281,37 @@ No files are tracked here any more: `local/` is only for your own forms (dev ser
 | File | KB | What it does | Needed to run? |
 |---|---:|---|---|
 | `qr-pack.test.mjs` | 3.1 | `npm test`: a payload with a 10,000-character Goods Description is packed into several codes; each parses on its own, is within capacity, and the codes merge back to the answers. | Optional |
+| `chinese.test.mjs` | 5 | `npm test`: Chinese on the Validation test form: labels never become "?", fonts embedded and the PDF small, answer boxes take Chinese except the SWIFT / number ones, scripts ASCII, typed Chinese in the QR payload. | Optional |
 | `golden-layout.test.mjs` | 6 | `npm test`: builds every form (14 SmartForms + 2 designs) and compares hashes of its layout, PDF page content, widgets and scripts/stored form with `tests/golden/<form>.json`. A mismatch names the form and the part. | Optional |
 | `rules.test.mjs` | 25 | `npm test`: runs every card of `src/designs/validation-test.json` (and range / lengths / the date checks against today, tried on its questions) through the Fill engine, i.e. the same `document.js` as the PDF: a wrong or blank answer is reported by Check form under the right question, a right one clears it, and `requiredIf` / `showIf` / `activeIf` / `set` / `optionsBy` / checks across answers hide, lock, clear and fill as described above, also when only the changed box's rules re-run (the PDF's own event path). The stock forms' copies of the SWIFT BIC pattern are compared with the model's. Not covered: the typing refusals, "needs", the shared limit, the alert on leaving a box and the shown decimals (they are the PDF's keystroke / blur scripts), and anything only Acrobat itself does. | Optional |
 | `golden/*.json` | 5 | The committed snapshots. | Optional |
-| **tests: 4 files** | **39** | | |
+| **tests: 5 files** | **44** | | |
 
+
+## Chinese text
+
+Simplified (简体) and Traditional (繁體) Chinese work in a form's titles, notes and labels, and in the answers a customer types in Acrobat. Today the Validation test form's card "中文 / Chinese" shows it; any form that has Chinese in it behaves the same way.
+
+- **Page text.** Latin text is Arial (not embedded: Arial cannot be shipped; its widths are Helvetica's, so nothing moves). Chinese is drawn with Noto Sans SC or TC, embedded and **subset per exported PDF** (pdf-lib + `@pdf-lib/fontkit`), so a PDF only carries the glyphs it shows (Chinese adds about 20 KB to the Validation test form's PDF). A text uses the Simplified font unless it holds a character only the Traditional font has. A mixed label ("Applicant name 申请人") is drawn in runs. Bold Chinese is the Regular weight with a thin outline. A form with no Chinese embeds no font and its PDF is as before.
+- **Layout.** `safe()` keeps Chinese (anything else outside Latin-1 is still "?"). A Chinese character is one em wide, so layout needs no font file; Chinese wraps between any two characters.
+- **Answer boxes.** A plain text or paragraph box of a form with Chinese (no SWIFT set, no format) accepts Chinese: its keystroke script, Check form and the Fill step's engine all allow it, and its `/DA` names `STSong`, Adobe's own Simplified Chinese font (`STSong-Light`, `UniGB-UCS2-H`, not embedded). Acrobat and Reader draw it from the computer's own Chinese font and keep it editable; an embedded font would have to hold every character anyone might type (too big). Trade-offs: the computer needs a Chinese font (Windows has one); Latin typed in such a box is drawn in STSong's Latin glyphs, not Arial; the box covers the GBK characters (Traditional included, but not rare Hong Kong characters). A box with a SWIFT set or a format (number, date, ...) still refuses Chinese and names the character. The default answer shown in a box is drawn with the embedded Noto font.
+- **QR payload.** Typed Chinese goes into the payload as UTF-8 (`lcBytes` in `document.js` counts bytes).
+- **Acrobat scripts stay ASCII.** `jsJson` writes Chinese as `\uXXXX` escapes; building a script that still holds a character beyond Latin-1 throws.
+- **Studio UI.** CSS font stack: Arial, Helvetica, then Noto Sans SC/TC, Microsoft YaHei / JhengHei, PingFang.
+
+**Font files** (`src/fonts/`, licence `OFL.txt`: SIL Open Font License 1.1, Copyright 2014-2021 Adobe). Cut from the official Google Fonts files, Regular weight, to the common characters so the laptop bundle stays small: Simplified = GB2312 level 1 (3,755 characters), Traditional = Big5 level 1 (5,401 characters). A character outside those draws as a blank box in a label (not in an answer box). `python3 scripts/make-cjk-fonts.py <folder> src/fonts` redoes the cut (needs fontTools; the bytes differ from the committed ones only by the font's own date). The script pads the glyph data to 4 bytes: without it pdf-lib's per-PDF subset draws blank glyphs.
+
+| Source (google/fonts, commit 2894aab, 2022-12-09) | SHA-256 of the downloaded file |
+|---|---|
+| https://github.com/google/fonts/raw/main/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf | `a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da` |
+| https://github.com/google/fonts/raw/main/ofl/notosanstc/NotoSansTC%5Bwght%5D.ttf | `864727d210d54f2537bbe23b3a839436c3992af72de9322af5270897246bd44f` |
+
+| Committed file | SHA-256 | Size |
+|---|---|---:|
+| `src/fonts/NotoSansSC-Subset.ttf` | `5ece693f39ce8f8f8b55e2aa46958fe00abf12e313ba2007b4060dca49c2dd57` | 1.1 MB |
+| `src/fonts/NotoSansTC-Subset.ttf` | `6621b113e22f95b9d903c63337c8846aac3f027242add2f1a20ce4450a7df738` | 1.9 MB |
+
+Not verified in a real Acrobat Reader yet: that Reader draws and edits typed Chinese in the STSong boxes on the work laptop. Test it there before relying on it.
 
 ## Copy to a laptop by hand
 

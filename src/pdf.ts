@@ -18,7 +18,7 @@ import {
   AcroButtonFlags, PDFCheckBox, PDFDict, PDFRadioGroup, PDFButton, PDFDropdown, PDFOptionList, PDFTextField, PDFRef,
 } from "pdf-lib";
 import {
-  safe, activeRules, subId, BAD_CHARS, FORMATS, isRequired, hasOptions, slug, type Template, type Field, type Rule, type Values, type Kind, type Frame,
+  safe, activeRules, subId, BAD_CHARS, FORMATS, isRequired, hasOptions, slug, BAD_CHARS_ZH, CHINESE_RANGES, type Template, type Field, type Rule, type Values, type Kind, type Frame,
   type Section, type Value, type Extracted, type Row, type Check, type Attach,
   MENU_CODE, TODAY, SWIFT_BAD, SWIFT_BAD_ONE_LINE,
 } from "./model";
@@ -28,12 +28,14 @@ import { CURRENCY_DECIMALS } from "./lists";
 import { tickSpec, withPayloadKeys } from "./smartform/payload-keys";
 import { withQrObjects } from "./smartform/qr-objects";
 import { withRing } from "./smartform/ring";
+import { show, stSong, embedCjk, needsCjk, type Cjk } from "./cjk";
 import { AFTER_RESET, repeatLibrary, withRowCounts } from "./smartform/repeat";
 import { expandRepeat, groupsOf, rowsId } from "./repeat";
 import { SMART_FORMS, MAX_PIXELS, claimedSize, imageBytes } from "./storage";
 import SCRIPTS_JS from "../pdfbuild/scripts.js?raw";
 import ATTACH_JS from "../pdfbuild/attach.js?raw";
 import * as lay from "./layout";
+import METRICS from "./metrics.json";
 import * as acrobatJs from "./smartform/acrobat-js";
 
 // ===== from src/form/look.ts ====================================================================================
@@ -1280,7 +1282,7 @@ export const rgbText = (c: RGB) => c.map(fmt).join(" ");
 /** Text inside a drawing command, with ( ) and backslash escaped. */
 export const pdfString = (s: string) => s.replace(/[\\()]/g, "\\$&");
 /** JSON as JavaScript writes it (what lc-form's js_json gives): no spaces, non-ASCII kept. */
-export const jsJson = (v: unknown) => JSON.stringify(v);
+export const jsJson = (v: unknown) => JSON.stringify(v).replace(new RegExp(`[${lay.CJK_CLASS}]`, "g"), c => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0")); // (Acrobat scripts stay ASCII: Chinese goes in as \u escapes; Latin-1 is kept as before)
 /** Replaces every occurrence of a piece of text (Python's str.replace; JS replace would read "$" in the new text). */
 /** Fills __KEY__ placeholders in ONE pass: inserted text is never scanned again (a label that says "__FORM__" stays a label). */
 export const fill = (s: string, values: Record<string, string>) => s.replace(/__([A-Z]+)__/g, (m, k: string) => (Object.hasOwn(values, k) ? values[k] : m));
@@ -1457,8 +1459,9 @@ export function documentScript(form: Template, table: RulesTable, rewrite: (s: s
   const base0 = form.qrFormat === "pipe" ? DOCUMENT_JS : withQrObjects(DOCUMENT_JS), base = groups.length && form.qrFormat !== "pipe" ? withRowCounts(base0, groups) : base0; // (a form with a repeating group: its row counts are numbers in the payload)
   let text = fill(rewrite(Object.values(table).some(q => q.ring) ? withRing(base) : base), {
     MODEL: jsJson(d.model), DEPS: jsJson(d.deps), DATES: jsJson(d.dates), GROUPS: tickAny, LONG: jsJson(d.long), CURDEC: jsJson(CURRENCY_DECIMALS),
-    FORM: JSON.stringify(d.form), VERSION: JSON.stringify(d.version), CHECKS: jsJson(d.checks),
+    FORM: jsJson(d.form), VERSION: jsJson(d.version), CHECKS: jsJson(d.checks),
   });
+  if (needsCjk(form)) text = text.replace("%\\\\r\\\\n]\"", `%\\\\r\\\\n${CHINESE_RANGES}]"`); // a form with Chinese: its plain boxes take Chinese (the Fill engine does the same: scripts/fill-engine-plugin.ts)
   if (form.payloadKeys?.length || form.checkValue) text = withPayloadKeys(text, form.payloadKeys ?? [], tickSpec(form));
   if (form.qrFormat === "pipe") text += "\n" + fill(rewrite(PIPE_JS), { PIPE: jsJson(form.pipe), GROUPS: tickAny });
   if (groups.length) text += "\n" + repeatLibrary(groups, rewrite); // the "+" / "-" buttons of the repeating groups, and the "-" buttons for the rows shown at open
@@ -1510,6 +1513,8 @@ export interface AddOptions {
   attach?: boolean;
   /** Embedded inside another form (Template.attach): no QR page, no extra-QR template, and no Check/Reset/QR/Print buttons of its own. */
   embedded?: boolean;
+  /** The embedded Chinese fonts (src/cjk.ts), when the form has Chinese text or answers. */
+  cjk?: Cjk;
 }
 
 /** The date list's choices: every date from the 1st of this month a year ago to the end of this month two years ahead ("15 Mar 2026"). */
@@ -1548,7 +1553,7 @@ function addScripts(form: Template, answers: Values, laid: ReturnType<typeof lay
       // the form's own text (ids, the label) goes in as @@n@@ marks and is put back AFTER js(), so scoped() never rewrites it
       let k = "", v = "";
       const data: string[] = [], slot = (text: string) => `@@${data.push(text) - 1}@@`, put = (code: string) => js(code).replace(/@@(\d+)@@/g, (_, i: string) => data[+i]);
-      const box = (id: string) => `this.getField(${slot(JSON.stringify(id))})`;
+      const box = (id: string) => `this.getField(${slot(jsJson(id))})`;
       if (q.needs) { // nothing can be typed until that question is answered; an answer left behind is cleared
         k += ` var n = ${box(q.needs)}; if (n && n.valueAsString === "") { event.rc = false; app.beep(0); }`;
         v += ` var n = ${box(q.needs)}; if (n && n.valueAsString === "") event.value = "";`;
@@ -1556,14 +1561,14 @@ function addScripts(form: Template, answers: Values, laid: ReturnType<typeof lay
       if (q.with && q.total) // this answer and the other one together: at most `total` characters
         k += ` if (event.rc !== false) { var o = ${box(q.with)}; if (event.value.length - (event.selEnd - event.selStart) + event.change.length + (o ? o.valueAsString.length : 0) > ${q.total}) { event.rc = false; app.beep(0); } }`;
       if (q.min) // the fewest characters: when the box is left (blank is for "required")
-        v += ` if (event.value !== "" && event.value.length < ${q.min}) { app.alert(${slot(JSON.stringify(`${lay.safe(q.label)} must have at least ${q.min} characters.`))}); event.rc = false; }`;
+        v += ` if (event.value !== "" && event.value.length < ${q.min}) { app.alert(${slot(jsJson(`${lay.safe(q.label)} must have at least ${q.min} characters.`))}); event.rc = false; }`;
       const cur = q.currency && byId.has(q.currency) ? box(q.currency) : "";
       if (cur) // an amount in that currency: its decimals (ISO 4217; no currency yet: 2); too many is refused, otherwise it is shown with them and thousands separators
-        v += ` var cc = ${cur} ? ${cur}.valueAsString : ""; var dd = lcDecimalsOf(cc); if (event.value !== "") { var dt = String(event.value).replace(/,/g, ""), dp = dt.indexOf("."); if (dp >= 0 && dt.length - dp - 1 > dd) { app.alert(${slot(JSON.stringify(`${lay.safe(q.label)} has too many decimals: `))} + (dd ? cc + " has " + dd : cc + " amounts are whole numbers")); event.rc = false; } else event.value = lcAmountText(event.value, dd); }`;
+        v += ` var cc = ${cur} ? ${cur}.valueAsString : ""; var dd = lcDecimalsOf(cc); if (event.value !== "") { var dt = String(event.value).replace(/,/g, ""), dp = dt.indexOf("."); if (dp >= 0 && dt.length - dp - 1 > dd) { app.alert(${slot(jsJson(`${lay.safe(q.label)} has too many decimals: `))} + (dd ? cc + " has " + dd : cc + " amounts are whole numbers")); event.rc = false; } else event.value = lcAmountText(event.value, dd); }`;
       if (q.decimals !== undefined && !cur) // always this many decimals, with thousands separators
         v += ` var num = Number(String(event.value).replace(/,/g, "")); if (event.value !== "" && !isNaN(num)) { var parts = num.toFixed(${q.decimals}).split("."); parts[0] = parts[0].replace(/\\B(?=(\\d{3})+(?!\\d))/g, ","); event.value = parts.join("."); }`;
       if (q.format) {
-        const [bad, ok, message] = acrobatJs.FORMATS[q.format], said = slot(JSON.stringify(`${lay.safe(q.label)} ${message}.`));
+        const [bad, ok, message] = acrobatJs.FORMATS[q.format], said = slot(jsJson(`${lay.safe(q.label)} ${message}.`));
         const up = acrobatJs.FORMATS[q.format] && FORMATS[q.format].upper ? " event.change = event.change.toUpperCase();" : ""; // SWIFT BIC, letters, letters and numbers: capitals as typed
         f.events = { K: `if (!event.willCommit) {${up} if (/${bad}/.test(event.change)) { event.rc = false; app.beep(0); }${k} }`,
                      V: `if (event.value !== "" && !/${ok}/.test(event.value)) { app.alert(${said}); event.rc = false; }${v}` };
@@ -1573,8 +1578,8 @@ function addScripts(form: Template, answers: Values, laid: ReturnType<typeof lay
       } else {
         // "Enforce SWIFT character set": no # & @ %, and the refused character is named; without it the box is as it always was
         const refuse = q.swiftSet
-          ? `var bad = event.change.match(/${q.kind === "long" ? SWIFT_BAD : SWIFT_BAD_ONE_LINE}/g); if (bad) { var one = ""; for (var i = 0; i < bad.length; i++) if (one.indexOf(bad[i]) < 0) one += bad[i]; app.alert('"' + one + '"' + ${slot(JSON.stringify(" is not allowed here: SWIFT messages carry only letters, digits, space and / - ? : ( ) . , ' +"))}); event.rc = false; }`
-          : `if (/${acrobatJs.BAD_CHARS}/.test(event.change)) { event.rc = false; app.beep(0); }`;
+          ? `var bad = event.change.match(/${q.kind === "long" ? SWIFT_BAD : SWIFT_BAD_ONE_LINE}/g); if (bad) { var one = ""; for (var i = 0; i < bad.length; i++) if (one.indexOf(bad[i]) < 0) one += bad[i]; app.alert('"' + one + '"' + ${slot(jsJson(" is not allowed here: SWIFT messages carry only letters, digits, space and / - ? : ( ) . , ' +"))}); event.rc = false; }`
+          : `if (/${needsCjk(form) ? BAD_CHARS_ZH : acrobatJs.BAD_CHARS}/.test(event.change)) { event.rc = false; app.beep(0); }`;
         f.events = { K: `if (!event.willCommit) { event.change = event.change.toUpperCase(); ${refuse}${k} }` };
         if (v) f.events.V = v.trim();
         f.scoped = true;
@@ -1679,9 +1684,10 @@ function bezier(x: number, y: number, w: number, h: number, r: number, oval: boo
 }
 
 /** A page's drawing as PDF drawing commands (layout.py's Page.ops). */
-export function opsOf(shapes: Shape[], image?: AddOptions["image"]): string[] {
+export function opsOf(shapes: Shape[], image?: AddOptions["image"], cjk?: Cjk): string[] {
   return shapes.map(s => {
     if (s.t === "image") return image?.(s) ?? ""; // (lc-form's forms have no pictures; the studio's own pass `image`)
+    if (s.t === "text" && !s.hint && lay.CJK.test(s.s)) return `BT ${s.ls ? `${fmt(s.ls)} Tc ` : ""}${rgbText(s.color)} rg ${fmt(s.x)} ${fmt(s.y)} Td ${show(s.s, s.bold ? "F2" : "F1", s.size, cjk, s.bold ? rgbText(s.color) : undefined)} ${s.ls ? "0 Tc " : ""}ET`; // Chinese: runs in the embedded Noto font
     if (s.t === "text") return s.hint ? "" : `BT /${s.bold ? "F2" : "F1"} ${fmt(s.size)} Tf ${s.ls ? `${fmt(s.ls)} Tc ` : ""}${rgbText(s.color)} rg ${fmt(s.x)} ${fmt(s.y)} Td (${pdfString(s.s)}) Tj ${s.ls ? "0 Tc " : ""}ET`;
     if (s.t === "line") return `q ${rgbText(s.color)} RG ${fmt(s.w)} w ${fmt(s.x1)} ${fmt(s.y1)} m ${fmt(s.x2)} ${fmt(s.y2)} l S Q`;
     let op = "q ";
@@ -1695,16 +1701,24 @@ export function opsOf(shapes: Shape[], image?: AddOptions["image"]): string[] {
   });
 }
 
-/** The fonts every PDF reader has built in: F1 Helvetica and F2 Helvetica-Bold for page text. */
-export function pageFonts(doc: PDFDocument) {
-  const font = (name: string) => doc.context.register(doc.context.obj({ Type: "Font", Subtype: "Type1", BaseFont: name, Encoding: "WinAnsiEncoding" }));
-  return { helvetica: font("Helvetica"), bold: font("Helvetica-Bold") };
+/** The fonts of the page text: Arial and Arial Bold, not embedded (Arial cannot be; its widths are Helvetica's, so nothing moves), plus the embedded Chinese fonts when the form has some. */
+export function pageFonts(doc: PDFDocument, cjk?: Cjk) {
+  const ctx = doc.context;
+  const widths = (bold: boolean) => Array.from({ length: 224 }, (_, i) => { const c = i + 32, m = (METRICS as { helv: { widths: Record<string, number> }; bold: { widths: Record<string, number> } })[bold ? "bold" : "helv"]; return m.widths[c === 0x80 ? "€" : String.fromCharCode(c)] ?? 0; });
+  const arial = (bold: boolean) => ctx.register(ctx.obj({
+    Type: "Font", Subtype: "TrueType", BaseFont: bold ? "Arial-BoldMT" : "ArialMT", Encoding: "WinAnsiEncoding", FirstChar: 32, LastChar: 255, Widths: widths(bold),
+    FontDescriptor: ctx.obj({ Type: "FontDescriptor", FontName: bold ? "Arial-BoldMT" : "ArialMT", Flags: 32, FontBBox: [-665, -325, 2000, 1006], ItalicAngle: 0, Ascent: 905, Descent: -212, CapHeight: 716, StemV: bold ? 140 : 80 }),
+  }));
+  return { helvetica: arial(false), bold: arial(true), cjk: cjk?.refs ?? {} };
 }
+/** The built-in Helvetica the answer boxes name in their /DA (Acrobat draws it with its own Helvetica / Arial). */
+const fieldFont = (doc: PDFDocument) => doc.context.register(doc.context.obj({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica", Encoding: "WinAnsiEncoding" }));
+const fieldBold = (doc: PDFDocument) => doc.context.register(doc.context.obj({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica-Bold", Encoding: "WinAnsiEncoding" }));
 
 /** Writes a finished page's drawing and its clickable things into its dictionary. */
-export function sealPage(doc: PDFDocument, page: FormPage, f: { helvetica: PDFRef; bold: PDFRef }, pictures: Record<string, PDFRef> = {}) {
+export function sealPage(doc: PDFDocument, page: FormPage, f: { helvetica: PDFRef; bold: PDFRef; cjk?: Record<string, PDFRef> }, pictures: Record<string, PDFRef> = {}) {
   const ctx = doc.context;
-  page.dict.set(PDFName.of("Resources"), ctx.obj({ Font: { F1: f.helvetica, F2: f.bold }, XObject: pictures }));
+  page.dict.set(PDFName.of("Resources"), ctx.obj({ Font: { F1: f.helvetica, F2: f.bold, ...f.cjk }, XObject: pictures }));
   page.dict.set(PDFName.of("Contents"), ctx.register(ctx.flateStream(cp1252(page.ops.join(" ")))));
   if (page.annots.length) page.dict.set(PDFName.of("Annots"), ctx.obj(page.annots));
 }
@@ -1716,13 +1730,16 @@ export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: 
   const laid = layout(form, answers, { noQr: opt.embedded });
   const js = opt.js ? opt.js(laid.pages.length) : (s: string) => s;
   const { fields, docScript } = addScripts(form, answers, laid, js, opt.attach ? form.attach : undefined, opt.embedded);
-  const fonts = pageFonts(doc);
+  const helv = fieldFont(doc); fieldBold(doc); // (the second object is unused; kept so object numbers stay as they were)
   const zapf = ctx.register(ctx.obj({ Type: "Font", Subtype: "Type1", BaseFont: "ZapfDingbats" }));
-  const helv = fonts.helvetica;
-  const fontDict = ctx.obj({ Helvetica: helv, Helv: helv, ZaDb: zapf });
+  // Answer boxes that take Chinese are drawn by Adobe's own STSong-Light (src/cjk.ts); the appearances of default answers use the embedded fonts
+  const fontDict = ctx.obj({ Helvetica: helv, Helv: helv, ZaDb: zapf, ...(opt.cjk && { STSong: stSong(ctx) }) });
+  const apFonts = opt.cjk ? ctx.obj({ Helvetica: helv, Helv: helv, ZaDb: zapf, ...opt.cjk.refs }) : fontDict;
+  const askable = new Map(form.sections.flatMap(x => x.fields).map(q => [q.id, q] as const));
+  const takesChinese = (name: string) => { const q = askable.get(name); return !!opt.cjk && !!q && (q.kind === "text" || q.kind === "long") && !q.swiftSet && !q.format; }; // (a SWIFT or formatted box keeps refusing it)
 
   // 1. The pages (the extra QR code page last: widgets refer to it as the page after the last)
-  const page = (kind: "page" | "template", shapes: Shape[]): FormPage => ({ ...opt.makePage(kind), ops: opsOf(shapes, opt.image), annots: [] });
+  const page = (kind: "page" | "template", shapes: Shape[]): FormPage => ({ ...opt.makePage(kind), ops: opsOf(shapes, opt.image, opt.cjk), annots: [] });
   const pages = laid.pages.map(shapes => page("page", shapes));
   const template = opt.embedded ? undefined : page("template", laid.qrExtra);
   const all = template ? [...pages, template] : pages;
@@ -1738,7 +1755,7 @@ export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: 
   const looks = new Map<string, PDFRef>(); // drawings already made: boxes that look the same (the QR code's thousands of rows) share one
   const appearance = (w: number, h: number, drawing: string) => {
     const key = `${num(w)}|${num(h)}|${drawing}`;
-    if (!looks.has(key)) looks.set(key, ctx.register(ctx.flateStream(latin1(drawing), { Type: "XObject", Subtype: "Form", BBox: [0, 0, num(w), num(h)], Resources: { Font: fontDict } })));
+    if (!looks.has(key)) looks.set(key, ctx.register(ctx.flateStream(latin1(drawing), { Type: "XObject", Subtype: "Form", BBox: [0, 0, num(w), num(h)], Resources: { Font: apFonts } })));
     return looks.get(key)!;
   };
   const frame = (w: BWidget, wd: number, ht: number) => {
@@ -1759,6 +1776,9 @@ export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: 
     return [c + r, c, "m", c + r, c + q, c + q, c + r, c, c + r, "c", c - q, c + r, c - r, c + q, c - r, c, "c", c - r, c - q, c - q, c - r, c, c - r, "c", c + q, c - r, c + r, c - q, c + r, c, "c"]
       .map(v => (typeof v === "number" ? fmt(v) : v)).join(" ");
   };
+  const textAt = (text: string, size: number, x: number, y: number) => lay.CJK.test(text)
+    ? `BT 0 g ${fmt(x)} ${fmt(y)} Td ${show(text, "Helv", size, opt.cjk)} ET `
+    : `BT /Helv ${fmt(size)} Tf 0 g ${fmt(x)} ${fmt(y)} Td (${pdfString(text)}) Tj ET `;
   const widgetLook = (f: BField, w: BWidget, wd: number, ht: number) => {
     const base = frame(w, wd, ht), size = f.size ?? lay.TEXT;
     if (f.type === "text" || f.type === "choice") {
@@ -1768,8 +1788,8 @@ export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: 
       if (shownValue && !f.comb) {
         if (f.multiline) {
           let y = ht - 2 - size;
-          for (const line of lay.wrap(shownValue, size, wd - 4)) { body += `BT /Helv ${fmt(size)} Tf 0 g 2 ${fmt(y)} Td (${pdfString(line)}) Tj ET `; y -= size * 1.2; }
-        } else body = `BT /Helv ${fmt(size)} Tf 0 g 2 ${fmt((ht - size * 0.72) / 2)} Td (${pdfString(shownValue)}) Tj ET `;
+          for (const line of lay.wrap(shownValue, size, wd - 4)) { body += textAt(line, size, 2, y); y -= size * 1.2; }
+        } else body = textAt(shownValue, size, 2, (ht - size * 0.72) / 2);
       }
       if (f.type === "choice" && w.arrow) body += `q 0 g ${fmt(wd - 11)} ${fmt(ht / 2 + 1.5)} m ${fmt(wd - 4)} ${fmt(ht / 2 + 1.5)} l ${fmt(wd - 7.5)} ${fmt(ht / 2 - 2.5)} l f Q `; // the drop-down arrow
       return { N: appearance(wd, ht, `${base}/Tx BMC q ${body}Q EMC`) };
@@ -1806,7 +1826,7 @@ export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: 
       if (f.readOnly) flags |= READ_ONLY;
       if (f.max) d.MaxLen = f.max;
       if (typeof f.value === "string" && f.value) d.V = lit(f.value);
-      d.DA = lit(f.appearance || `0 0 0 rg\n/Helvetica ${f.shrink ? "0" : fmt(f.size ?? lay.TEXT)} Tf`);
+      d.DA = lit(f.appearance || `0 0 0 rg\n/${takesChinese(f.name) ? "STSong" : "Helvetica"} ${f.shrink ? "0" : fmt(f.size ?? lay.TEXT)} Tf`);
     } else if (f.type === "choice") { // a drop-down list
       d.FT = "Ch";
       flags |= DROP_DOWN;
@@ -1983,7 +2003,9 @@ export async function buildFormPdf(form: Template, answers: Values = {}): Promis
   const ctx = doc.context;
   const attached = form.attach ? readAttach(form) : undefined;
   const { image, pictures } = await embedPictures(doc, form, answers);
+  const cjk = needsCjk(form, answers, attached?.other.form) ? await embedCjk(doc) : undefined;
   const parts = addForm(doc, form, answers, {
+    cjk,
     makePage: kind => {
       if (kind === "page") { const p = doc.addPage([lay.W, lay.H]); return { dict: p.node, ref: p.ref }; }
       return hiddenPage(doc);
@@ -1991,18 +2013,18 @@ export async function buildFormPdf(form: Template, answers: Values = {}): Promis
     image,
     ...(attached && { attach: true, js: () => apartFrom(attached.attach.code) }),
   });
-  const fonts = pageFonts(doc);
+  const fonts = pageFonts(doc, cjk);
   for (const p of [...parts.pages, parts.template!]) sealPage(doc, p, fonts, pictures);
   doc.setTitle(lay.safe(form.title));
   doc.setCreator("PDF Template Studio");
   stamp(doc, form); // the form's own description, for the bank's workbench
-  const script = (code: string) => ctx.register(ctx.obj({ S: "JavaScript", JS: ctx.register(ctx.flateStream(cp1252(code))) }));
+  const script = (code: string) => /[^\x00-\xff€]/.test(code) ? (() => { throw new Error("An Acrobat script holds a character outside Latin-1: scripts must be ASCII (use u-escapes)"); })() : ctx.register(ctx.obj({ S: "JavaScript", JS: ctx.register(ctx.flateStream(cp1252(code))) }));
   const scripts: [string, PDFRef][] = [["lcRules", script(parts.docScript)]];
   const templates: [string, PDFRef][] = [["qrx", parts.template!.ref]], fieldRefs = [...parts.fields], recalcs = [parts.checks];
   if (attached) { // the attached form is built as hidden pages inside the same PDF: its boxes "BE.x", its scripts renamed, no separate QR page or buttons
     const { attach: a, other } = attached, pics = await embedPictures(doc, other.form, other.defaults);
     const firstField = other.form.sections.flatMap(s => s.fields)[0]?.id ?? "";
-    const be = addForm(doc, other.form, other.defaults, { makePage: () => hiddenPage(doc), scriptLinks: true, embedded: true, image: pics.image, js: pages => text => scoped(text, a.code, pages - 1, firstField) });
+    const be = addForm(doc, other.form, other.defaults, { cjk, makePage: () => hiddenPage(doc), scriptLinks: true, embedded: true, image: pics.image, js: pages => text => scoped(text, a.code, pages - 1, firstField) });
     const parent = ctx.register(ctx.obj({ T: lit(a.code), Kids: be.fields }));
     for (const f of be.fields) ctx.lookup(f, PDFDict).set(PDFName.of("Parent"), parent);
     for (const p of be.pages) sealPage(doc, p, fonts, pics.pictures);

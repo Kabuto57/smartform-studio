@@ -9,6 +9,7 @@ import { SMART_FORMS, type SmartForm } from "./storage";
 import { buttons, libNames, onCalc, onEvent } from "./fill/gen/buttons";
 import type { Template, Values } from "./model";
 import { rulesTable, scriptData } from "./pdf";
+import { needsCjk } from "./cjk";
 import { document } from "virtual:fill-engine";
 import { CURRENCY_DECIMALS } from "./lists";
 
@@ -331,7 +332,7 @@ export function openEdited(t: Template, values: Values): Engine {
   const d = scriptData(t, rulesTable(t));
   const scripts: FormScripts = {
     document(this: unknown, app, color, display, console) {
-      return run.call(this, app, color, display, console, d.model, d.deps, d.checks, d.dates, Object.fromEntries(d.groups), d.long, d.form, d.version, t.pipe, CURRENCY_DECIMALS);
+      return run.call(this, app, color, display, console, d.model, d.deps, d.checks, d.dates, Object.fromEntries(d.groups), d.long, d.form, d.version, t.pipe, CURRENCY_DECIMALS, needsCjk(t));
     },
     keys: {}, ruleEvents: {}, sectionButtons: {}, // keystroke / blur scripts are the Fill page's own; the QR path needs only the document script
   };

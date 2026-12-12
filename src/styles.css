@@ -18,7 +18,7 @@
   --paper-desk: linear-gradient(145deg, #e6ecf8 0%, #edeff6 45%, #e4eef3 100%);
   --r-panel: 14px; --r-ctl: 9px; --inset: 10px;
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --r: 4px; --r-lg: 8px;
-  font: 14px/1.5 Arial, Helvetica, sans-serif; color: var(--ink);
+  font: 14px/1.5 Arial, Helvetica, 'Noto Sans SC', 'Noto Sans TC', 'Microsoft YaHei', 'Microsoft JhengHei', 'PingFang SC', 'PingFang TC', sans-serif; color: var(--ink);
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--pasteboard); height: 100vh; display: flex; flex-direction: column; }
@@ -90,7 +90,7 @@ button:hover, select:hover, .btn:hover { border-color: var(--ink); }
 .menu-list small { color: var(--grey); font-size: 12px; }
 .help .keys { display: grid; grid-template-columns: max-content 1fr; gap: 6px 20px; margin: 0; padding: 14px 16px 18px; font-size: 13px; }
 .help .keys dt { font-weight: 700; } .help .keys dd { margin: 0; color: var(--grey); }
-.help h2 { font: 700 15px Arial, Helvetica, sans-serif; margin: 0; }
+.help h2 { font: 700 15px Arial, Helvetica, 'Noto Sans SC', 'Noto Sans TC', 'Microsoft YaHei', 'Microsoft JhengHei', 'PingFang SC', 'PingFang TC', sans-serif; margin: 0; }
 @media (max-width: 1179px) { .saved .svl, .saved .svx { display: none; } } /* compact: the tick and the time; the words stay in the tooltip and the label */
 @media (max-width: 1559px) { #templateSel { max-width: min(300px, 100%); } .top { gap: var(--s2); } .top > div { gap: 6px; } .tc { gap: var(--s2) !important; } .seg::before, .top .seg button { width: 72px; } }
 @media (max-width: 1439px) { .saved .svx { max-width: 80px; } #templateSel { max-width: min(220px, 100%); } .top > div { gap: 4px; } .tc { gap: 4px !important; } .top .ib { min-width: 32px; padding: 0 6px; } .seg::before, .top .seg button { width: 62px; } .top .mkd { padding: 0 8px; } .top button.cta { padding: 0 10px; } .menu summary { padding: 0 var(--s2); } } /* 1280-1439: both labels stay, the bar is tightened to make room */
@@ -282,7 +282,7 @@ input:invalid, select:invalid { box-shadow: none; }
 @media (max-width: 1279px) { .mkd .t { display: none; } }
 
 /* the Make default dialog (glass, Arial) */
-.mkd-dialog { width: min(460px, 94vw); font-family: Arial, Helvetica, sans-serif; background: var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); border: 1px solid var(--hair); border-radius: 16px; box-shadow: var(--float); padding: 0; }
+.mkd-dialog { width: min(460px, 94vw); font-family: Arial, Helvetica, 'Noto Sans SC', 'Noto Sans TC', 'Microsoft YaHei', 'Microsoft JhengHei', 'PingFang SC', 'PingFang TC', sans-serif; background: var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); border: 1px solid var(--hair); border-radius: 16px; box-shadow: var(--float); padding: 0; }
 .mkd-dialog::backdrop { background: rgba(15, 23, 42, .25); }
 .mkd-dialog header { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 6px; }
 .mkd-dialog header button { border: 0; background: none; font-size: 20px; cursor: pointer; }
@@ -295,7 +295,7 @@ input:invalid, select:invalid { box-shadow: none; }
 
 /* TEAM PACK (src/pack.ts): the Save & Export row and the import / export dialog */
 .pack-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--rule); padding-top: 10px; font-size: 13px; }
-.pack-dialog { width: min(640px, 94vw); font-family: Arial, Helvetica, sans-serif; }
+.pack-dialog { width: min(640px, 94vw); font-family: Arial, Helvetica, 'Noto Sans SC', 'Noto Sans TC', 'Microsoft YaHei', 'Microsoft JhengHei', 'PingFang SC', 'PingFang TC', sans-serif; }
 .pack-dialog header button { border: 0; background: none; font-size: 20px; cursor: pointer; }
 .pack-body { padding: 12px 16px 16px; display: grid; gap: 10px; font-size: 13px; max-height: 70vh; overflow: auto; }
 .pack-body p, .pack-body ul { margin: 0; } .pack-items { list-style: none; padding: 0; display: grid; gap: 6px; }

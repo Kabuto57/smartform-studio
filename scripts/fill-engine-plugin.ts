@@ -9,12 +9,13 @@ import type { Plugin } from "vite";
 
 const ID = "virtual:fill-engine", RESOLVED = "\0" + ID;
 const JS = (name: string) => fileURLToPath(new URL(`../src/smartform/js/${name}`, import.meta.url));
-const PARAMS = ["app", "color", "display", "console", "__MODEL__", "__DEPS__", "__CHECKS__", "__DATES__", "__GROUPS__", "__LONG__", "__FORM__", "__VERSION__", "__PIPE__", "__CURDEC__"];
+const PARAMS = ["app", "color", "display", "console", "__MODEL__", "__DEPS__", "__CHECKS__", "__DATES__", "__GROUPS__", "__LONG__", "__FORM__", "__VERSION__", "__PIPE__", "__CURDEC__", "__ZH__"];
 const LIBRARY = ["lcRules", "lcPayload", "lcDrawQr", "lcDates", "lcQrMatrix", "lcWords"], OPTIONAL = ["lcFirst", "lcLastPage", "lcPagesFor", "lcPipeStoredMatches", "lcPipeText", "lcQrCheck", "lcState"];
 
 /** The module's text: the function that runs document.js and pipe.js on the form's data and returns the library the Fill step calls. */
 export function engineSource(): string {
-  const body = (readFileSync(JS("document.js"), "utf8") + "\n" + readFileSync(JS("pipe.js"), "utf8")).replaceAll("{__GROUPS__}", "__GROUPS__");
+  const body = (readFileSync(JS("document.js"), "utf8") + "\n" + readFileSync(JS("pipe.js"), "utf8")).replaceAll("{__GROUPS__}", "__GROUPS__")
+    .replace("%\\\\r\\\\n]\";", "%\\\\r\\\\n]\"; if (__ZH__) OTHER_CHARACTERS = OTHER_CHARACTERS.replace(/\\]$/, \"\\u3000-\\u303f\\u3400-\\u4dbf\\u4e00-\\u9fff\\uff00-\\uffef]\"); // a form with Chinese: its plain boxes take it (pdf.ts documentScript does the same)");
   const lib = [...LIBRARY.map(n => `${n}: ${n}`), ...OPTIONAL.map(n => `${n}: typeof ${n} != "undefined" ? ${n} : undefined`)].join(", ");
   return `// @ts-nocheck: the Acrobat JavaScript of src/smartform/js, as a function of the form's data (made by scripts/fill-engine-plugin.ts)\nexport const document = function (${PARAMS.join(", ")}) {\n${body}\nreturn { ${lib} };\n};\n`;
 }

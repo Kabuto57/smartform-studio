@@ -260,7 +260,7 @@ export function pagesSvg(laid: Laid, boxes = true): string[] {
     for (const s of shapes) if (s.t === "text" && s.hint) body += `<text x="${n(s.x)}" y="${Y(s.y)}" font-size="${n(s.size)}" fill="${col(s.color)}">${esc(s.s)}</text>`; // the pale words of an empty "please specify" box
     if (boxes && laid.qr.single && p === laid.qr.page) body += widget({ page: p, rect: [laid.qr.button[0], laid.qr.button[1], laid.qr.button[0] + 300, laid.qr.button[1] + 22], caption: "Save and Print" }, "button", "", false); // a copied form's one QR button (a widget in the PDF)
     for (const b of buttons.filter(b => b.page === p)) body += widget({ page: p, rect: [b.x, b.y, b.x + b.w, b.y + b.h], caption: b.caption, ...(b.size && { ink: SOFT_INK }) }, "button", "", false, undefined, b.size);
-    return `<svg class="cv-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="Helvetica, Arial, sans-serif" role="img" aria-label="Page ${p + 1}">${body}</svg>`;
+    return `<svg class="cv-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="Arial, Helvetica, 'Noto Sans SC', 'Noto Sans TC', 'Microsoft YaHei', 'Microsoft JhengHei', 'PingFang SC', 'PingFang TC', sans-serif" role="img" aria-label="Page ${p + 1}">${body}</svg>`;
   });
 }
 
