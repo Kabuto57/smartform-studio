@@ -28,4 +28,14 @@ test("document row keeps its rules; a labelless box takes its name; a card is a 
   assert.equal(blk.flowing(blk.makeCard(form, at)).section.width, "half");
   assert.ok(blk.flowing(blk.makeSignoff(form, at)).section.signoff);
 });
+test("palette: a checkbox takes its name as label; a repeating table is a section with a group of 2 columns (1 to 5 rows)", () => {
+  const c = blk.flowing(blk.makeCheck(form, at, { label: "Agreed" })).fields[0];
+  assert.deepEqual([c.kind, c.label, c.at], ["check", "Agreed", undefined]);
+  const t = blk.flowing(blk.makeTable(form, at));
+  assert.equal(t.section.fields.length, 2);
+  assert.deepEqual(t.section.repeat.cols, t.section.fields.map(q => q.id));
+  assert.deepEqual([t.section.repeat.min, t.section.repeat.max], [1, 5]);
+  const h = blk.makeTable(form, at); // placed by hand: the group stays apart (the editor's setRepeat makes the room), the columns have places
+  assert.ok(h.repeat && h.sections[0].fields.every(q => q.at) && !h.sections[0].repeat);
+});
 test.after(() => s.close());

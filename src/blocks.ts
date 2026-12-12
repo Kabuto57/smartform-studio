@@ -3,12 +3,13 @@
 // (profile looks, `lines`, `spots`, `activeIf` / `requiredIf`, printed texts, page items). `apply` is the one function that changes a form; the editor calls it inside its `edit` and then grows the card (growSection).
 // Sizes copied from the design: a half card is 268 or 273 wide (24 / 298 from the left), a full card 547; a card's rows start 13 down (under "NN TITLE"), 6 in from the left, and are 12 apart; a stack's lines 10 apart.
 import LC from "./designs/lc-compact-a.json";
-import { allFields, outsideLines, slug, type Field, type PageShape, type Rule, type Section, type Template, type TextItem } from "./model";
+import { allFields, outsideLines, slug, type Field, type PageShape, type Repeat, type Rule, type Section, type Template, type TextItem } from "./model";
+import { ADD_H, repeatCols, ROW_STEP } from "./repeat";
 import { H, W, width } from "./layout";
 
 export interface Pt { page: number; x: number; y: number }
 /** What a maker adds: new sections; fields to put into an existing card (`into`: its index, and how tall it must be, from its top, to hold them); the neighbours to narrow (`resize`); printed texts and page items (page positions); what to select. */
-export interface Made { sections: Section[]; into?: { si: number; fields: Field[]; need: number }; resize: { id: string; w: number }[]; texts: TextItem[]; shapes: PageShape[]; select: { si: number; id?: string }; auto: Field[]; card?: true }
+export interface Made { sections: Section[]; into?: { si: number; fields: Field[]; need: number }; resize: { id: string; w: number }[]; texts: TextItem[]; shapes: PageShape[]; select: { si: number; id?: string }; auto: Field[]; card?: true; repeat?: Repeat }
 /** What the user typed beside the tiles: a label ("Name"), options (after a colon: "Partial shipment: allowed, not allowed"), a sentence with [ ] where boxes go, and whether the question is mandatory. */
 export interface Opts { label?: string; options?: string[]; sentence?: string; required?: boolean }
 /** "Label: option, option" -> the label and its options. */
@@ -32,9 +33,11 @@ function boxes(form: Template, s: Section) {
   const f = s.frame!, fol = new Set(s.fields.flatMap(q => q.lines ?? []));
   return [
     ...s.fields.flatMap(q => (q.at ? [{ x1: q.at.x, x2: q.at.x + q.at.w, y1: q.at.y, y2: q.at.y + heightOfField(q), q, shrink: !fol.has(q.id) && !q.lines && ["text", "date", "select"].includes(q.kind) }] : [])),
+    ...(s.repeat ? [repeatBox(s, f.w)] : []), // (the rows a repeating table may grow into, and its "+ Add row" button)
     ...(form.texts ?? []).filter(t => t.frame.page === f.page && t.frame.x >= f.x - 1 && t.frame.x < f.x + f.w && t.frame.y <= f.y + 1 && t.frame.y - t.frame.h >= f.y - (f.h || 40) - 1).map(t => ({ x1: t.frame.x - f.x, x2: t.frame.x - f.x + t.frame.w, y1: f.y - t.frame.y, y2: f.y - t.frame.y + t.frame.h, q: undefined, shrink: false })),
   ];
 }
+const repeatBox = (s: Section, w: number) => { const y1 = Math.min(...s.fields.filter(q => s.repeat!.cols.includes(q.id) && q.at).map(q => q.at!.y)); return { x1: 0, x2: w, y1, y2: y1 + 10 + (s.repeat!.max - 1) * ROW_STEP + 4 + ADD_H, q: undefined, shrink: false }; };
 const headed = (form: Template, f: Fr) => [...(form.texts ?? []), ...(form.shapes ?? []).filter(x => x.kind === "text")].some(t => t.frame.page === f.page && t.frame.x >= f.x && t.frame.x < f.x + f.w && Math.abs(t.frame.y - f.y) < 2);
 /** The first top at or below `top` where a w x h box at x clear of the other sections of the page fits; else the top of a new page. */
 function clearTop(form: Template, page: number, x: number, w: number, top: number, h: number): { page: number; top: number } {
@@ -93,9 +96,9 @@ const ownedBy = (id: string): Rule[] => [{ field: id, values: ["true"] }];
 // ---- 2. a soft card: "NN TITLE"
 /** The next card number: one more than the biggest two-digit number printed in a card's corner (the grey bold 7 pt ones this block and the design use). */
 const nextNum = (form: Template) => Math.max(0, ...(form.shapes ?? []).flatMap(x => (x.kind === "text" && x.bold && x.size === FS && /^\d{2}$/.test(x.text ?? "") ? [+x.text!] : []))) + 1;
-export function makeCard(form: Template, at: Pt, o: { full?: boolean; title?: string } = {}): Made {
+export function makeCard(form: Template, at: Pt, o: { full?: boolean; title?: string; room?: number } = {}): Made {
   const right = at.x > W / 2, x = o.full || !right ? 24 : 298, w = o.full ? 547 : right ? 273 : 268, h = 30, title = o.title?.trim() || "NEW CARD";
-  const c = clearTop(form, at.page, x, w, clamp(at.y, 60, H - 30), h), nn = String(nextNum(form)).padStart(2, "0"), si = form.sections.length;
+  const c = clearTop(form, at.page, x, w, clamp(at.y, 60, H - 30), h + (o.room ?? 0)), nn = String(nextNum(form)).padStart(2, "0"), si = form.sections.length;
   const sid = new Set((form.shapes ?? []).map(s => s.id));
   let id = `num_${nn}`, n = 2;
   while (sid.has(id)) id = `num_${nn}_${n++}`;
@@ -104,6 +107,25 @@ export function makeCard(form: Template, at: Pt, o: { full?: boolean; title?: st
     texts: [{ text: title, frame: { page: c.page, x: x + 15, y: r2(c.top - 0.6), w: Math.ceil(tw(title, true) + 2), h: 10.5, size: FS, bold: true } }],
     shapes: [{ id, kind: "text", text: nn, size: FS, bold: true, color: GREY, align: "left", frame: { page: c.page, x: x + 4, y: r2(c.top - 0.65), w: 16, h: 10 } }],
   };
+}
+
+// ---- 2b. palette items (#57): a single tick, and a card that repeats its rows
+/** One tick box with its name beside it (`label` on a flowing form). */
+export function makeCheck(form: Template, at: Pt, o: Opts = {}): Made {
+  const name = o.label || "Tick if it applies", s = slot(form, at, ROW, 999, false), used = new Set<string>();
+  const f: Field = { id: key(form, used, name), label: "", kind: "check", ask: name, ...(o.required ? { required: true } : {}), at: { x: s.x0, y: s.y + 1.5, w: 9.92 } };
+  return finish(s, ROW, { fields: [f], texts: [say(s, name, s.x0 + 15, s.y + 1.5)], auto: o.label ? [] : [f] });
+}
+/** A card with a repeating group: two Text columns, 1 row shown, up to 5 ("+ Add row" / "-"). The editor makes the room (setRepeat) and keeps `repeat` apart from the section. */
+export function makeTable(form: Template, at: Pt, o: Opts = {}): Made {
+  const max = 5, m = makeCard(form, at, { title: o.label?.trim() || "TABLE", room: (max - 1) * ROW_STEP + 40 }), used = new Set<string>(), cw = m.sections[0].frame!.w;
+  const { xs, cw: w } = repeatCols({ cols: [0, 1] }, cw - 2 * PAD);
+  const fields = ["Description", "Quantity"].map((label, i): Field => ({ id: key(form, used, label), label, kind: "text", max: 35, at: { x: r2(PAD + xs[i]), y: 13, w: r2(w) } }));
+  m.sections[0].fields.push(...fields);
+  m.sections[0].frame!.h = 44;
+  m.select = { si: m.select.si, id: fields[0].id };
+  m.repeat = { id: `rep_${fields[0].id}`.slice(0, 40), label: "Table", cols: fields.map(f => f.id), min: 1, max };
+  return m;
 }
 
 // ---- 3. label + field row
@@ -232,7 +254,7 @@ export function flowing(m: Made): { section?: Section; fields: Field[] } {
   const strip = (q: Field): Field => { const { at, spots, line, ...r } = q; if (!r.label && r.ask && !lead.has(q.id)) { r.label = r.ask; delete r.ask; } return r; }; // (a box with no printed label takes its Check-form name as its label)
   const [s0, s1] = m.sections;
   if (m.card && s1) return { section: { title: "Authorised Signature(s)", note: m.texts[0]?.text, signoff: true, fields: s0.fields.map(strip) }, fields: [] }; // ponytail: the S.V. circle and stamp line are the signoff section's own
-  if (m.card) return { section: { title: m.texts[0]?.text ?? "", fields: [], width: s0.frame!.w > 400 ? "full" : "half" }, fields: [] };
+  if (m.card) return { section: { title: m.texts[0]?.text ?? "", fields: s0.fields.map(strip), ...(m.repeat ? { repeat: m.repeat } : {}), width: s0.frame!.w > 400 ? "full" : "half" }, fields: [] };
   return { fields: (s0?.fields ?? []).map(strip) };
 }
 

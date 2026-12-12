@@ -687,7 +687,8 @@ function addSection(s: Section, at = sel ? sel.si + 1 : t().sections.length) {
 function addButton(si = sel?.si ?? t().sections.length - 1) {
   const s = t().sections[si];
   const next = (Object.keys(BUTTONS) as ButtonName[]).find(b => !s?.buttons?.includes(b));
-  if (!s || !next) return;
+  if (!s) return;
+  if (!next) return toast("This card has every button already.");
   edit(() => { (s.buttons ??= []).push(next); sel = { si }; });
 }
 
@@ -857,7 +858,7 @@ export function render(keepPanel = false) {
     b.title = b.disabled ? whyNot() : b.dataset.was;
   });
   const qrBtn = document.getElementById("cvQrBlock") as HTMLButtonElement | null; // (a form that flows has its own QR code page)
-  if (qrBtn) { qrBtn.dataset.was ??= qrBtn.title; qrBtn.disabled = !isFixed(t()); qrBtn.title = qrBtn.disabled ? "The QR code section is for forms placed by hand; this form has its own QR code page." : qrBtn.dataset.was; }
+  if (qrBtn) { qrBtn.dataset.was ??= qrBtn.title; qrBtn.disabled = !isFixed(t()) || !!t().qrBlock; qrBtn.title = !isFixed(t()) ? "The QR code is for forms placed by hand; this form has its own QR code page." : t().qrBlock ? "This form already has its QR code (one per form): select it on the page to move or delete it." : qrBtn.dataset.was; }
   if (!keepPanel) drawPanel(issues);
   else updateReviewCount(issues);
   if (codeOpen) { showCode(codeText()); markSelection(); }
@@ -913,28 +914,15 @@ function divider(name: string, pane: HTMLElement, label: string, min: number, ma
 let zoomPill: HTMLElement | undefined;
 function build() {
   const add = h("div", { className: "cv-pane", id: "cvAddPane", role: "tabpanel", "aria-labelledby": "cvTabAdd" },
-    h("p", { className: "cv-intro" }, "Add a question to the page."),
-    h("div", { className: "cv-kinds" }, ...(Object.keys(KINDS) as Kind[]).map(k => paletteItem(KINDS[k], glyph(k), () => newField(k), f => addField(f as Field), false, k === "text" ? "t" : k === "check" ? "c" : undefined))),
-    h("hr", { className: "cv-dvd" }),
-    h("div", { className: "cv-kinds" }, ...NEW_SECTIONS.map(([name, make]) => paletteItem(name, glyph(name), make, s => addSection(s as Section), true, name === "Signature section" ? "s" : undefined)), buttonItem(), qrTile()),
-    h("hr", { className: "cv-dvd" }),
-    ...softBlocks(),
-    h("hr", { className: "cv-dvd" }),
-    h("div", { className: "cv-gname", id: "cvDesignName" }, "Design"),
-    h("div", { className: "cv-kinds", id: "cvDesign", role: "group", "aria-labelledby": "cvDesignName" },
-      designTile("Image", "Add a picture (PNG or JPG) after the selected question. You can also drop or paste pictures on the page.", () => chooseImages(true, files => void addPictures(files))),
-      designTile("Heading", "Add a heading line. Or drag it onto the page.", () => { addBlock(newBlock("heading")); focusLabel(); }, () => newBlock("heading")),
-      designTile("Divider", "Add a thin line across the section. Or drag it onto the page.", () => addBlock(newBlock("divider")), () => newBlock("divider")),
-      designTile("Spacer", "Add blank space between questions. Or drag it onto the page.", () => addBlock(newBlock("spacer")), () => newBlock("spacer")),
-      designTile("Logo", "Header logo: a picture at the top of every page (PNG or JPG).", () => chooseImages(false, files => void setLogo(files[0]))),
-      shapeTile("Rectangle", "rect"), shapeTile("Ellipse", "ellipse"), shapeTile("Line", "line"), shapeTile("Text box", "text")),
+    h("p", { className: "cv-intro" }, "Add to the page."),
+    ...palette(),
     h("input", { type: "file", id: "cvImageIn", accept: "image/png,image/jpeg", hidden: true, "aria-label": "Choose a picture", onchange: () => {
       const files = [...(imageIn!.files ?? [])], done = imageDone;
       imageDone = undefined;
       imageIn!.value = "";
       if (files.length) done?.(files);
     } }),
-    h("p", { className: "cv-hint" }, "Drag onto a page, or click to add after the selected question."),
+    h("p", { className: "cv-hint" }, "Drag onto a page, or click to add where you are (in the selected card, after the selected question)."),
   );
   imageIn = add.querySelector<HTMLInputElement>("#cvImageIn")!;
   const layout = h("div", { className: "cv-pane", id: "cvLayoutPane", role: "tabpanel", "aria-labelledby": "cvTabLayout" },
@@ -1372,8 +1360,8 @@ function menuAt(el: HTMLElement, x: number, y: number) {
 }
 
 /** A Design tile: click adds it; a draggable one (`make`) can also be dragged onto the page. */
-function designTile(name: string, title: string, click: () => void, make?: () => Block) {
-  const b = h("button", { type: "button", className: "cv-kind", id: `cvDesign${name}`, title }, glyph(name), h("span", { className: "cv-cl" }, name));
+function designTile(name: string, title: string, click: () => void, make?: () => Block, label = name) {
+  const b = h("button", { type: "button", className: "cv-kind", id: `cvDesign${name}`, title }, glyph(name), h("span", { className: "cv-cl" }, label));
   if (make) b.onpointerdown = e => startDrag(e, b, { kind: "block", make }, name, click);
   else b.onclick = click;
   return h("div", { className: "cv-ct" }, b);
@@ -1381,7 +1369,7 @@ function designTile(name: string, title: string, click: () => void, make?: () =>
 
 /** The Button item: drop it on a section (or click it) to add a button row to that section. */
 function buttonItem() {
-  const b = h("button", { type: "button", className: "cv-kind", title: "Add a button (Check form, Reset form, Generate QR Code or Print Form) to a section. Drag it onto a section, or click it to add it to the selected one." }, glyph("Button"), h("span", { className: "cv-cl" }, "Button"));
+  const b = h("button", { type: "button", className: "cv-kind", id: "cvBtnTile", title: "Add an action button (Check form, Reset form, Generate QR Code or Print Form: the first one the card lacks) to a card. Drag it onto a card, or click it to add it to the selected one." }, glyph("Button"), h("span", { className: "cv-cl" }, "Action button"));
   b.setAttribute("data-needs-file", "section-buttons");
   b.onpointerdown = e => { if (!(b as HTMLButtonElement).disabled) startDrag(e, b, { kind: "button" }, "Button", () => addButton()); };
   return h("div", { className: "cv-ct" }, b);
@@ -1389,7 +1377,7 @@ function buttonItem() {
 
 /** The QR code section tile (a form placed by hand): click adds it on the last page (or a new page), a drop puts it at the pointer. One per form: adding again moves it. */
 function qrTile() {
-  const b = h("button", { type: "button", className: "cv-kind", id: "cvQrBlock", title: "Add the QR code section (the QR code and its Save and Print button), at a standard, large size. Or drag it onto the page. A form has one: adding it again moves it." }, glyph("QR code section"), h("span", { className: "cv-cl" }, "QR code section"));
+  const b = h("button", { type: "button", className: "cv-kind", id: "cvQrBlock", title: "Add the QR code (with its Save and Print button), at a standard, large size. Or drag it onto the page. A form has one." }, glyph("QR code section"), h("span", { className: "cv-cl" }, "QR code"));
   b.onpointerdown = e => startDrag(e, b, { kind: "newqr" }, "QR code section", () => addQrBlock());
   return h("div", { className: "cv-ct" }, b);
 }
@@ -1407,16 +1395,9 @@ function addQrBlock(at?: { page: number; x: number; y: number }) {
 function warnQrOver(fr: { page: number; x: number; y: number }) {
   if (laid?.sections.some(s => s.page === fr.page && fr.x < s.x + s.w && fr.x + QR_BLOCK.w > s.x && fr.y > s.y && fr.y - QR_BLOCK.h < s.y + s.h)) toast("The QR code section covers part of a section: move it to free space.");
 }
-function paletteItem(name: string, icon: SVGElement, make: () => Field | Section, add: (x: Field | Section) => void, needsFile = false, key?: string) {
-  const b = h("button", { type: "button", className: "cv-kind", title: `Add: ${name}. Or drag it onto the page.`, ...(needsFile ? { "data-needs-file": "section-new" } : {}) }, icon, h("span", { className: "cv-cl" }, name), key ? h("kbd", {}, key.toUpperCase()) : null);
-  b.onpointerdown = e => { if (!b.disabled) startDrag(e, b, { kind: "new", make }, name, () => add(make())); };
-  if (key) shortcuts.set(key, () => { if (!b.disabled) add(make()); });
-  return h("div", { className: "cv-ct" }, b); // the wrapper is the container the badge's width query asks
-}
-
 // ---- soft-cards blocks (src/blocks.ts): a block lands at the pointer (a drop), else where the user is (a click, as an added question does); the card grows to hold it
-let blockText: HTMLInputElement, blockSentence: HTMLInputElement, blockReq: HTMLInputElement;
-const blockOpts = (): blk.Opts => ({ ...blk.parseLabel(blockText.value), sentence: blockSentence.value, required: blockReq.checked });
+let blockText: HTMLInputElement, blockReq: HTMLInputElement;
+const blockOpts = (): blk.Opts => ({ ...blk.parseLabel(blockText.value), required: blockReq.checked });
 /** Adds a block made by `make` at `over` (a drop), else at a place found like a clicked-in question's (see spotFor; a card, or the free room on the page). */
 function addPiece(make: (at: blk.Pt) => blk.Made, over?: blk.Pt) {
   if (!laid) return;
@@ -1432,6 +1413,7 @@ function addPiece(make: (at: blk.Pt) => blk.Made, over?: blk.Pt) {
   edit(form => {
     blk.apply(form, m);
     if (m.into) growSection(form, form.sections[m.into.si], m.into.need);
+    if (m.repeat) setRepeat(form, m.select.si, m.repeat); // (a repeating table: makes the room under row 1)
     for (const f of m.auto) autoKey.add(f);
     sel = m.select;
   }, false, true);
@@ -1456,28 +1438,47 @@ function addFlowing(make: (at: blk.Pt) => blk.Made, over?: blk.Pt) {
   const id = sel?.id;
   if (id) { said(id); focusLabel(); }
 }
-/** The "Soft-cards blocks" group of the Add panel: the text boxes the blocks read, then one tile per block. */
-function softBlocks(): HTMLElement[] {
-  blockText = h("input", { type: "text", id: "cvBlkText", placeholder: "Label, or Label: option, option", "aria-label": "Label for the next block (strips and checklists: the options after a colon)" }) as HTMLInputElement;
-  blockSentence = h("input", { type: "text", id: "cvBlkSentence", placeholder: "Sentence, [ ] where a box goes", "aria-label": "Sentence for the sentence row, with [ ] where a box goes", value: blk.DEFAULT_SENTENCE }) as HTMLInputElement;
+/** The Add panel (#57): the label box, then 13 items in 3 groups. The old Soft-cards tiles (rows, line boxes, strips, sentence, document row, declaration) and the Bank use / Signature section tiles are
+ *  not shown; their makers stay in src/blocks.ts and several are reused behind these items. */
+function palette(): HTMLElement[] {
+  blockText = h("input", { type: "text", id: "cvBlkText", placeholder: "Label, or Label: option, option", "aria-label": "Label for the next item (a radio group: the options after a colon)" }) as HTMLInputElement;
   blockReq = h("input", { type: "checkbox", id: "cvBlkReq" }) as HTMLInputElement;
-  const tile = (name: string, icon: string, title: string, make: (at: blk.Pt) => blk.Made) => {
-    const b = h("button", { type: "button", className: "cv-kind", id: `cvBlk${name.replace(/\W+/g, "")}`, title: `${title} Click to add where you are, or drag it onto the page.` }, glyph(icon), h("span", { className: "cv-cl" }, name));
+  const tile = (name: string, icon: string, title: string, make: (at: blk.Pt) => blk.Made, key?: string) => {
+    const b = h("button", { type: "button", className: "cv-kind", id: `cvBlk${name.replace(/\W+/g, "")}`, title: `${title} Click to add where you are, or drag it onto the page.` }, glyph(icon), h("span", { className: "cv-cl" }, name), key ? h("kbd", {}, key.toUpperCase()) : null);
     b.onpointerdown = e => startDrag(e, b, { kind: "newblock", make }, name, () => addPiece(make));
+    if (key) shortcuts.set(key, () => addPiece(make));
     return h("div", { className: "cv-ct" }, b);
   };
-  const row = (k: blk.RowKind) => tile(`${blk.ROW_NAMES[k]} row`, k === "number" || k === "amount" ? "text" : k, `A label with a rounded box: ${blk.ROW_NAMES[k]}.`, at => blk.makeRow(t(), at, k, blockOpts()));
+  const lineTile = () => { // a line on a page placed by hand; a divider across the section on a form that flows
+    const b = h("button", { type: "button", className: "cv-kind", id: "cvDesignLineDivider", title: "A line on the page (a form placed by hand), or a divider across the section (a form that flows). Or drag it onto the page." }, glyph("Line"), h("span", { className: "cv-cl" }, "Line / Divider"));
+    b.onpointerdown = e => isFixed(t())
+      ? startDrag(e, b, { kind: "newshape", make: () => newShape("line") }, "Line", () => addShape(newShape("line")))
+      : startDrag(e, b, { kind: "block", make: () => newBlock("divider") }, "Divider", () => addBlock(newBlock("divider")));
+    return h("div", { className: "cv-ct" }, b);
+  };
+  const imageTile = () => { // a picture block on a form that flows (Shift: the header logo); a form placed by hand has no place for a picture in its pages, so the tile sets the header logo
+    const b = h("button", { type: "button", className: "cv-kind", id: "cvDesignImage", title: "A picture (PNG or JPG) after the selected question on a form that flows (Shift-click: use it as the header logo). A form placed by hand has no place in its pages for a picture: there the tile sets the header logo." }, glyph("Image"), h("span", { className: "cv-cl" }, "Image / Logo"));
+    b.onclick = e => chooseImages(false, files => void (isFixed(t()) || e.shiftKey ? setLogo(files[0]) : addPictures(files)));
+    return h("div", { className: "cv-ct" }, b);
+  };
+  const group = (id: string, name: string, ...tiles: HTMLElement[]) => [h("div", { className: "cv-gname", id: `${id}Name` }, name), h("div", { className: "cv-kinds", id, role: "group", "aria-labelledby": `${id}Name` }, ...tiles)];
+  const row = (name: string, k: blk.RowKind, title: string, key?: string) => tile(name, k, title, at => blk.makeRow(t(), at, k, blockOpts()), key);
   return [
-    h("div", { className: "cv-gname", id: "cvSoftName" }, "Soft-cards blocks"),
-    h("div", { className: "cv-blkin" }, blockText, h("label", {}, blockReq, " Mandatory *"), blockSentence),
-    h("div", { className: "cv-kinds", id: "cvSoft", role: "group", "aria-labelledby": "cvSoftName" },
-      tile("Half card", "Section", "A numbered half-width card (NN TITLE).", at => blk.makeCard(t(), at)), tile("Full card", "Section", "A numbered full-width card.", at => blk.makeCard(t(), at, { full: true })),
-      row("text"), row("number"), row("amount"), row("date"), row("select"),
-      ...([2, 3, 4] as const).map(n => tile(`${n}-line box`, "long", `A label over a ${n}-line rounded box (keys name, name_2, ...).`, at => blk.makeStack(t(), at, n, blockOpts()))),
-      tile("Pick-one strip", "radio", "A label with pick-one options in a line.", at => blk.makeStrip(t(), at, false, blockOpts())), tile("Tick-any strip", "checks", "A label with tick-any options in a line.", at => blk.makeStrip(t(), at, true, blockOpts())),
-      tile("Sentence row", "Text box", "A sentence with small boxes where [ ] is.", at => blk.makeSentence(t(), at, blockOpts())),
-      tile("Document row", "check", "A tick box with a bold name; ticking it opens and requires the options beside it.", at => blk.makeChecklist(t(), at, blockOpts())),
-      tile("Declaration + signature", "Signature section", "The declaration, name line, S.V. circle and stamp line.", at => blk.makeSignoff(t(), at))),
+    h("div", { className: "cv-blkin" }, blockText, h("label", {}, blockReq, " Mandatory *")),
+    ...group("cvPalContainers", "Containers",
+      tile("Soft card", "Section", "A numbered half-width card (NN TITLE); Properties makes it Half or Full.", at => blk.makeCard(t(), at)),
+      tile("Repeating table", "table", "A card with two columns and rows the customer can add (1 to 5, \"+ Add row\" and \"-\").", at => blk.makeTable(t(), at, blockOpts()))),
+    h("hr", { className: "cv-dvd" }),
+    ...group("cvPalFields", "Form fields",
+      row("Text input", "text", "A label with a rounded box.", "t"), row("Dropdown", "select", "A label with a drop-down (options after a colon in the label box)."), row("Date picker", "date", "A label with a date box."),
+      tile("Checkbox", "check", "One tick box with its name.", at => blk.makeCheck(t(), at, blockOpts()), "c"),
+      tile("Radio group", "radio", "A label with pick-one options in a line (options after a colon in the label box).", at => blk.makeStrip(t(), at, false, blockOpts())),
+      buttonItem()),
+    h("hr", { className: "cv-dvd" }),
+    ...group("cvPalLayout", "Layout & elements",
+      designTile("Heading", "Text or a heading: printed text on a form placed by hand, a heading line in a section on a form that flows. Or drag it onto the page.", () => { addBlock(newBlock("heading")); focusLabel(); }, () => newBlock("heading"), "Text / Heading"),
+      lineTile(), shapeTile("Rectangle", "rect", "Shape"),
+      imageTile(), qrTile()),
   ];
 }
 
@@ -1503,6 +1504,7 @@ function glyph(kind: string): SVGElement {
     Ellipse: '<ellipse cx="10" cy="10" rx="7.5" ry="5.5"/>',
     Line: '<path d="M3 16L17 4"/>',
     "Text box": '<rect x="1.5" y="3.5" width="17" height="13" stroke-dasharray="2 1.5"/><path d="M6 7.5h8M10 7.5v6.5"/>',
+    table: '<rect x="1.5" y="3" width="17" height="14"/><path d="M1.5 7h17M1.5 11h17M1.5 14h17M9 7v10"/>',
     "QR code section": '<rect x="2" y="2" width="6" height="6"/><rect x="12" y="2" width="6" height="6"/><rect x="2" y="12" width="6" height="6"/><path d="M12 12h2v2h-2zM16 12h2v2M12 16h2v2h4v-2"/>',
     Logo: '<rect x="1.5" y="3" width="17" height="14"/><rect x="3.5" y="5" width="5" height="3" fill="currentColor"/><path d="M11 6h5M11 8h3"/>',
     "Signature section": '<path d="M2 14c2-5 3-5 4 0s2 0 3-2 2 2 3 2M2 16.5h9"/><rect x="13" y="9" width="5.5" height="8" stroke-dasharray="1.5 1.2"/>',
@@ -3351,6 +3353,17 @@ function blockPanel(b: Block, si: number): Node[] {
   ];
 }
 
+/** A card placed by hand: Half or Full width (a half card sits at the left or right of the page; Full starts at the left; its printed title and number move with it). */
+function cardSize(s: Section, si: number): Node {
+  const full = s.frame!.w > 400;
+  return group("Card size", segmented("Width", [["Half", 0], ["Full", 1]] as [string, number][], full ? 1 : 0, v => edit(f => {
+    const fr = f.sections[si].frame!, to = v ? { x: 24, w: 547 } : { x: fr.x > W / 2 ? 298 : 24, w: fr.x > W / 2 ? 273 : 268 }, dx = to.x - fr.x;
+    const inside = (g: { page: number; x: number; y: number; h: number }) => g.page === fr.page && g.x >= fr.x - 1 && g.x < fr.x + fr.w && g.y <= fr.y + 1 && g.y - g.h >= fr.y - fr.h - 1;
+    if (dx) { for (const x of f.texts ?? []) if (inside(x.frame)) x.frame.x += dx; for (const x of f.shapes ?? []) if (inside(x.frame)) x.frame.x += dx; }
+    fr.x = to.x; fr.w = to.w;
+  }), "Half is 268 or 273 points wide, Full 547. Move other cards if they are in the way.", isLocked({ si })));
+}
+
 function sectionPanel(s: Section, si: number): Node[] {
   const kind = s.signoff ? "sign" : s.bankOnly ? "bank" : "plain";
   const onPage = laid?.sections.find(x => x.si === si)?.page;
@@ -3370,6 +3383,7 @@ function sectionPanel(s: Section, si: number): Node[] {
       h("button", { type: "button", className: "cv-small", onclick: () => backSection(si) }, host.country!()!.base ? "Back to lc-form" : "Back to All"))] : []),
     styleGroup(si),
     profileGroup({ scope: "section", o: s }),
+    ...(isFixed(t()) && s.frame && !s.signoff && !s.ellipse ? [cardSize(s, si)] : []),
     isFixed(t()) ? placeGroup() : group("Position and size",
       ...(isLocked({ si }) ? [h("p", { className: "cv-locknote" }, "Locked: unlock it (outline or toolbar) to change its width, height or place.")] : []),
       segmented("Width", SPANS, secSpan(s), v => edit(() => setSecSpan(s, v)),
@@ -3571,9 +3585,9 @@ const SHAPE_NAME: Record<ShapeKind, string> = { rect: "Rectangle", round: "Round
 const shapeName = (s: PageShape) => (s.kind === "text" && s.text ? `Text: ${s.text.length > 18 ? `${s.text.slice(0, 17)}…` : s.text}` : SHAPE_NAME[s.kind]);
 const newShape = (kind: ShapeKind): PageShape => ({ id: "", kind, frame: kind === "line" ? { page: 0, x: 0, y: 0, w: 120, h: 0 } : kind === "text" ? { page: 0, x: 0, y: 0, w: 160, h: 40 } : { page: 0, x: 0, y: 0, w: kind === "ellipse" ? 100 : 120, h: 60 },
   ...(kind === "text" ? { text: "Text", size: 12, color: "#000000" } : { stroke: "#000000", sw: 1 }) });
-function shapeTile(name: string, kind: ShapeKind) {
+function shapeTile(name: string, kind: ShapeKind, label = name) {
   const click = () => addShape(newShape(kind));
-  const b = h("button", { type: "button", className: "cv-kind", id: `cvDesign${name.replace(/ /g, "")}`, title: `Add a ${name.toLowerCase()} to the page. Or drag it onto the page.` }, glyph(name), h("span", { className: "cv-cl" }, name));
+  const b = h("button", { type: "button", className: "cv-kind", id: `cvDesign${name.replace(/ /g, "")}`, title: `Add a ${label.toLowerCase()} to the page${kind === "rect" ? " (Properties: Rectangle, Rounded or Ellipse)" : ""}. Or drag it onto the page.` }, glyph(name), h("span", { className: "cv-cl" }, label));
   b.onpointerdown = e => startDrag(e, b, { kind: "newshape", make: () => newShape(kind) }, name, click);
   return h("div", { className: "cv-ct" }, b);
 }

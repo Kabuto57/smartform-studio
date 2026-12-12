@@ -102,7 +102,7 @@ Test: `npm test` (Node's built-in runner, `tests/qr-pack.test.mjs`; no dependenc
 
 ### Repeating rows (issue #38): "+ Add row" and "-" like the old bank forms' repeating subforms
 
-A section can hold a **repeating group** (`Section.repeat`, type `Repeat` in `src/model.ts`): up to 8 columns (Text, Date or Drop-down questions: label, mandatory, format ...), `min` rows (1 or more) shown at the start, `max` rows at most (20), the captions of the two buttons (default `+ Add row` and `-`, 8 characters at most when you change them). The editor's Add panel has a "Repeating rows" tile (Description and Quantity, 1 to 5 rows); the selected group's properties edit the rows, the columns and the captions.
+A section can hold a **repeating group** (`Section.repeat`, type `Repeat` in `src/model.ts`): up to 8 columns (Text, Date or Drop-down questions: label, mandatory, format ...), `min` rows (1 or more) shown at the start, `max` rows at most (20), the captions of the two buttons (default `+ Add row` and `-`, 8 characters at most when you change them). The editor's Add panel has a "Repeating table" tile (a card with Description and Quantity, 1 to 5 rows); the selected group's properties edit the rows, the columns and the captions.
 
 - **How it works.** AcroForm cannot add rows to a page, so the PDF draws `max` rows and hides the ones past `min` until "+ Add row" is pressed. `src/repeat.ts` `expandRepeat()` turns the group into ordinary questions **before** `layout()` and `rulesTable()` (a form with no group is returned as it is, so every other form builds byte for byte as before): row r of column `c` is the question `<c>_<r>` (row 1 is `<c>_1`), the rows past `min` have a `showIf` rule on a hidden counter `<group>_rows` (`"1"` .. `"max"`). Required, formats, minimum length, currency decimals and the like apply only to the rows shown; Check form ignores a hidden row (the engine clears and skips a question whose `showIf` does not hold).
 - **In the editor** (Design step), each column is one question: click its header or row 1 to select it and edit its label, Properties and Rules & checks; rows 2 and up are copies and are not clickable on their own.
@@ -522,20 +522,23 @@ Settable per question (inspector group **Box**: Rounded on/off, radius, fill, bo
 
 A change that intends to alter a form's output must update its golden file in the same commit: run `GOLDEN_UPDATE=1 npm test` (it rewrites `tests/golden/` and prints which forms and parts changed), check the list is what you meant, and commit the files. Today's date is frozen inside the test, so the hashes do not change from day to day. `GOLDEN_SRC=<folder>` builds from another copy of the project against these snapshots.
 
-## Soft-cards blocks (Add panel, group "Soft-cards blocks")
+## Add panel (issue #57)
 
-Building blocks to make the compact soft-cards LC from a blank page. They work on both form types: on a form placed by hand (logic in `src/blocks.ts`; the Add panel and the drop hook are in `src/editor.ts`). Pick **Blank soft-cards form** in the form picker for the starting page (compact design's profile, header, small Check / Reset buttons, Date box, QR block on page 2).
+The left **Add** tab shows 13 items in three groups, above them the label box ("Label, or Label: option, option", for a Dropdown or Radio group the options after a colon) and a **Mandatory \*** tick; both feed the next item. Each item works by click (placed where you are: in the selected card, after the selected question, else the free room on the page in view; like an added question) and by drag (placed at the drop point; the card under the pointer takes it). The new item is selected. Logic in `src/blocks.ts` (the makers; `blocks.flowing` drops the hand positions on a flowing form); the panel and drop hook are in `src/editor.ts` (`palette`, `addPiece`, `addFlowing`).
 
-On a **flowing** form (e.g. the Validation test form) the same questions, kinds and rules are made but positions come from the layout (`blocks.flowing` drops `at`, `spots`, the line look and the printed card texts). A card tile adds a new section after the selected one (Half card = 6 of 12 columns, Full card = 12; the title is the section title). Any other tile puts its questions into the selected section, after the selected question (a drop: the section under the pointer, after the question above it), else at the end of the last section on the page in view, and selects the first new question. A box with no printed label (sentence boxes, the document row's tick box) takes its Check-form name as its label; Declaration + signature becomes a Signature section (the declaration as its note).
+| Group | Item | Makes |
+| --- | --- | --- |
+| Containers | Soft card | numbered half-width card "NN TITLE" (compact design's sizes). Properties: **Card size** Half / Full (a form placed by hand; on a flowing form the section's Width) |
+| | Repeating table | a card with a repeating group (`Section.repeat`): 2 Text columns, 1 row shown, up to 5, "+ Add row" / "-" (rows and captions in Properties) |
+| Form fields | Text input / Dropdown / Date picker | label left, rounded box right (drop right of another row to sit beside it); Dropdown options from the label box |
+| | Checkbox | one tick box with its name (the name is the label on a flowing form) |
+| | Radio group | label plus pick-one options on one line |
+| | Action button | the first of Check form / Reset form / Generate QR Code / Print Form the card lacks (drop on a card, or click with a card selected) |
+| Layout & elements | Text / Heading | printed text on a form placed by hand; a heading line on a flowing form |
+| | Line / Divider | a line (page item) on a form placed by hand; a divider across the section on a flowing form |
+| | Shape | a rectangle page item (any form); Properties switches it to Rounded or Ellipse |
+| | Image / Logo | a flowing form: a picture after the selected question (Shift-click: the header logo); a form placed by hand has no place for a picture in its pages, so it sets the header logo |
+| | QR code | the QR code section (forms placed by hand; one per form: the tile is off, with a tooltip, once the form has one, and on a flowing form, which has its own QR page) |
 
-Each tile works by click (placed where you are, like an added question) and by drag (placed at the drop point; the card under the pointer takes it, else a card is made around it). Type a label in the box above the tiles first if you like ("Mandatory" ticks it as required; for strips and the document row, `Label: option, option` sets the options).
+Not in the panel any more (but the makers live on in `src/blocks.ts`, tested by `tests/blocks-flow.test.mjs`, and are reused or waiting for the Properties variants of phase 4): the Soft-cards blocks Text / Whole number / Currency amount / Date / Drop-down rows, 2 / 3 / 4-line boxes, Pick-one and Tick-any strips, Sentence row, Document row, Declaration + signature, and the Bank use / Signature section tiles. **Blank soft-cards form** in the form picker still gives the starting page (compact design's profile, header, small Check / Reset buttons, Date box, QR block on page 2).
 
-| Tile | Makes |
-| --- | --- |
-| Half card / Full card | numbered card "NN TITLE" (number = next free; both editable) |
-| Text / Whole number / Currency amount / Date / Drop-down row | label left, rounded box right; drop right of another row to sit beside it (the left one narrows) |
-| 2 / 3 / 4-line box | a label over a rounded box of lines; keys `key`, `key_2`, ... |
-| Pick-one strip / Tick-any strip | label plus choices on one line |
-| Sentence row | the sentence box beside the tiles, `[ ]` = a small box |
-| Document row | master tick box, bold name; ticking it opens and requires the options and details (activeIf + requiredIf) |
-| Declaration + signature | UCP 600 text, name line, S.V. ellipse, stamp line |
