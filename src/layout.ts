@@ -1085,7 +1085,8 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
       for (const [side, [x1, y1, x2, y2]] of Object.entries({ t: [x, top, x + f.w, top], r: [x + f.w, top, x + f.w, top - h], b: [x, top - h, x + f.w, top - h], l: [x, top, x, top - h] }))
         if (f.edges?.includes(side)) ln(x1, y1, x2, y2, 0.6, ST.border ?? INK);
       let ty = top - 1;
-      if (s.title) { txt(safe(s.title), x + 2, ty - size, size, true, headInk(page, x, top)); ty -= size * 1.25; }
+      if (s.headed) ty = top - s.headed; // (the heading is printed as page items: the note starts under it)
+      else if (s.title) { txt(safe(s.title), x + 2, ty - size, size, true, headInk(page, x, top)); ty -= size * 1.25; }
       if (s.note) drawWords(s.note, f, s.showIf, s.move, si, x, ty);
       if (s.repeatOf) repeatCounter(s.repeatOf, x + 2, top - 2); // (its boxes are in `s.fields`, each with its `at`; row r sits r - 1 steps under row 1)
       const column = new Map<number, number>(); // labels beside their boxes line up: the widest label of the questions that start at the same left edge
@@ -1096,7 +1097,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
       for (const q of s.fields) {
         const at = q.at;
         if (!at) continue;
-        const ax = x + at.x, ay = top - at.y + moved(q.move) - ((q.row ?? 1) - 1) * ROW_STEP, aw = at.w;
+        const ax = x + at.x, ay = top - at.y + moved(q.move) - ((q.row ?? 1) - 1) * (s.repeatOf?.step ?? ROW_STEP), aw = at.w;
         const lab0 = safe(q.label), lab = q.row && q.row > 1 ? "" : lab0, own = lab0 ? width(lab0, FS) + 3 + (starFor(q) ? 7 : 0) : 0, /* (a row past the first draws no words but keeps their room, so its boxes line up with row 1's) */ lw = at.lab ? at.lab : own && own + 24 <= aw ? Math.min(aw - 24, Math.max(own, column.get(Math.round(at.x)) ?? 0)) : own;
         const drawLab = (lx: number, base: number) => { if (lab) { if (q.showIf?.length) labBox(q, 0, lab, lx, base, FS); else txt(lab, lx, base, FS); } if (lab && starFor(q)) txt("*", lx + width(lab, FS) + 1.5, base, 7.5, true, RED); };
         let bottom = ay - BOXH;

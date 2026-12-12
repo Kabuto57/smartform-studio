@@ -126,6 +126,7 @@ export interface Section {
   style?: Style;       // this section's own header colours and spacing (see Style)
   look?: Profile;      // this section's overrides of the form's style profile (its container and answer boxes), by key; absent keys follow the profile
   repeat?: Repeat;     // a repeating group of rows after the section's own questions (see Repeat); src/repeat.ts turns it into ordinary questions before layout and rules
+  headed?: number;     // a hand-placed card whose heading is printed as page items (Convert to freeform): the title is kept as the card's name but not drawn, and its note starts this many points under the top
   repeatOf?: RepeatOf; // made by src/repeat.ts (never saved): the group this section's row questions were made from
 }
 
@@ -376,7 +377,7 @@ export const isActive = (f: Field, answers: Values) => {
 /** A repeating line ("Customer can add more rows"): the section's own questions `cols` (their ids, in the section's order) are row 1; AcroForm cannot add rows to a page, so `max` rows are drawn and the ones past `min`
  *  are hidden until "+ Add row" is pressed. src/repeat.ts makes row r's question from column c with the id `<c>` (row 1: the question itself, so its answers and QR key stay) or `<c>_<r>` (the QR code's keys:
  *  key, key_2 ...), and a hidden counter `<id>_rows` (the number of rows shown). The QR code carries the shown rows' keys and `<id>_rows`. */
-export interface Repeat { id: string; label: string; cols: string[]; min: number; max: number; add?: string; remove?: string }
+export interface Repeat { id: string; label: string; cols: string[]; min: number; max: number; add?: string; remove?: string; step?: number } // step: a hand-placed group's row spacing in points (default ROW_STEP; Convert to freeform keeps the flowing table's)
 /** A group as expandRepeat resolves it (made, never saved): the column questions themselves, where a flowing section draws the table (after this many of the section's other questions), and where the
  *  buttons sit in a hand-placed one (x from the section's left edge). */
 export interface RepeatOf extends Omit<Repeat, "cols"> { cols: Field[]; before: number; bx: number }

@@ -5,6 +5,7 @@
 // autoTidy(form, si, heights): re-flows one hand-placed card's questions into rows on its 12-column grid.
 import { layout, isFixed, W, H, M, PAD, COLUMNS, COLUMN_GAP, BOX_PAD_X, PROFILE_CLASSIC, headerSizes, titleLead, titleDrop, titleWidth, noteLead, ruleY, width, wrap, safe, type Laid } from "./layout";
 import type { Field, PageShape, Section, Spot, Template, TextItem } from "./model";
+import { rowId, ROW_STEP } from "./repeat";
 
 /** Why this form cannot be converted (undefined: it can). */
 export function whyNotConvert(form: Template): string | undefined {
@@ -28,12 +29,14 @@ const half = (n: number) => Math.round(n * 2) / 2;
 
 /** Each question's widget rectangles in a laid form, by field name. */
 const rectsOf = (laid: Laid) => new Map(laid.fields.map(f => [f.name, f.widgets.map(w => w.rect as Rect)] as const));
+const hex = (c: readonly number[]) => "#" + c.map(v => Math.round(v * 255).toString(16).padStart(2, "0")).join("");
+const TOP_PAD = 4; // (layout.ts: the room under a flowed card's heading)
 
 export function convertToFreeform(form: Template): Template {
   const why = whyNotConvert(form);
   if (why) throw new Error(why);
   const c: Template = structuredClone(form);
-  const laid = layout(form, {}), want = rectsOf(laid);
+  const laid = layout(form, {}), want = rectsOf(laid), SEEN = ["text", "long", "date", "select", "check"];
   const pages = laid.lastQuestionPage + 1;
   const TD = (PROFILE_CLASSIC.tickSize - 8) / 2;
   const texts: TextItem[] = [], shapes: PageShape[] = [...(c.shapes ?? [])];
@@ -55,12 +58,40 @@ export function convertToFreeform(form: Template): Template {
         texts.push({ text: bl.text, frame: { page: at.page, x: half(x - 2), y: half(at.y + at.h + 1), w: Math.ceil(tw + 8), h: Math.ceil(size * 1.25), size, bold: true } });
       } else if (bl.type === "divider") shapes.push({ id: `rule-${bl.id}`.slice(0, 60), kind: "line", frame: { page: at.page, x: half(at.x), y: half(at.y + 3), w: half(at.w), h: 0 }, stroke: "#bfbfbf", sw: bl.weight ?? 0.5 });
     }
+    // the card's heading as page items (the chip with its number, the title, the band, the rule under it): the hand-placed renderer's own plain title would look different
+    const pg = laid.pages[b.page], rule = pg.find(x => x.t === "line" && Math.abs(x.y1 - x.y2) < 0.01 && Math.abs(x.x1 - b.x) < 0.5 && Math.abs(x.x2 - (b.x + b.w)) < 0.5 && top - x.y1 > 8 && top - x.y1 < 40);
+    if (rule && rule.t === "line") {
+      const hh = top - rule.y1;
+      let k = 0;
+      for (const x of pg) {
+        const id = `head-${si + 1}-${++k}`;
+        if (x.t === "text" && x.x >= b.x - 0.5 && x.x <= b.x + b.w && x.y >= top - hh - 2 && x.y <= top) shapes.push({ id, kind: "text", frame: { page: b.page, x: half(x.x - 2), y: half(x.y + 2 + 0.85 * x.size), w: Math.ceil(width(x.s, x.size, x.bold) + (x.ls ?? 0) * x.s.length + 8), h: Math.ceil(x.size * 1.2 + 4) }, text: x.s, size: x.size, bold: x.bold, color: hex(x.color) });
+        else if (x.t === "rect" && x.x >= b.x - 0.5 && x.x + x.w <= b.x + b.w + 0.5 && x.y >= top - hh - 0.5 && x.y + x.h <= top + 0.5 && x.fill && !x.border) shapes.push({ id, kind: x.r ? "round" : "rect", frame: { page: b.page, x: half(x.x), y: half(x.y + x.h), w: half(x.w), h: half(x.h) }, fill: hex(x.fill), sw: 0, ...(x.r ? { r: x.r } : {}) });
+      }
+      shapes.push({ id: `head-${si + 1}-rule`, kind: "line", frame: { page: b.page, x: half(b.x), y: half(rule.y1), w: half(b.w), h: 0 }, stroke: hex(rule.color), sw: rule.w });
+      s.headed = half(hh + TOP_PAD);
+    }
     // each question: where it sits (page coordinates first, then relative to the card's top left)
     for (const q of s.fields) {
       const qb = laid.questions.find(x => x.id === q.id);
       if (!qb) continue; // (a question that is not drawn: nothing to place)
-      const r = want.get(q.id)?.[0];
+      const r0 = want.get(q.id)?.[0], limit = b.x + b.w - PAD;
+      const r = r0 && SEEN.includes(q.kind) && r0[2] > limit ? [r0[0], r0[1], Math.max(r0[0] + 20, limit), r0[3]] as Rect : r0; // (a box must stay inside its card: the flowing "Amount in words" runs past it)
+      if (r && r !== r0) want.set(q.id, [r, ...(want.get(q.id) ?? []).slice(1)]);
       delete q.half; delete q.cols; delete q.box; delete q.beside; delete q.height;
+      if (q.showIf?.length && SEEN.includes(q.kind) && q.label.trim()) { // flowing prints this label always; hand-placed hides it with the question, so it is printed words and the question's own label is switched off (Show label off: the name stays as `ask`)
+        const ink = laid.pages[qb.page].filter(x => x.t === "text" && !x.hint && x.x >= qb.x - 1 && x.x <= qb.x + qb.w + 1 && x.y >= qb.y - 1 && x.y <= qb.y + qb.h + 1);
+        if (ink.length) {
+          for (const x of ink) if (x.t === "text") {
+            if (x.s === "*") shapes.push({ id: `lab-${q.id}`.slice(0, 55) + "-star", kind: "text", frame: { page: qb.page, x: half(x.x - 2), y: half(x.y + 2 + 0.85 * x.size), w: Math.ceil(width("*", x.size, true) + 8), h: Math.ceil(x.size * 1.2 + 4) }, text: "*", size: x.size, bold: true, color: hex(x.color) });
+            else texts.push({ text: x.s, frame: { page: qb.page, x: half(x.x - 2), y: half(x.y + 1 + x.size), w: Math.ceil(width(x.s, x.size, x.bold) + 8), h: Math.ceil(x.size * 1.3), size: x.size, bold: x.bold } });
+          }
+          const had = q.ask !== undefined;
+          q.ask ??= q.label;
+          q.was = { label: q.label, made: !had };
+          q.label = "";
+        }
+      }
       const ax = qb.x - b.x, ay = top - (qb.y + qb.h);
       if (q.kind === "check") {
         if (r) q.at = { x: r[0] - b.x, y: top - r[1] - 8.5, w: qb.w };
@@ -79,6 +110,11 @@ export function convertToFreeform(form: Template): Template {
       }
     }
   });
+
+  for (const s of c.sections) { // a repeating group keeps the flowing table's row spacing
+    const g = s.repeat, r1 = g && want.get(g.cols[0])?.[0], r2 = g && g.max > 1 ? want.get(rowId(g.cols[0], 2))?.[0] : undefined;
+    if (g && r1 && r2 && Math.abs(r1[1] - r2[1] - ROW_STEP) > 0.25) g.step = half(r1[1] - r2[1]);
+  }
 
   // the printed header and footers (a hand-placed form draws none of them itself)
   const z = headerSizes(c.sizes), issuer = safe(c.issuer).toUpperCase(), lg = laid.logo;

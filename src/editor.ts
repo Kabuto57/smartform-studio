@@ -482,7 +482,7 @@ function setBelow(f: Template, s: Section, copies: Field[]) {
 function setRepeat(f: Template, si: number, g: Repeat | undefined) {
   const s = f.sections[si], old = s.repeat;
   const move = (r: Repeat, sign: 1 | -1) => {
-    const cols = s.fields.filter(q => r.cols.includes(q.id) && q.at), a = s.frame, dy = sign * (r.max - 1) * ROW_STEP;
+    const cols = s.fields.filter(q => r.cols.includes(q.id) && q.at), a = s.frame, dy = sign * (r.max - 1) * (r.step ?? ROW_STEP);
     if (!a || !cols.length || !dy) return;
     const top = Math.min(...cols.map(q => q.at!.y));
     for (const q of s.fields) if (q.at && !r.cols.includes(q.id) && q.at.y > top + 6) q.at.y = half(q.at.y + dy);
@@ -928,6 +928,7 @@ function build() {
   imageIn = add.querySelector<HTMLInputElement>("#cvImageIn")!;
   const layout = h("div", { className: "cv-pane", id: "cvLayoutPane", role: "tabpanel", "aria-labelledby": "cvTabLayout" },
     h("div", { className: "cv-sbox" }, searchIcon(), h("input", { id: "cvSearch", type: "search", "aria-label": "Search questions", placeholder: "Search questions", autocomplete: "off", oninput: (e: Event) => { outlineQ = (e.target as HTMLInputElement).value; drawOutline(); } }), h("kbd", {}, "/")),
+    h("div", { className: "cv-convert", id: "cvLayoutConvert" }),
     h("ol", { className: "cv-outline", id: "cvOutline" }),
     h("div", { className: "cv-emp", id: "cvOutlineEmpty", hidden: true }),
   );
@@ -2877,6 +2878,7 @@ function drawOutline() {
     ...gone.map(p => h("div", { className: "cv-row item deleted", "data-part": p }, h("span", { className: "cv-name" }, `${DELETED_NAMES[p]} (deleted) — `), h("button", { type: "button", className: "cv-small", disabled: off("form-header"), "aria-label": `Restore ${DELETED_NAMES[p]}`, onclick: () => restoreHead(p) }, "Restore"))))] : [];
   const layers = layersList(q);
   document.getElementById("cvOutline")!.replaceChildren(...logo, ...deleted, ...pages, ...layers);
+  document.getElementById("cvLayoutConvert")?.replaceChildren(convertButton(true));
   const none = document.getElementById("cvOutlineEmpty")!;
   none.hidden = !q || pages.length > 0 || logo.length > 0 || deleted.length > 0 || layers.length > 0;
   none.replaceChildren(h("b", {}, `No questions match “${outlineQ.trim()}”`), "Search by wording, key or number, for example 3.1, or type if: for the questions with a rule.");
@@ -3075,11 +3077,11 @@ function formGroup(): Node {
   );
 }
 /** "Convert to freeform" (src/convert.ts): a laid-out design form becomes a hand-placed one, boxes where they are now. One way (Undo works); not for the stock smart forms or a country version. */
-function convertButton(): Node {
+function convertButton(inLayout = false): Node {
   const f = t(), why = host.country?.() ? "Not in a country version: change lc-form's form file." : whyNotConvert(f);
-  if (isFixed(f)) return h("p", { className: "cv-lead" }, "This form is placed by hand.");
+  if (isFixed(f)) return inLayout ? h("span", {}) : h("p", { className: "cv-lead" }, "This form is placed by hand.");
   return h("div", { className: "cv-field" },
-    h("button", { type: "button", className: "cv-small", id: "cvConvert", ...(why ? { disabled: true } : {}), title: why ?? "Fix every section and question where it is now, so each can be dragged and resized.", onclick: () => {
+    h("button", { type: "button", className: "cv-small", id: inLayout ? "cvConvertLayout" : "cvConvert", ...(why ? { disabled: true } : {}), title: why ?? "Fix every section and question where it is now, so each can be dragged and resized.", onclick: () => {
       if (!confirm("Convert to freeform?\n\nEvery card and box is fixed where it is now, so you can drag and resize each one. The form no longer re-flows when you add or change questions, and there is no way back except Undo. Questions, rules and the QR code are not changed.")) return;
       try { const c = convertToFreeform(t()); edit(form => { const o = form as unknown as Record<string, unknown>; for (const k of Object.keys(o)) delete o[k]; Object.assign(o, c); }); sel = undefined; toast("Converted: every card and box can now be dragged. Undo puts the flowing layout back."); }
       catch (e) { toast((e as Error).message); }

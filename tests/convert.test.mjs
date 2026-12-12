@@ -13,6 +13,8 @@ const load = async () => ({ ...(await server.ssrLoadModule("/src/storage.ts")), 
   ...(await server.ssrLoadModule("/src/samples.ts")), ...(await server.ssrLoadModule("/src/fill.ts")), ...(await server.ssrLoadModule("/src/repeat.ts")), ...(await server.ssrLoadModule("/src/model.ts")) });
 const LAYOUT_ONLY = ["at", "spots", "half", "cols", "box", "beside", "height"];
 const strip = f => Object.fromEntries(Object.entries(f).filter(([k]) => !LAYOUT_ONLY.includes(k)));
+/** A converted question with its label put back (a showIf question's label is printed words and its own label is switched off, wording kept as `ask`). */
+const unhide = f => { const q = strip(f); if (q.was) { q.label = q.was.label; if (q.was.made) delete q.ask; delete q.was; } return q; };
 const FLEX = new Set(); // questions whose rectangle may differ by more than 1 pt, with the reason (filled in below, asserted exactly)
 const rect = (laid, name) => laid.fields.find(f => f.name === name)?.widgets.map(w => w.rect);
 
@@ -28,11 +30,13 @@ test("convert: every question's id, rules, options, defaults and repeat config a
   let n = 0;
   flat.sections.forEach((s, si) => {
     const c = conv.sections[si];
-    assert.deepEqual(c.fields.map(strip), s.fields.map(strip), `section ${si} questions`);
-    for (const k of ["title", "note", "repeat", "look", "style", "showIf", "bankOnly"]) assert.deepEqual(c[k], s[k], `section ${si} ${k}`);
+    assert.deepEqual(c.fields.map(unhide), s.fields.map(strip), `section ${si} questions`);
+    for (const k of ["title", "note", "look", "style", "showIf", "bankOnly"]) assert.deepEqual(c[k], s[k], `section ${si} ${k}`);
+    assert.deepEqual(c.repeat && { ...c.repeat, step: undefined }, s.repeat && { ...s.repeat, step: undefined }, `section ${si} repeat (only the row spacing `+"`step`"+` is new)`);
     for (const q of c.fields) { n++; assert.ok(q.at, `${q.id} has a place`); }
   });
   assert.ok(n >= 60, `collected ${n} questions`);
+  assert.ok(conv.sections.some(s => s.headed > 0), "the cards keep a printed heading");
   for (const k of ["title", "note", "issuer", "formCode", "checks", "profile", "theme", "payloadKeys", "qrFormat", "checkValue"]) assert.deepEqual(conv[k], flat[k], k);
 });
 
@@ -76,9 +80,44 @@ test("convert: each question's widget rectangle moves by 1 pt at most (rows past
       if (!repeatRows.has(f.name)) worst.push(d);
     });
   }
+  const pw = (n, l) => l.fields.find(f => f.name === n).widgets[0].rect;
+  assert.ok(pw("pf_words", before)[2] > pw("pf_words", after)[2], "pf_words (Amount in words) ran past its card when flowing; it is cut back to the card");
   console.log(`widgets compared: ${checked}; worst (rows past the first excluded) ${Math.max(...worst).toFixed(2)} pt; over 1 pt: ${over.length}\n` + over.map(o => `  ${o.name} ${o.d}${o.row ? " (repeat row)" : ""}`).join("\n"));
   assert.ok(checked > 80, `collected ${checked} widgets`);
-  assert.deepEqual(over.filter(o => !o.row), [], "only the rows past the first of a repeating group may move more than 1 pt (they stack by ROW_STEP, the flowing table by ROW_H)");
+  assert.deepEqual(over.filter(o => !/_rows$/.test(o.name) && o.name !== "pf_words").map(o => o.name), [], "no box moves more than 1 pt (only a group's hidden row counter, which draws nothing, sits elsewhere)");
+});
+
+test("convert: every box lies inside its card and the page; a showIf question's label is still printed, with no orphan star", async () => {
+  const { L, flat, conv } = await setup();
+  const laid = L.layout(conv, {});
+  let n = 0;
+  for (const s of conv.sections) for (const q of s.fields) {
+    const names = q.kind === "checks" ? (q.options ?? []).map((_, i) => `${q.id}__${i}`) : [q.id];
+    for (const name of names) for (const w of laid.fields.find(f => f.name === name)?.widgets ?? []) {
+      n++;
+      const f = s.frame, r = w.rect;
+      assert.ok(w.page === f.page && r[0] >= f.x - 1 && r[2] <= f.x + f.w + 1 && r[3] <= f.y + 1 && r[1] >= f.y - f.h - 1, `${name} inside its card (${r.map(Math.round)} vs ${JSON.stringify(f)})`);
+      assert.ok(r[0] >= 0 && r[2] <= L.W && r[1] >= 0 && r[3] <= L.H, `${name} inside the page`);
+    }
+  }
+  assert.ok(n > 60, `collected ${n} boxes`);
+  const words = (conv.texts ?? []).map(t => t.text);
+  for (const id of ["sh_agent_name", "issuing_entity_other", "issuing_branch_other"]) {
+    const q = conv.sections.flatMap(s => s.fields).find(x => x.id === id), was = flat.sections.flatMap(s => s.fields).find(x => x.id === id);
+    assert.equal(q.label, "", `${id}: its own label is off`); assert.ok(q.ask, `${id}: its name stays as ask`);
+    assert.ok(words.includes(was.label), `${id}: "${was.label}" is printed words`);
+  }
+  const stars = (conv.shapes ?? []).filter(x => x.text === "*");
+  assert.ok(stars.every(x => x.frame.page >= 0), "stars are page items");
+  assert.ok(laid.pages[0].filter(x => x.t === "text" && x.s === "*").length >= 1);
+});
+
+test("convert: a converted repeating group keeps the flowing row spacing; existing groups keep ROW_STEP", async () => {
+  const { L, conv } = await setup();
+  const g = conv.sections.find(s => s.repeat).repeat;
+  assert.equal(g.step, 19);
+  const L2 = await load(), old = L2.DESIGNS.flatMap(d => d.form.sections).filter(s => s.repeat);
+  assert.ok(old.length >= 3 && old.every(s => s.repeat.step === undefined));
 });
 
 test("convert: refuses what a hand-placed form cannot hold", async () => {

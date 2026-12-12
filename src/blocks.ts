@@ -37,7 +37,7 @@ function boxes(form: Template, s: Section) {
     ...(form.texts ?? []).filter(t => t.frame.page === f.page && t.frame.x >= f.x - 1 && t.frame.x < f.x + f.w && t.frame.y <= f.y + 1 && t.frame.y - t.frame.h >= f.y - (f.h || 40) - 1).map(t => ({ x1: t.frame.x - f.x, x2: t.frame.x - f.x + t.frame.w, y1: f.y - t.frame.y, y2: f.y - t.frame.y + t.frame.h, q: undefined, shrink: false })),
   ];
 }
-const repeatBox = (s: Section, w: number) => { const y1 = Math.min(...s.fields.filter(q => s.repeat!.cols.includes(q.id) && q.at).map(q => q.at!.y)); return { x1: 0, x2: w, y1, y2: y1 + 10 + (s.repeat!.max - 1) * ROW_STEP + 4 + ADD_H, q: undefined, shrink: false }; };
+const repeatBox = (s: Section, w: number) => { const y1 = Math.min(...s.fields.filter(q => s.repeat!.cols.includes(q.id) && q.at).map(q => q.at!.y)); return { x1: 0, x2: w, y1, y2: y1 + 10 + (s.repeat!.max - 1) * (s.repeat!.step ?? ROW_STEP) + 4 + ADD_H, q: undefined, shrink: false }; };
 const headed = (form: Template, f: Fr) => [...(form.texts ?? []), ...(form.shapes ?? []).filter(x => x.kind === "text")].some(t => t.frame.page === f.page && t.frame.x >= f.x && t.frame.x < f.x + f.w && Math.abs(t.frame.y - f.y) < 2);
 /** The first top at or below `top` where a w x h box at x clear of the other sections of the page fits; else the top of a new page. */
 function clearTop(form: Template, page: number, x: number, w: number, top: number, h: number): { page: number; top: number } {
