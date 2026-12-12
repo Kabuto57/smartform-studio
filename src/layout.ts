@@ -20,7 +20,11 @@ export const BUTTON_W = 110, BUTTON_H = 18, BUTTON_ROW = BUTTON_H + 6;
 
 // ---- 2. Text helpers
 const PLAIN: Record<string, string> = { "‘": "'", "’": "'", "“": '"', "”": '"', "–": "-", "—": "-", "…": "..." };
-export const safe = (s?: string) => (s ?? "").replace(/[^\n\x20-\x7e\xa0-\xff€]/g, c => PLAIN[c] ?? "?");
+/** Chinese characters, CJK punctuation and full-width forms: drawn with the embedded Noto Sans font, one em wide each (src/cjk.ts). */
+export const CJK_CLASS = "\\u3000-\\u303f\\u3400-\\u4dbf\\u4e00-\\u9fff\\uff00-\\uffef";
+export const CJK = new RegExp(`[${CJK_CLASS}]`);
+/** Text the PDF can draw: Latin-1 and the Euro sign in Arial/Helvetica, Chinese in Noto Sans. Curly quotes and dashes become plain ones; anything else unknown becomes "?". */
+export const safe = (s?: string) => (s ?? "").replace(new RegExp(`[^\\n\\x20-\\x7e\\xa0-\\xff€${CJK_CLASS}]`, "g"), c => PLAIN[c] ?? "?");
 
 type Metrics = { widths: Record<string, number>; kern: Record<string, number> };
 const FONTS = METRICS as { helv: Metrics; bold: Metrics };
@@ -28,7 +32,7 @@ const FONTS = METRICS as { helv: Metrics; bold: Metrics };
 export function width(text: string, size: number, bold = false) {
   const m = bold ? FONTS.bold : FONTS.helv;
   let units = 0;
-  for (let i = 0; i < text.length; i++) units += (m.widths[text[i]] ?? 0) + (i + 1 < text.length ? m.kern[text.slice(i, i + 2)] ?? 0 : 0);
+  for (let i = 0; i < text.length; i++) units += CJK.test(text[i]) ? 1000 : (m.widths[text[i]] ?? 0) + (i + 1 < text.length ? m.kern[text.slice(i, i + 2)] ?? 0 : 0); // (a Chinese character is one em wide in Noto Sans: no font file is needed to lay out)
   return (units * size) / 1000;
 }
 /** Splits text into lines no wider than max (breaking between words). */
@@ -37,9 +41,13 @@ export function wrap(text: string, size: number, max: number, bold = false) {
   for (const paragraph of safe(text).split("\n")) {
     let line = "";
     for (const word of paragraph.split(/\s+/)) {
-      const longer = line ? `${line} ${word}` : word;
-      if (line && width(longer, size, bold) > max) { lines.push(line); line = word; }
-      else line = longer;
+      // Chinese has no spaces: any character may end a line, so a word is cut into pieces (joined without a space)
+      const pieces = word.match(new RegExp(`[${CJK_CLASS}]|[^${CJK_CLASS}]+`, "g")) ?? [""];
+      pieces.forEach((piece, i) => {
+        const longer = line ? (i ? line + piece : `${line} ${piece}`) : piece;
+        if (line && width(longer, size, bold) > max) { lines.push(line); line = piece; }
+        else line = longer;
+      });
     }
     lines.push(line);
   }

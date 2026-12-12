@@ -1457,7 +1457,7 @@ export function documentScript(form: Template, table: RulesTable, rewrite: (s: s
   const base0 = form.qrFormat === "pipe" ? DOCUMENT_JS : withQrObjects(DOCUMENT_JS), base = groups.length && form.qrFormat !== "pipe" ? withRowCounts(base0, groups) : base0; // (a form with a repeating group: its row counts are numbers in the payload)
   let text = fill(rewrite(Object.values(table).some(q => q.ring) ? withRing(base) : base), {
     MODEL: jsJson(d.model), DEPS: jsJson(d.deps), DATES: jsJson(d.dates), GROUPS: tickAny, LONG: jsJson(d.long), CURDEC: jsJson(CURRENCY_DECIMALS),
-    FORM: JSON.stringify(d.form), VERSION: JSON.stringify(d.version), CHECKS: jsJson(d.checks),
+    FORM: jsJson(d.form), VERSION: jsJson(d.version), CHECKS: jsJson(d.checks),
   });
   if (form.payloadKeys?.length || form.checkValue) text = withPayloadKeys(text, form.payloadKeys ?? [], tickSpec(form));
   if (form.qrFormat === "pipe") text += "\n" + fill(rewrite(PIPE_JS), { PIPE: jsJson(form.pipe), GROUPS: tickAny });
@@ -1548,7 +1548,7 @@ function addScripts(form: Template, answers: Values, laid: ReturnType<typeof lay
       // the form's own text (ids, the label) goes in as @@n@@ marks and is put back AFTER js(), so scoped() never rewrites it
       let k = "", v = "";
       const data: string[] = [], slot = (text: string) => `@@${data.push(text) - 1}@@`, put = (code: string) => js(code).replace(/@@(\d+)@@/g, (_, i: string) => data[+i]);
-      const box = (id: string) => `this.getField(${slot(JSON.stringify(id))})`;
+      const box = (id: string) => `this.getField(${slot(jsJson(id))})`;
       if (q.needs) { // nothing can be typed until that question is answered; an answer left behind is cleared
         k += ` var n = ${box(q.needs)}; if (n && n.valueAsString === "") { event.rc = false; app.beep(0); }`;
         v += ` var n = ${box(q.needs)}; if (n && n.valueAsString === "") event.value = "";`;
@@ -1556,14 +1556,14 @@ function addScripts(form: Template, answers: Values, laid: ReturnType<typeof lay
       if (q.with && q.total) // this answer and the other one together: at most `total` characters
         k += ` if (event.rc !== false) { var o = ${box(q.with)}; if (event.value.length - (event.selEnd - event.selStart) + event.change.length + (o ? o.valueAsString.length : 0) > ${q.total}) { event.rc = false; app.beep(0); } }`;
       if (q.min) // the fewest characters: when the box is left (blank is for "required")
-        v += ` if (event.value !== "" && event.value.length < ${q.min}) { app.alert(${slot(JSON.stringify(`${lay.safe(q.label)} must have at least ${q.min} characters.`))}); event.rc = false; }`;
+        v += ` if (event.value !== "" && event.value.length < ${q.min}) { app.alert(${slot(jsJson(`${lay.safe(q.label)} must have at least ${q.min} characters.`))}); event.rc = false; }`;
       const cur = q.currency && byId.has(q.currency) ? box(q.currency) : "";
       if (cur) // an amount in that currency: its decimals (ISO 4217; no currency yet: 2); too many is refused, otherwise it is shown with them and thousands separators
-        v += ` var cc = ${cur} ? ${cur}.valueAsString : ""; var dd = lcDecimalsOf(cc); if (event.value !== "") { var dt = String(event.value).replace(/,/g, ""), dp = dt.indexOf("."); if (dp >= 0 && dt.length - dp - 1 > dd) { app.alert(${slot(JSON.stringify(`${lay.safe(q.label)} has too many decimals: `))} + (dd ? cc + " has " + dd : cc + " amounts are whole numbers")); event.rc = false; } else event.value = lcAmountText(event.value, dd); }`;
+        v += ` var cc = ${cur} ? ${cur}.valueAsString : ""; var dd = lcDecimalsOf(cc); if (event.value !== "") { var dt = String(event.value).replace(/,/g, ""), dp = dt.indexOf("."); if (dp >= 0 && dt.length - dp - 1 > dd) { app.alert(${slot(jsJson(`${lay.safe(q.label)} has too many decimals: `))} + (dd ? cc + " has " + dd : cc + " amounts are whole numbers")); event.rc = false; } else event.value = lcAmountText(event.value, dd); }`;
       if (q.decimals !== undefined && !cur) // always this many decimals, with thousands separators
         v += ` var num = Number(String(event.value).replace(/,/g, "")); if (event.value !== "" && !isNaN(num)) { var parts = num.toFixed(${q.decimals}).split("."); parts[0] = parts[0].replace(/\\B(?=(\\d{3})+(?!\\d))/g, ","); event.value = parts.join("."); }`;
       if (q.format) {
-        const [bad, ok, message] = acrobatJs.FORMATS[q.format], said = slot(JSON.stringify(`${lay.safe(q.label)} ${message}.`));
+        const [bad, ok, message] = acrobatJs.FORMATS[q.format], said = slot(jsJson(`${lay.safe(q.label)} ${message}.`));
         const up = acrobatJs.FORMATS[q.format] && FORMATS[q.format].upper ? " event.change = event.change.toUpperCase();" : ""; // SWIFT BIC, letters, letters and numbers: capitals as typed
         f.events = { K: `if (!event.willCommit) {${up} if (/${bad}/.test(event.change)) { event.rc = false; app.beep(0); }${k} }`,
                      V: `if (event.value !== "" && !/${ok}/.test(event.value)) { app.alert(${said}); event.rc = false; }${v}` };
@@ -1573,7 +1573,7 @@ function addScripts(form: Template, answers: Values, laid: ReturnType<typeof lay
       } else {
         // "Enforce SWIFT character set": no # & @ %, and the refused character is named; without it the box is as it always was
         const refuse = q.swiftSet
-          ? `var bad = event.change.match(/${q.kind === "long" ? SWIFT_BAD : SWIFT_BAD_ONE_LINE}/g); if (bad) { var one = ""; for (var i = 0; i < bad.length; i++) if (one.indexOf(bad[i]) < 0) one += bad[i]; app.alert('"' + one + '"' + ${slot(JSON.stringify(" is not allowed here: SWIFT messages carry only letters, digits, space and / - ? : ( ) . , ' +"))}); event.rc = false; }`
+          ? `var bad = event.change.match(/${q.kind === "long" ? SWIFT_BAD : SWIFT_BAD_ONE_LINE}/g); if (bad) { var one = ""; for (var i = 0; i < bad.length; i++) if (one.indexOf(bad[i]) < 0) one += bad[i]; app.alert('"' + one + '"' + ${slot(jsJson(" is not allowed here: SWIFT messages carry only letters, digits, space and / - ? : ( ) . , ' +"))}); event.rc = false; }`
           : `if (/${acrobatJs.BAD_CHARS}/.test(event.change)) { event.rc = false; app.beep(0); }`;
         f.events = { K: `if (!event.willCommit) { event.change = event.change.toUpperCase(); ${refuse}${k} }` };
         if (v) f.events.V = v.trim();

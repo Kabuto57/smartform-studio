@@ -14,6 +14,7 @@
     "predev": "node -e \"require('fs').cpSync('node_modules/pdfjs-dist/standard_fonts','public/standard_fonts',{recursive:true})\""
   },
   "dependencies": {
+    "@pdf-lib/fontkit": "1.1.1",
     "pdf-lib": "1.17.1",
     "pdfjs-dist": "5.4.296"
   },
