@@ -6,11 +6,14 @@
   flex: 1; min-height: 0; display: flex; padding: var(--inset);
 }
 /* the panels float on the pasteboard, 10px in from the window edges and from each other; a divider (src/resizer.ts) sits in each gap */
-.cv > .cv-left { flex: 0 0 var(--left-w, 260px); min-width: 0; }
+.cv { --ps: clamp(.9, tan(atan2(100vw, 1440px)), 1.25); } /* panel scale: 1 at 1440px wide, down to .9 on small screens, up to 1.25 on big ones */
+.cv > .cv-left { flex: 0 0 var(--left-w, clamp(232px, 17vw, 440px)); min-width: 0; } /* editor.ts sets the same fluid default (or the width the person dragged to) */
 .cv > .cv-code { flex: 0 0 var(--code-w, 420px); min-width: 0; display: none; }
 .cv.code-open > .cv-code, .cv.code-open > .cv-split.code-w { display: flex; }
 .cv > .cv-stage { flex: 1 1 0; }
-.cv > .cv-right { flex: 0 0 var(--panel-w, 300px); min-width: 0; }
+.cv > .cv-right { flex: 0 0 var(--panel-w, clamp(260px, 19vw, 540px)); min-width: 0; }
+.cv-pane, .cv-tabs, .cv-panel { zoom: var(--ps); } .cv-ltabs { zoom: calc(1 + (var(--ps) - 1) * .5); } /* four tabs: scaled half as much so "Pages" and its count still fit */
+ /* tabs and panel bodies scale with the screen; the panels' own widths and the pages do not */
 .cv-left, .cv-right, .cv-code { border-radius: var(--r-panel); border: 1px solid var(--hair); box-shadow: var(--glass-edge); }
 .cv-left, .cv-right { background: var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
 .cv-code { overflow: hidden; background: var(--solid); }
