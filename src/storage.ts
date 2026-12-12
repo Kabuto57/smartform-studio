@@ -12,11 +12,11 @@
 import { NS } from "./dom";
 import { H, HEADER_SIZE, PRESETS, PROFILE_COLORS, PROFILE_FLAGS, PROFILE_RANGE, PROFILE_SCOPE, STYLE_DEFAULT, STYLE_RANGE, W, hexRGB, readShapes, tooRed } from "./layout";
 import {
-  slug, validLines, REPEAT_CAPTION_MAX, REPEAT_COLS, REPEAT_KINDS, REPEAT_MAX, type Kind, type Repeat, type Template, type Block, type ButtonEdit, type Field, type HeaderButtons, type HeaderSizes, type Logo, type Rule, type RuleEdit, type Section,
+  slug, validLines, followerIds, REPEAT_CAPTION_MAX, REPEAT_COLS, REPEAT_KINDS, REPEAT_MAX, type Repeat, type Template, type Block, type ButtonEdit, type Field, type HeaderButtons, type HeaderSizes, type Logo, type Rule, type RuleEdit, type Section,
   type Style, type Values,
 } from "./model";
 import type { Profile } from "./model";
-import { rowId, rowsId } from "./repeat";
+import { rowKeys } from "./repeat";
 import DATA from "./smartforms.json";
 import LC_ORIGINAL from "./designs/lc-original.json";
 import LC_COMPACT_A from "./designs/lc-compact-a.json";
@@ -442,25 +442,29 @@ export function cleanField(x: Obj, notes: string[] = []): Field {
   });
 }
 
-/** A section's repeating group (Section.repeat) as far as it can be read: an id, 1 to REPEAT_COLS columns that are questions of a kind a table cell can be, rows from 1 to the most (at most REPEAT_MAX), captions of
- *  at most REPEAT_CAPTION_MAX characters. The rows it would make must fit MAX_FIELDS with the section's own questions. Anything else is dropped (the group, or the part), said in `notes`. */
-export function readRepeat(x: unknown, notes: string[], title: string, others: number): Repeat | undefined {
+/** A section's repeating group (Section.repeat) as far as it can be read: an id, 1 to REPEAT_COLS columns that are questions of the section (Text, Date or Drop-down, one line, shown always), rows from 1 to the most
+ *  (at most REPEAT_MAX), captions of at most REPEAT_CAPTION_MAX characters. The rows it would make must fit MAX_FIELDS with the section's own questions. Anything else is dropped (the group, or the part), said in `notes`.
+ *  (A group saved by the first version had the columns' questions inside it: they become questions of the section.) */
+export function readRepeat(x: unknown, notes: string[], sec: Section): Repeat | undefined {
   if (x === undefined) return undefined;
-  const at = `${title || "a section"}: "Repeating rows"`, name = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
+  const at = `${sec.title || "a section"}: "Customer can add more rows"`, name = /^[A-Za-z][A-Za-z0-9_]{0,39}$/;
   if (!isObj(x) || typeof x.id !== "string" || !name.test(x.id) || !Array.isArray(x.cols)) { notes.push(`${at} is not a group with a key and columns, so it was dropped`); return undefined; }
-  const seen = new Set<string>(), cols: Field[] = [];
-  for (const c of x.cols.slice(0, 50)) {
-    if (!isObj(c) || typeof c.id !== "string" || !name.test(c.id) || seen.has(c.id) || !REPEAT_KINDS.includes(c.kind as Kind)) { notes.push(`${at}: a column needs its own key and to be Text, Date or Drop-down, so it was dropped`); continue; }
-    if (cols.length >= REPEAT_COLS) { notes.push(`${at} has more than ${REPEAT_COLS} columns; the rest were dropped`); break; }
-    seen.add(c.id);
-    const f = cleanField(c, notes);
-    for (const k of ["showIf", "row", "auto", "at", "half", "cols", "lines", "set", "move", "words", "spots", "captions"] as const) delete f[k];
-    cols.push(f);
+  const ids = x.cols.slice(0, 50).map(c => { // (an old group: the question moves into the section, after the others)
+    if (!isObj(c) || typeof c.id !== "string") return c;
+    if (!sec.fields.some(f => f.id === c.id)) { const f = cleanField(c, notes); for (const k of ["showIf", "row", "auto", "at", "half", "cols", "lines", "set", "move", "words", "spots", "captions"] as const) delete f[k]; sec.fields.push(f); }
+    return c.id;
+  });
+  const cols: string[] = [];
+  for (const id of sec.fields.map(f => f.id).filter(i => ids.includes(i))) { // (in the section's order)
+    const f = sec.fields.find(q => q.id === id)!;
+    if (cols.includes(id) || !REPEAT_KINDS.includes(f.kind) || f.lines?.length || f.showIf?.length || followerIds(sec.fields).has(id)) { notes.push(`${at}: "${f.label || id}" cannot repeat (Text, Date or Drop-down, on one line, always shown), so it was left out`); continue; }
+    if (cols.length >= REPEAT_COLS) { notes.push(`${at} has more than ${REPEAT_COLS} questions; the rest were left out`); break; }
+    cols.push(id);
   }
-  if (!cols.length) { notes.push(`${at} has no usable column, so it was dropped`); return undefined; }
+  if (!cols.length) { notes.push(`${at} has no usable question, so it was dropped`); return undefined; }
   const whole = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isInteger(v) ? Math.min(hi, Math.max(lo, v)) : d);
   const max = whole(x.max, 1, REPEAT_MAX, 5), min = whole(x.min, 1, max, 1);
-  if (others + 1 + cols.length * max > MAX_FIELDS) { notes.push(`${at} would make more than ${MAX_FIELDS} questions, so it was dropped`); return undefined; }
+  if (sec.fields.length + 1 + cols.length * (max - 1) > MAX_FIELDS) { notes.push(`${at} would make more than ${MAX_FIELDS} questions, so it was dropped`); return undefined; }
   const cap = (v: unknown) => (typeof v === "string" && v.length > 0 && v.length <= REPEAT_CAPTION_MAX ? v : undefined);
   return put({ id: x.id, label: str(x.label).slice(0, 200), cols, min, max } as Repeat, { add: cap(x.add), remove: cap(x.remove) });
 }
@@ -493,7 +497,7 @@ export function cleanForm(raw: unknown): Template {
     put(sec, { cols: optNum(s.cols), min_height: optNum(s.min_height), width: oneOf(s.width, ["full", "half"] as const), span: oneOf(s.span, [3, 4, 5, 7, 8, 9, 10, 11] as const) });
     { const st = cleanStyle(s.style, true); if (st) sec.style = st; else delete sec.style; }
     delete sec.repeatOf; // (made by expandRepeat, never read)
-    { const r = readRepeat(s.repeat, notes, sec.title, sec.fields.length); if (r) sec.repeat = r; else delete sec.repeat; }
+    { const r = readRepeat(s.repeat, notes, sec); if (r) sec.repeat = r; else delete sec.repeat; }
     if ("blocks" in s) {
       const blocks = Array.isArray(s.blocks) ? s.blocks.map(cleanBlock).filter((b): b is Block => !!b) : undefined;
       if (blocks) sec.blocks = blocks; else delete sec.blocks;
@@ -503,8 +507,8 @@ export function cleanForm(raw: unknown): Template {
   { // a group's rows must have keys of their own (<column>_<row>, <group>_rows): a clash with another question drops the group
     const used = new Set(out.sections.flatMap(s => s.fields.map(f => f.id)));
     for (const s of out.sections) if (s.repeat) {
-      const mine = [rowsId(s.repeat), ...s.repeat.cols.flatMap(c => Array.from({ length: s.repeat!.max }, (_, i) => rowId(c.id, i + 1)))];
-      if (mine.some(id => used.has(id)) || new Set(mine).size !== mine.length) { notes.push(`${s.title || "a section"}: "Repeating rows" would make a key another question already has, so it was dropped`); delete s.repeat; } else mine.forEach(id => used.add(id));
+      const mine = rowKeys(s.repeat);
+      if (mine.some(id => used.has(id)) || new Set(mine).size !== mine.length) { notes.push(`${s.title || "a section"}: "Customer can add more rows" would make a key another question already has, so it was dropped`); delete s.repeat; } else mine.forEach(id => used.add(id));
     }
   }
   // a question with no key gets one from its wording (applicant_name, then applicant_name_2 ...); a key that is there is never changed

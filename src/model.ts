@@ -125,7 +125,7 @@ export interface Section {
   style?: Style;       // this section's own header colours and spacing (see Style)
   look?: Profile;      // this section's overrides of the form's style profile (its container and answer boxes), by key; absent keys follow the profile
   repeat?: Repeat;     // a repeating group of rows after the section's own questions (see Repeat); src/repeat.ts turns it into ordinary questions before layout and rules
-  repeatOf?: Repeat;   // made by src/repeat.ts (never saved): the group this section's row questions were made from
+  repeatOf?: RepeatOf; // made by src/repeat.ts (never saved): the group this section's row questions were made from
 }
 
 /** A fixed copy's printed words (a heading, a paragraph, a caption): drawn at `frame` (`size` points, `bold`), never a question and never listed
@@ -363,10 +363,13 @@ export const isActive = (f: Field, answers: Values) => {
 
 // ===== from src/repeat.ts (types) ===============================================================================
 
-/** A repeating group ("Add row / Remove row"): AcroForm cannot add rows to a page, so `max` rows are drawn and the ones past `min` are hidden until "+ Add row" is pressed.
- *  `cols` are the column templates (1 to REPEAT_COLS questions: id, label, kind, required, format ...); src/repeat.ts makes row r's question from column c with the id `<c.id>_<r>`
- *  (the QR code's keys: key_1, key_2 ...), and a hidden counter `<id>_rows` (the number of rows shown). The QR code carries the shown rows' keys and `<id>_rows`. */
-export interface Repeat { id: string; label: string; cols: Field[]; min: number; max: number; add?: string; remove?: string }
+/** A repeating line ("Customer can add more rows"): the section's own questions `cols` (their ids, in the section's order) are row 1; AcroForm cannot add rows to a page, so `max` rows are drawn and the ones past `min`
+ *  are hidden until "+ Add row" is pressed. src/repeat.ts makes row r's question from column c with the id `<c>` (row 1: the question itself, so its answers and QR key stay) or `<c>_<r>` (the QR code's keys:
+ *  key, key_2 ...), and a hidden counter `<id>_rows` (the number of rows shown). The QR code carries the shown rows' keys and `<id>_rows`. */
+export interface Repeat { id: string; label: string; cols: string[]; min: number; max: number; add?: string; remove?: string }
+/** A group as expandRepeat resolves it (made, never saved): the column questions themselves, where a flowing section draws the table (after this many of the section's other questions), and where the
+ *  buttons sit in a hand-placed one (x from the section's left edge). */
+export interface RepeatOf extends Omit<Repeat, "cols"> { cols: Field[]; before: number; bx: number }
 export const REPEAT_MAX = 20, REPEAT_COLS = 8, REPEAT_KINDS: Kind[] = ["text", "date", "select"], REPEAT_CAPTION_MAX = 8;
 
 
@@ -468,6 +471,7 @@ export function renameField(t: Template, field: Field, id: string) {
   const old = field.id;
   field.id = id;
   for (const s of t.sections) for (const b of s.blocks ?? []) if (b.before === old) b.before = id;
+  for (const s of t.sections) if (s.repeat) s.repeat.cols = s.repeat.cols.map(c => (c === old ? id : c)); // (a repeating line's question)
   for (const f of allFields(t)) {
     for (const r of rulesOf(f)) if (r.field === old) r.field = id;
     if (f.words) f.words = f.words.map(w => (w === old ? id : w));
@@ -485,6 +489,7 @@ export function removeField(t: Template, id: string) {
   const next = t.sections[at.si].fields[at.qi + 1]?.id;
   for (const b of t.sections[at.si].blocks ?? []) if (b.before === id) b.before = next;
   t.sections[at.si].fields.splice(at.qi, 1);
+  pruneRepeat(t);
   for (const f of allFields(t)) {
     if (f.requiredIf) { f.requiredIf = f.requiredIf.filter(r => r.field !== id); if (!f.requiredIf.length) delete f.requiredIf; }
     if (f.activeIf) { f.activeIf = f.activeIf.filter(r => r.field !== id); if (!f.activeIf.length && !f.requiredIf) delete f.activeIf; }
@@ -538,4 +543,9 @@ export function cloneSections(t: Template, src: Section[]): Section[] {
     if (s.blocks) c.blocks = s.blocks.map(b => { const n = { ...structuredClone(b), id: uniqueBlockId(probe, b.id) }; if (b.before) n.before = map.get(b.before) ?? b.before; blocks.push(n); return n; });
     return c;
   });
+}
+
+/** A repeating line keeps only questions its section still has (one that was deleted or moved away leaves it); with none left the rule goes. */
+export function pruneRepeat(t: Template) {
+  for (const s of t.sections) if (s.repeat) { s.repeat.cols = s.repeat.cols.filter(c => s.fields.some(f => f.id === c)); if (!s.repeat.cols.length) delete s.repeat; }
 }

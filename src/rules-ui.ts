@@ -8,6 +8,8 @@ import { h } from "./dom";
 import { TODAY, DATE_OPS, activeRules, isActive, isRequired, hasOptions, FORMATS, choicesOf, allFields, followerIds, locate, rulesOf, wouldCycle, dependents, moveField, type Check, type DateOp, type Field, type Rule, type Template, type Values } from "./model";
 import { BOTTOM, H, type Laid } from "./layout";
 import { READ_NOTES, hasImage } from "./storage";
+import { REPEAT_CAPTION_MAX, REPEAT_COLS, REPEAT_MAX, type Repeat } from "./model";
+import { canRepeat, groupOf, rowKeys } from "./repeat";
 const readNotes = (t: Template) => READ_NOTES.get(t) ?? [];
 
 // ===== from src/canvas/conditions.ts ============================================================================
@@ -301,6 +303,8 @@ function ruleTools(f: Field, c: RulesCtx): HTMLElement {
 export interface RulesCtx {
   /** "+ Add a drop-down that depends on this" (for the selected question). */
   addChild(): void;
+  /** "Customer can add more rows" saved on section `si`, or taken off (undefined): one undo step; a hand-placed card makes (or gives back) the room for the rows. */
+  setRepeat(si: number, g: Repeat | undefined): void;
   t(): Template;
   /** The form's starting answers (a question's default answer is one of them). */
   values(): Values;
@@ -325,7 +329,7 @@ export interface RulesCtx {
   note?: string;
 }
 
-export type RuleKind = "required" | "show" | "lock" | "cascade" | "fill" | "default" | "length" | "chars" | "currency" | "dates" | "bic" | "oneof" | "share" | "first";
+export type RuleKind = "required" | "show" | "lock" | "cascade" | "fill" | "default" | "length" | "chars" | "currency" | "dates" | "bic" | "oneof" | "share" | "first" | "repeat";
 /** One rule on a question, as a sentence card. `key` names it (a kind and, for a list, its place); `at` is its place in the question's list (or the form's checks). */
 interface Card { key: string; kind: RuleKind; at?: number; say: Part[]; sub?: string; table?: Node; rule?: Rule; fix?: () => void; why?: string; edit?: boolean; goto?: string; remove?: () => void }
 
@@ -345,6 +349,8 @@ function cardsOf(f: Field, c: RulesCtx): Card[] {
     say: [lead, ...phrase(r), ...(key === "requiredIf" && !r.not && grey.on ? [", locked until then"] : [])],
     ...(brokenRule(t, r) ? { fix: () => c.edit(() => { f[key]![i] = fixBroken(t, r); }), why: brokenRule(t, r)!.kind === "missing" ? "This question no longer exists." : `'${(brokenRule(t, r) as { gone: string[] }).gone.join("' and '")}' ${(brokenRule(t, r) as { gone: string[] }).gone.length > 1 ? "are" : "is"} no longer an answer of ${c.no(r.field)}.` } : {}),
   }));
+  const rg = groupOf(t, f.id);
+  if (rg) out.push({ key: "repeat", kind: "repeat", edit: true, say: [`Customer can add rows: up to ${rg.g.max} (${rg.g.max - 1} more lines of ${rg.g.cols.length} field${rg.g.cols.length === 1 ? "" : "s"})`], sub: `${rg.g.min} shown at the start. The buttons add a row and delete a row.`, remove: () => c.setRepeat(rg.si, undefined) });
   if (f.required) out.push({ key: "required:always", kind: "required", edit: true, say: ["Required always"], remove: () => c.edit(() => { delete f.required; }) });
   listed("requiredIf", "required", "Required when ");
   listed("showIf", "show", "Shown only when ");
@@ -448,6 +454,7 @@ const MENU: { group: 0 | 1; kind: RuleKind; label: string; fits(f: Field, c: Rul
   { group: 0, kind: "required", label: "Required", fits: f => !f.required },
   { group: 0, kind: "show", label: "Show only when", fits: () => true },
   { group: 0, kind: "lock", label: "Lock until", fits: () => true },
+  { group: 0, kind: "repeat", label: "Customer can add more rows", fits: (f, c) => { const at = locate(c.t(), f.id); return !!at && canRepeat(c.t().sections[at.si], f) && !groupOf(c.t(), f.id); } },
   { group: 0, kind: "cascade", label: "Choices depend on", fits: f => f.kind === "select" && !f.optionsBy },
   { group: 0, kind: "fill", label: "Fill in when", fits: f => f.kind !== "checks" },
   { group: 0, kind: "default", label: "Default answer", fits: (f, c) => f.kind !== "checks" && !c.recorded && (c.values()[f.id] === undefined || c.values()[f.id] === "" || c.values()[f.id] === false) },
@@ -568,6 +575,31 @@ function editorOf(f: Field, c: RulesCtx, d: Draft): { body: Node[]; save(): stri
         c.edit(() => { if (d.at !== undefined) t.checks![d.at] = ck; else (t.checks ??= []).push(ck); });
       } };
     }
+    case "repeat": {
+      const at = locate(t, f.id)!, sec = t.sections[at.si], pool = sec.fields.filter(q => q.id !== f.id && canRepeat(sec, q) && (!sec.repeat || sec.repeat.cols.includes(f.id) || !sec.repeat.cols.includes(q.id)));
+      return { body: [
+        sentence("Customer can add up to", numIn("Most rows", v.max, n => { v.max = n; }, 2, REPEAT_MAX), "rows; show", numIn("Rows shown at the start", v.min, n => { v.min = n; }, 1, REPEAT_MAX), "at the start; buttons",
+          h("input", { type: "text", className: "rt-text rt-cap", maxLength: REPEAT_CAPTION_MAX, placeholder: "+ Add row", "aria-label": "Caption of the add button", value: v.add ?? "", oninput: (e: Event) => { v.add = (e.target as HTMLInputElement).value; } }), "/",
+          h("input", { type: "text", className: "rt-text rt-cap", maxLength: REPEAT_CAPTION_MAX, placeholder: "- Delete row", "aria-label": "Caption of the delete button", value: v.remove ?? "", oninput: (e: Event) => { v.remove = (e.target as HTMLInputElement).value; } })),
+        ...(pool.length ? [h("div", { className: "cv-lead" }, "Also repeat with it:"), h("div", { className: "rbl rt-pool", role: "group", "aria-label": "Questions that repeat with this one" },
+          ...pool.map(q => h("label", { className: "rdr" }, h("input", { type: "checkbox", checked: (v.ids as string[]).includes(q.id), onchange: (e: Event) => { v.ids = (e.target as HTMLInputElement).checked ? [...v.ids, q.id] : (v.ids as string[]).filter(x => x !== q.id); } }), h("span", { className: "rbt" }, qLabel(c, q)))))] : []),
+        h("small", {}, "Each added row repeats these questions, with the same rules. The PDF draws every row and hides the ones not added yet; leave the room under the line (a hand-placed card makes it for you).")],
+      save: () => {
+        const ids = [f.id, ...(v.ids as string[])];
+        if (!(v.max >= 2 && v.max <= REPEAT_MAX)) return `The most rows is 2 to ${REPEAT_MAX}.`;
+        if (!(v.min >= 1 && v.min <= v.max)) return "Rows shown at the start: 1 up to the most rows.";
+        if (ids.length > REPEAT_COLS) return `At most ${REPEAT_COLS} questions can repeat together.`;
+        const cols = sec.fields.filter(q => ids.includes(q.id)), ys = cols.flatMap(q => (q.at ? [q.at.y] : []));
+        if (sec.frame && (ys.length < cols.length || Math.max(...ys) - Math.min(...ys) > 6)) return "On this form the questions must sit on one line to repeat together: untick the ones that are not on it.";
+        const g: Repeat = { id: sec.repeat?.cols.includes(f.id) ? sec.repeat.id : `rep_${f.id}`.slice(0, 40), label: f.label.trim() || f.id, cols: cols.map(q => q.id), min: Math.round(v.min), max: Math.round(v.max) };
+        if (String(v.add).trim()) g.add = String(v.add).trim().slice(0, REPEAT_CAPTION_MAX);
+        if (String(v.remove).trim()) g.remove = String(v.remove).trim().slice(0, REPEAT_CAPTION_MAX);
+        const taken = new Set(allFields(t).map(q => q.id));
+        if (rowKeys(g).some(k => taken.has(k))) return "Another question already has one of the keys the added rows would use (a key, key_2, key_3 ...). Rename it first.";
+        c.setRepeat(at.si, g);
+        return undefined;
+      } };
+    }
     case "oneof": return { body: [sentence("At least one of this and:"),
       h("div", { className: "rbl rt-pool", role: "group", "aria-label": "Questions, one of which must be answered" }, ...others.map(q => h("label", { className: "rdr" }, h("input", { type: "checkbox", checked: (v.ids as string[]).includes(q.id), onchange: (e: Event) => { v.ids = (e.target as HTMLInputElement).checked ? [...v.ids, q.id] : (v.ids as string[]).filter(x => x !== q.id); } }), h("span", { className: "rbt" }, qLabel(c, q))))),
       h("small", {}, "One of them must be answered, once this question is required.")],
@@ -619,6 +651,12 @@ function begin(f: Field, c: RulesCtx, kind: RuleKind, key?: string, at?: number)
     case "chars": v.pick = key === "chars:swift" ? SWIFT_CHARS : key === "chars:format" ? f.format : !f.swiftSet && (f.kind !== "text" || f.format) ? SWIFT_CHARS : f.kind === "text" && !f.format ? "number" : SWIFT_CHARS; break;
     case "currency": v.mode = key && f.currency === undefined ? "fixed" : "follow"; v.field = f.currency ?? others.find(q => (q.kind === "select" || q.kind === "radio" || q.kind === "text") && (/currenc/i.test(`${q.id} ${q.label}`) || (q.options ?? []).includes("USD")))?.id; v.n = f.decimals ?? 2; break;
     case "dates": { const ck = at !== undefined ? t.checks?.[at] : undefined; if (ck?.t === "order") { v.op = ck.s ? "gt" : "ge"; v.b = ck.b; v.m = ck.m; } else if (ck?.t === "cmp") { v.op = ck.op; v.b = ck.b; v.m = ck.m; } else { v.op = "ge"; v.b = TODAY; v.m = ""; } break; }
+    case "repeat": { // the question, and (hand-placed) the others on its line
+      const at = locate(t, f.id)!, sec = t.sections[at.si], g = sec.repeat?.cols.includes(f.id) ? sec.repeat : undefined;
+      v.max = g?.max ?? 5; v.min = g?.min ?? 1; v.add = g?.add ?? ""; v.remove = g?.remove ?? "";
+      v.ids = (g ? g.cols : sec.fields.filter(q => q.id === f.id || (f.at && q.at && canRepeat(sec, q) && Math.abs(q.at.y - f.at.y) < 6)).map(q => q.id)).filter(id => id !== f.id);
+      break;
+    }
     case "oneof": v.ids = (f.oneOf ?? []).filter(id => id !== f.id); break;
     case "share": v.with = f.with ?? others.find(q => q.kind === "text")?.id; v.total = f.total ?? 65; break;
     case "first": v.needs = f.needs ?? others.find(q => q.kind !== "check")?.id; break;

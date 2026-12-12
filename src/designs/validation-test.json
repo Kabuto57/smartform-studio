@@ -623,205 +623,228 @@
   },
   {
    "title": "Buyers (up to 10)",
-   "note": "Press + to add a buyer (up to 10). The - at the end of a row removes that buyer and the rows below move up. One buyer always stays. Buyer name and Address are mandatory only in the rows that are shown. The QR code carries buyer_name_1 .. buyer_name_n (and the other columns) of the shown rows, and buyers_rows.",
-   "fields": [],
+   "note": "Press + to add a buyer (up to 10). The - at the end of a row removes that buyer and the rows below move up. One buyer always stays. Buyer name and Address are mandatory only in the rows that are shown. The QR code carries buyer_name, buyer_name_2 .. buyer_name_n (and the other columns) of the shown rows, and buyers_rows.",
+   "fields": [
+    {
+     "id": "buyer_name",
+     "label": "Buyer name",
+     "kind": "text",
+     "required": true,
+     "max": 35
+    },
+    {
+     "id": "buyer_city",
+     "label": "City / country",
+     "kind": "text",
+     "max": 35
+    },
+    {
+     "id": "buyer_addr",
+     "label": "Address",
+     "kind": "text",
+     "required": true,
+     "max": 35
+    },
+    {
+     "id": "buyer_ccy",
+     "label": "Invoice currency",
+     "kind": "select",
+     "options": [
+      "SGD",
+      "USD",
+      "EUR",
+      "GBP",
+      "JPY",
+      "KWD",
+      "CNY",
+      "HKD"
+     ],
+     "required": true
+    },
+    {
+     "id": "buyer_val",
+     "label": "Invoice value",
+     "kind": "text",
+     "currency": "buyer_ccy",
+     "needs": "buyer_ccy",
+     "format": "amount",
+     "max": 18
+    }
+   ],
    "repeat": {
     "id": "buyers",
     "label": "Buyers",
     "min": 1,
     "max": 10,
     "cols": [
-     {
-      "id": "buyer_name",
-      "label": "Buyer name",
-      "kind": "text",
-      "required": true,
-      "max": 35
-     },
-     {
-      "id": "buyer_city",
-      "label": "City / country",
-      "kind": "text",
-      "max": 35
-     },
-     {
-      "id": "buyer_addr",
-      "label": "Address",
-      "kind": "text",
-      "required": true,
-      "max": 35
-     },
-     {
-      "id": "buyer_ccy",
-      "label": "Invoice currency",
-      "kind": "select",
-      "options": [
-       "SGD",
-       "USD",
-       "EUR",
-       "GBP",
-       "JPY",
-       "KWD",
-       "CNY",
-       "HKD"
-      ],
-      "required": true
-     },
-     {
-      "id": "buyer_val",
-      "label": "Invoice value",
-      "kind": "text",
-      "currency": "buyer_ccy",
-      "needs": "buyer_ccy",
-      "format": "amount",
-      "max": 18
-     }
+     "buyer_name",
+     "buyer_city",
+     "buyer_addr",
+     "buyer_ccy",
+     "buyer_val"
     ]
    }
   },
   {
    "title": "Settlement (as on the HK / CN / TW / ID form)",
    "note": "Up to 8 settlement lines, as on the old form. Each line: bank ref no and loan no (numbers), instruction, FX contract no (8 digits) and sequence (2 digits), currency, amount (decimals follow the currency) and debit account no.",
-   "fields": [],
+   "fields": [
+    {
+     "id": "st_ref",
+     "label": "Bank ref no",
+     "kind": "text",
+     "format": "number",
+     "max": 12,
+     "required": true
+    },
+    {
+     "id": "st_loan",
+     "label": "Loan no",
+     "kind": "text",
+     "format": "number",
+     "max": 12,
+     "required": true
+    },
+    {
+     "id": "st_instr",
+     "label": "Instruction",
+     "kind": "select",
+     "options": [
+      "Full",
+      "Partial"
+     ],
+     "required": true
+    },
+    {
+     "id": "st_fxno",
+     "label": "FX contract no",
+     "kind": "text",
+     "format": "fx8",
+     "max": 8
+    },
+    {
+     "id": "st_fxseq",
+     "label": "FX seq",
+     "kind": "text",
+     "format": "fx2",
+     "max": 2
+    },
+    {
+     "id": "st_ccy",
+     "label": "Currency",
+     "kind": "select",
+     "options": [
+      "SGD",
+      "USD",
+      "EUR",
+      "GBP",
+      "JPY",
+      "KWD",
+      "CNY",
+      "HKD"
+     ]
+    },
+    {
+     "id": "st_amt",
+     "label": "Amount",
+     "kind": "text",
+     "currency": "st_ccy",
+     "needs": "st_ccy",
+     "format": "amount",
+     "max": 18
+    },
+    {
+     "id": "st_debit",
+     "label": "Debit account no",
+     "kind": "text",
+     "format": "account",
+     "max": 20
+    }
+   ],
    "repeat": {
     "id": "settle",
     "label": "Settlement",
     "min": 1,
     "max": 8,
     "cols": [
-     {
-      "id": "st_ref",
-      "label": "Bank ref no",
-      "kind": "text",
-      "format": "number",
-      "max": 12,
-      "required": true
-     },
-     {
-      "id": "st_loan",
-      "label": "Loan no",
-      "kind": "text",
-      "format": "number",
-      "max": 12,
-      "required": true
-     },
-     {
-      "id": "st_instr",
-      "label": "Instruction",
-      "kind": "select",
-      "options": [
-       "Full",
-       "Partial"
-      ],
-      "required": true
-     },
-     {
-      "id": "st_fxno",
-      "label": "FX contract no",
-      "kind": "text",
-      "format": "fx8",
-      "max": 8
-     },
-     {
-      "id": "st_fxseq",
-      "label": "FX seq",
-      "kind": "text",
-      "format": "fx2",
-      "max": 2
-     },
-     {
-      "id": "st_ccy",
-      "label": "Currency",
-      "kind": "select",
-      "options": [
-       "SGD",
-       "USD",
-       "EUR",
-       "GBP",
-       "JPY",
-       "KWD",
-       "CNY",
-       "HKD"
-      ]
-     },
-     {
-      "id": "st_amt",
-      "label": "Amount",
-      "kind": "text",
-      "currency": "st_ccy",
-      "needs": "st_ccy",
-      "format": "amount",
-      "max": 18
-     },
-     {
-      "id": "st_debit",
-      "label": "Debit account no",
-      "kind": "text",
-      "format": "account",
-      "max": 20
-     }
+     "st_ref",
+     "st_loan",
+     "st_instr",
+     "st_fxno",
+     "st_fxseq",
+     "st_ccy",
+     "st_amt",
+     "st_debit"
     ]
    }
   },
   {
    "title": "Rollover (as on the same form)",
    "note": "Up to 5 rollover lines: bank ref no, loan no, original due date, rollover tenor in days, FX contract no and sequence, interest and charges account no. (The old form's third table, currency conversion, is not copied here.)",
-   "fields": [],
+   "fields": [
+    {
+     "id": "ro_ref",
+     "label": "Bank ref no",
+     "kind": "text",
+     "format": "number",
+     "max": 12,
+     "required": true
+    },
+    {
+     "id": "ro_loan",
+     "label": "Loan no",
+     "kind": "text",
+     "format": "number",
+     "max": 12,
+     "required": true
+    },
+    {
+     "id": "ro_due",
+     "label": "Original due date",
+     "kind": "date"
+    },
+    {
+     "id": "ro_tenor",
+     "label": "Tenor (days)",
+     "kind": "text",
+     "format": "number",
+     "max": 3
+    },
+    {
+     "id": "ro_fxno",
+     "label": "FX contract no",
+     "kind": "text",
+     "format": "fx8",
+     "max": 8
+    },
+    {
+     "id": "ro_fxseq",
+     "label": "FX seq",
+     "kind": "text",
+     "format": "fx2",
+     "max": 2
+    },
+    {
+     "id": "ro_int",
+     "label": "Interest account no",
+     "kind": "text",
+     "format": "account",
+     "max": 20
+    }
+   ],
    "repeat": {
     "id": "roll",
     "label": "Rollover",
     "min": 1,
     "max": 5,
     "cols": [
-     {
-      "id": "ro_ref",
-      "label": "Bank ref no",
-      "kind": "text",
-      "format": "number",
-      "max": 12,
-      "required": true
-     },
-     {
-      "id": "ro_loan",
-      "label": "Loan no",
-      "kind": "text",
-      "format": "number",
-      "max": 12,
-      "required": true
-     },
-     {
-      "id": "ro_due",
-      "label": "Original due date",
-      "kind": "date"
-     },
-     {
-      "id": "ro_tenor",
-      "label": "Tenor (days)",
-      "kind": "text",
-      "format": "number",
-      "max": 3
-     },
-     {
-      "id": "ro_fxno",
-      "label": "FX contract no",
-      "kind": "text",
-      "format": "fx8",
-      "max": 8
-     },
-     {
-      "id": "ro_fxseq",
-      "label": "FX seq",
-      "kind": "text",
-      "format": "fx2",
-      "max": 2
-     },
-     {
-      "id": "ro_int",
-      "label": "Interest account no",
-      "kind": "text",
-      "format": "account",
-      "max": 20
-     }
+     "ro_ref",
+     "ro_loan",
+     "ro_due",
+     "ro_tenor",
+     "ro_fxno",
+     "ro_fxseq",
+     "ro_int"
     ]
    }
   },

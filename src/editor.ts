@@ -12,11 +12,11 @@ import {
 } from "./layout";
 import {
   BUTTONS, DATE_OPS, KINDS, TODAY, hasOptions, locate, allFields, rulesOf, dependents, wouldCycle, uniqueId, moveField, renameField, removeField, uniqueBlockId, removeBlock,
-  cloneFields, cloneSections, lineRun, boxGroup, outsideLines, followerIds, type Field, type Block, type Rule, type Section, type Template, type ButtonName, type Check, type DateOp,
-  type HeaderSizes, type Spot, type Kind, type PageShape, type ShapeKind, type Values,
+  cloneFields, cloneSections, pruneRepeat, lineRun, boxGroup, outsideLines, followerIds, type Field, type Block, type Rule, type Section, type Template, type ButtonName, type Check, type DateOp,
+  type HeaderSizes, type Repeat, type Spot, type Kind, type PageShape, type ShapeKind, type Values,
 } from "./model";
-import { REPEAT_COLS, REPEAT_KINDS, REPEAT_MAX, REPEAT_CAPTION_MAX, FORMATS } from "./model";
 import { imageUrl, putImage, storeStatus, LISTS, CAPTION_MAX, cleanButtons, cleanRule, cleanSizes, readStyle } from "./storage";
+import { groupOf, ROW_STEP } from "./repeat";
 import { styleProfile, PRESET_NAMES, PROFILE_RANGE, PROFILE_SCOPE, type RGB as ProfRGB } from "./layout";
 import { readProfile } from "./storage";
 import { h, NS } from "./dom";
@@ -391,6 +391,7 @@ function edit(change: (f: Template) => void, keepPanel = false, show = false) {
   ruleNote = undefined;
   const fixed = isFixed(t());
   change(t());
+  pruneRepeat(t());
   if (fixed) placeNew(t()); // a form placed by hand stays so: whatever was added gets its frame
   host.changed();
   render(keepPanel);
@@ -460,6 +461,22 @@ function setBelow(f: Template, s: Section, copies: Field[]) {
   const low = Math.max(0, ...s.fields.filter(x => !copies.includes(x)).map(x => (x.at ? x.at.y + (x.at.h ?? 10) : 0))), dy = Math.max(14, low + 4 - ats[0].y); // (under the lowest question of the section, so it never lands on another box)
   for (const a of ats) a.y += dy;
   growSection(f, s, Math.max(...ats.map(a => a.y + (a.h ?? 10))) + 4);
+}
+/** "Customer can add more rows" saved (or taken off, `g` undefined) on section `si`: a section placed by hand makes room first for the rows under row 1 (what is under the line moves down and the card grows;
+ *  taking the rule off pulls it back up), a flowing one needs none. The old group's room is given back before the new one's is made, so a change of the most rows is just the difference. */
+function setRepeat(f: Template, si: number, g: Repeat | undefined) {
+  const s = f.sections[si], old = s.repeat;
+  const move = (r: Repeat, sign: 1 | -1) => {
+    const cols = s.fields.filter(q => r.cols.includes(q.id) && q.at), a = s.frame, dy = sign * (r.max - 1) * ROW_STEP;
+    if (!a || !cols.length || !dy) return;
+    const top = Math.min(...cols.map(q => q.at!.y));
+    for (const q of s.fields) if (q.at && !r.cols.includes(q.id) && q.at.y > top + 6) q.at.y = half(q.at.y + dy);
+    for (const x of f.texts ?? []) if (x.frame.page === a.page && x.frame.x >= a.x - 1 && x.frame.x < a.x + a.w && a.y - x.frame.y > top + 6 && x.frame.y > a.y - a.h) x.frame.y -= dy; // (printed words under the line move too)
+    if (dy > 0) growSection(f, s, a.h + dy);
+    else if (a.h > 0) a.h = Math.max(a.h + dy, Math.ceil(Math.max(0, ...s.fields.map(q => (q.at ? q.at.y + (q.at.h ?? 10) + 4 : 0)))));
+  };
+  if (old) move(old, -1);
+  if (g) { s.repeat = g; move(g, 1); } else delete s.repeat;
 }
 function placeNew(f: Template) {
   f.sections.forEach((s, si) => {
@@ -882,7 +899,7 @@ function build() {
     h("p", { className: "cv-intro" }, "Add a question to the page."),
     h("div", { className: "cv-kinds" }, ...(Object.keys(KINDS) as Kind[]).map(k => paletteItem(KINDS[k], glyph(k), () => newField(k), f => addField(f as Field), false, k === "text" ? "t" : k === "check" ? "c" : undefined))),
     h("hr", { className: "cv-dvd" }),
-    h("div", { className: "cv-kinds" }, ...NEW_SECTIONS.map(([name, make]) => paletteItem(name, glyph(name), make, s => addSection(s as Section), true, name === "Signature section" ? "s" : undefined)), buttonItem(), qrTile(), repeatTile()),
+    h("div", { className: "cv-kinds" }, ...NEW_SECTIONS.map(([name, make]) => paletteItem(name, glyph(name), make, s => addSection(s as Section), true, name === "Signature section" ? "s" : undefined)), buttonItem(), qrTile()),
     h("hr", { className: "cv-dvd" }),
     ...softBlocks(),
     h("hr", { className: "cv-dvd" }),
@@ -1484,6 +1501,8 @@ function drawPages() {
       const box = hit("cv-q", q.x - 2, q.y - 1, q.w + 4, q.h + 2, { "data-id": q.id, "aria-label": `${num(q.id)} ${f?.label ?? ""}` });
       if (f && rulesOf(f).length) box.classList.add("cond");
       if (f?.optionsBy) { const by = f.optionsBy, n = Object.keys(by.lists).length; box.append(h("span", { className: "cv-cpill", "aria-hidden": "true" }, `depends on ${locate(t(), by.field)?.field.label.trim() || by.field} · ${n} list${n === 1 ? "" : "s"}`)); }
+      const rg = f ? groupOf(t(), f.id) : undefined;
+      if (f && rg && rg.g.cols[0] === f.id) box.append(h("span", { className: "cv-cpill", "aria-hidden": "true" }, `repeats · up to ${rg.g.max}`)); // (the line's first question says so)
       const says = f ? ruleSentences(f, rulesCtx(f)) : [];
       if (f && says.length) { // the rule dot: this question has rules (the editor only, never the PDF); drawn on the selected question, on the one under the pointer, and on all with "Show all conditions" (CSS); hover reads the rules, a click opens the Rules & checks tab
         // anchored to the answer box's top-right corner (else the question's area), kept inside the page: a radio row's area runs past the page's right edge, which put the old badges outside it
@@ -2519,7 +2538,7 @@ function startDrag(e: PointerEvent, el: HTMLElement, what: Dragged, name: string
     finishDrop(what, drop);
   });
 }
-const isSectionMaker = (make: () => unknown) => NEW_SECTIONS.some(([, m]) => m === make) || make === makeRepeat;
+const isSectionMaker = (make: () => unknown) => NEW_SECTIONS.some(([, m]) => m === make);
 
 /** The page and point (PDF points) under the pointer. */
 function pointAt(ev: { clientX: number; clientY: number }) {
@@ -3161,7 +3180,6 @@ function sectionPanel(s: Section, si: number): Node[] {
         if (n) s.min_height = n; else delete s.min_height;
       }, { off: isLocked({ si }), settle: () => (s.min_height ? String(s.min_height) : ""), hint: "Blank = fit the questions. A taller box leaves blank space at its bottom; the questions win if they need more, and a value at or below their height is removed. Up to a page, in steps of 5. An auto-width section 300 pt tall or more goes full width instead of pairing. You can also drag the bottom edge of the selected section." }),
     ),
-    ...(s.repeat ? [repeatGroup(s)] : []),
     Object.assign(group("Buttons",
       h("p", { className: "cv-lead" }, "A row at the bottom right of the section, on screen only. Each does what the form's own button of that name does."),
       ...(Object.entries(BUTTONS) as [ButtonName, string][]).map(([name, caption]) => tickBox(caption, !!s.buttons?.includes(name), on => edit(() => {
@@ -3302,6 +3320,7 @@ function parentOptions(f: Field, kids: Field[]): Node {
 
 const rulesCtx = (f: Field): RulesCtx => ({
   addChild: () => addChild(f),
+  setRepeat: (si, g) => edit(form => setRepeat(form, si, g)),
   t, no: num, values: () => host.values(), edit: change => edit(change), redraw: () => refreshPanel(), hover, select: id => { const at = locate(t(), id); if (at) { select({ si: at.si, id }); scrollTo(at.si, id); } },
   formatOff: off("question-format", qTarget(f.id)), recorded: recorded(), checksOff: off("form-settings"),
   setDefault: v => { const all = { ...host.values() }; if (v === undefined || v === "" || v === false) delete all[f.id]; else all[f.id] = v; host.setValues(all); host.changed(); render(); },
@@ -3702,44 +3721,4 @@ function keys(e: KeyboardEvent) {
   else if (!mod && !e.altKey && sel && /^Arrow/.test(e.key)) { e.preventDefault(); arrow(e); }
   else if (e.altKey && !mod && sel?.id && (e.key === "ArrowRight" || e.key === "Enter")) { e.preventDefault(); quickAdd(e.key === "Enter" ? "below" : "beside"); } // (Alt+Down already moves the selection)
   else if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown") && sel) { e.preventDefault(); nudge(e.key === "ArrowUp" ? -1 : 1); }
-}
-
-
-// ===== Repeating rows (#38): the palette tile and the properties of a selected repeating group =====================================================
-
-/** A new repeating group: Description and Quantity, one row to start, up to 5 (src/repeat.ts turns it into ordinary questions). */
-const makeRepeat = (): Section => {
-  const id = uniqueId(t(), "rows");
-  return { title: "Repeating rows", fields: [], repeat: { id, label: "Rows", min: 1, max: 5, cols: [{ id: `${id}_description`, label: "Description", kind: "text", max: 35 }, { id: `${id}_quantity`, label: "Quantity", kind: "text", format: "number", max: 6 }] } };
-};
-function repeatTile() {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 20 20"); svg.setAttribute("aria-hidden", "true");
-  svg.innerHTML = '<g fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.5" y="3" width="12" height="4"/><rect x="1.5" y="9" width="12" height="4"/><rect x="1.5" y="15" width="12" height="3" stroke-dasharray="2 1.5"/><path d="M16.5 3.5v4M14.5 5.5h4M14.5 11h4"/></g>';
-  const b = h("button", { type: "button", className: "cv-kind", title: "Add rows the person can add and remove: a table with + and - buttons (the PDF cannot add rows, so it draws the most rows and hides the ones not added yet). Or drag it onto the page.", "data-needs-file": "section-new" }, svg, h("span", { className: "cv-cl" }, "Repeating rows"));
-  b.onpointerdown = e => { if (!(b as HTMLButtonElement).disabled) startDrag(e, b, { kind: "new", make: makeRepeat }, "Repeating rows", () => addSection(makeRepeat())); };
-  return h("div", { className: "cv-ct" }, b);
-}
-const REPEAT_KIND_NAMES: Record<string, string> = { text: "Text", date: "Date", select: "Drop-down" };
-const REPEAT_FORMATS: [string, string][] = [["", "Any characters"], ["number", "Numbers only"], ["amount", "Amount"], ["letters", "Letters only"], ["alnum", "Letters and numbers"], ["phone", "Phone number"], ["account", "Account number"], ["fx8", "FX contract (8 digits)"], ["fx2", "FX sequence (2 digits)"]];
-/** The properties of a repeating group, in plain words: the fewest and most rows, the columns, the captions of + and -. */
-function repeatGroup(s: Section) {
-  const g = s.repeat!, whole = (v: string, lo: number, hi: number) => { const n = Math.round(Number(v)); return v.trim() !== "" && n >= lo && n <= hi ? n : undefined; };
-  const column = (c: Field, i: number) => h("div", { className: "cv-rcol", "data-col": c.id },
-    h("div", { className: "cv-gname" }, `Column ${i + 1}`),
-    textBox("Heading", c.label, v => { c.label = v; }),
-    segmented("Kind", REPEAT_KINDS.map(k => [REPEAT_KIND_NAMES[k], k] as [string, Field["kind"]]), c.kind, k => edit(() => { c.kind = k; if (k === "select") c.options ??= ["Option 1", "Option 2"]; if (k !== "text") { delete c.format; delete c.max; } })),
-    ...(c.kind === "select" ? [textBox("Choices (one per line)", (c.options ?? []).join("\n"), v => { c.options = v.split("\n").map(x => x.trim()).filter(Boolean); }, { long: true })] : []),
-    ...(c.kind === "text" ? [h("label", { className: "cv-field" }, h("span", {}, "What can be typed"),
-      h("select", { onchange: (e: Event) => edit(() => { const v = (e.target as HTMLSelectElement).value; if (v) c.format = v as Field["format"]; else delete c.format; }) }, ...REPEAT_FORMATS.filter(([k]) => !k || k in FORMATS).map(([k, n]) => h("option", { value: k, selected: (c.format ?? "") === k }, n))))] : []),
-    tickBox("Mandatory (in the rows that are shown)", !!c.required, v => edit(() => { if (v) c.required = true; else delete c.required; })),
-    h("button", { type: "button", className: "cv-small danger", disabled: g.cols.length < 2, onclick: () => edit(() => { g.cols.splice(i, 1); }) }, "Remove this column"));
-  return group("Repeating rows",
-    h("p", { className: "cv-lead" }, "The person presses + to add a row and - at the end of a row to remove it (the rows below move up). The PDF cannot add rows, so it draws the most rows and keeps the room of the ones not added yet blank."),
-    textBox("Rows shown at the start (1 or more)", String(g.min), v => { const n = whole(v, 1, g.max); if (n) g.min = n; }, { settle: () => String(g.min) }),
-    textBox(`Most rows (up to ${REPEAT_MAX})`, String(g.max), v => { const n = whole(v, 1, REPEAT_MAX); if (n) { g.max = n; if (g.min > n) g.min = n; } }, { settle: () => String(g.max) }),
-    textBox("Caption of the add button", g.add ?? "", v => { if (v.trim()) g.add = v.trim(); else delete g.add; }, { max: REPEAT_CAPTION_MAX, hint: `Blank = +. Up to ${REPEAT_CAPTION_MAX} characters (the button is small).` }),
-    textBox("Caption of the remove button", g.remove ?? "", v => { if (v.trim()) g.remove = v.trim(); else delete g.remove; }, { max: REPEAT_CAPTION_MAX, hint: "Blank = -." }),
-    ...g.cols.map(column),
-    h("button", { type: "button", disabled: g.cols.length >= REPEAT_COLS, onclick: () => edit(() => { const n = g.cols.length + 1; g.cols.push({ id: `${g.id}_col${n}`, label: `Column ${n}`, kind: "text", max: 35 }); }) }, "Add a column"));
 }

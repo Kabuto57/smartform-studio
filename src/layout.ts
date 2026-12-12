@@ -5,8 +5,8 @@
 // Shapes are kept as objects (not PDF drawing commands), and it also records where each section and question was
 // drawn (`sections`, `questions`), for the canvas to select and drag.
 import METRICS from "./metrics.json";
-import { expandRepeat, rowCount, rowsId, addName, removeName, repeatCols, ADD_TIP, REMOVE_TIP, HEAD_H, ROW_H, BTN_W } from "./repeat";
-import { BUTTONS, LINES_MAX, choicesOf, allChoicesOf, validLines, activeRules, isActive, isRequired, type Block, type Field, type Frame, type HeaderButtons, type HeaderSizes, type Logo, type MoveRule, type PageShape, type Rule, type RuleEdit, type Section, type Style, type Template, type Values, type PresetName, type Profile, type Repeat } from "./model";
+import { expandRepeat, rowCount, rowsId, rowId, addName, removeName, repeatCols, ADD_TIP, REMOVE_TIP, HEAD_H, ROW_H, ROW_STEP, BTN_W } from "./repeat";
+import { BUTTONS, LINES_MAX, choicesOf, allChoicesOf, validLines, activeRules, isActive, isRequired, type Block, type Field, type Frame, type HeaderButtons, type HeaderSizes, type Logo, type MoveRule, type PageShape, type Rule, type RuleEdit, type Section, type Style, type Template, type Values, type PresetName, type Profile, type RepeatOf } from "./model";
 
 // ---- 1. Settings (layout.py section 1)
 export const W = 595.28, H = 841.89, M = 42;
@@ -256,13 +256,20 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
 
   // ---- a question as a cell: label above, then its box
   const itLabel = (it: It) => it.label ?? (it.items ? it.q.label.replace(LINE_RE, "") : it.q.label);
-  /** A repeating group: its hidden counter, the "+" and the "-" of each row (they sit at the group's right edge; `bh` is a box's height there). */
-  function repeatBits(g: Repeat, x: number, top: number, w: number, bh: number) {
-    const n = rowCount(g, answers), { bx } = repeatCols(g, w), on = (shown: boolean) => ({ border: ACCENT, bg: ACCENT, bw: 0, flags: shown ? 0 : 2 });
-    addWidget(addField(rowsId(g), "text", { value: String(n), size: 8, tooltip: g.label }), x, top - 1, 1, 1, { bg: null, flags: 34 }); // the row counter: hidden, read by the rules
+  /** A repeating group's hidden counter, read by the rules (`top`: the section's or the table's top). */
+  const repeatCounter = (g: RepeatOf, x: number, top: number) => addWidget(addField(rowsId(g), "text", { value: String(rowCount(g, answers)), size: 8, tooltip: g.label }), x, top - 1, 1, 1, { bg: null, flags: 34 });
+  const repeatBtn = (g: RepeatOf, r: number, x: number, y: number, w: number, h: number) => { // "+" is row 1's (r = 0), "-" row r's: shown while the row is (the script shows and hides them)
+    const on = { border: ACCENT, bg: ACCENT, bw: 0, flags: r === 0 || r <= rowCount(g, answers) ? 0 : 2 };
+    if (r === 0) addWidget(addField(addName(g), "button", { size: 9, tooltip: ADD_TIP, script: "add-row" }), x, y, w, h, { caption: g.add ?? "+", ...on });
+    else addWidget(addField(removeName(g, r), "button", { size: 9, tooltip: REMOVE_TIP, script: "remove-row" }), x, y, w, h, { caption: g.remove ?? "-", ...on });
+  };
+  /** A repeating group drawn as a table: the counter, the "+" and the "-" of each row (they sit at the table's right edge; `bh` is a box's height there). */
+  function repeatBits(g: RepeatOf, x: number, top: number, w: number, bh: number) {
+    const { bx } = repeatCols(g, w);
+    repeatCounter(g, x, top);
     if (g.max <= g.min) return;
-    addWidget(addField(addName(g), "button", { size: 9, tooltip: ADD_TIP, script: "add-row" }), x + bx, top - HEAD_H + 0.5, BTN_W, 12, { caption: g.add ?? "+", ...on(true) });
-    for (let r = g.min + 1; r <= g.max; r++) addWidget(addField(removeName(g, r), "button", { size: 9, tooltip: REMOVE_TIP, script: "remove-row" }), x + bx, top - HEAD_H - (r - 1) * ROW_H - bh, BTN_W, bh, { caption: g.remove ?? "-", ...on(r <= n) });
+    repeatBtn(g, 0, x + bx, top - HEAD_H + 0.5, BTN_W, 12);
+    for (let r = g.min + 1; r <= g.max; r++) repeatBtn(g, r, x + bx, top - HEAD_H - (r - 1) * ROW_H - bh, BTN_W, bh);
   }
   /** A repeating group drawn as a compact table: one header row of column labels, then `max` rows (the ones past `min` blank and hidden until "+"; AcroForm cannot reflow, so their room stays). */
   function repeatPart(s: Section, w: number): Part {
@@ -731,7 +738,10 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
   /** The section's parts, with each static block between them where its `before` anchor puts it. */
   function sectionParts(s: Section, w: number, frac: number, minLab = 0): Part[] {
     const fields = s.fields.filter(q => q !== dateQ && !q.row && !q.auto);
-    if (s.repeatOf) { const own = { ...s, repeatOf: undefined, fields }; return [...sectionParts(own, w, frac, minLab), repeatPart(s, w)]; } // the section's own questions, then the group's table
+    if (s.repeatOf) { // the section's own questions before the group's first column, the group's table, the rest
+      const pre = new Set(s.fields.slice(0, s.repeatOf.before)), mine = { ...s, repeatOf: undefined };
+      return [...sectionParts({ ...mine, fields: fields.filter(q => pre.has(q)) }, w, frac, minLab), repeatPart(s, w), ...sectionParts({ ...mine, blocks: undefined, fields: fields.filter(q => !pre.has(q)) }, w, frac, minLab)];
+    }
     if (!s.blocks?.length) return partsOf(fields, w, frac, minLab);
     const items: Part[] = [];
     let run: Field[] = [], held: Block[] = []; // blocks anchored to a later line of a combined box wait until the box is done
@@ -1008,6 +1018,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     const fieldLook = (q: Field): Look => { // the old forms' boxes: no outline, the reader's own field tint; greyed when locked; a thin red outline while a mandatory one is blank
       const l = lookOf(q);
       if (boxLook(form, q)) return { bw: 0, bg: null }; // a rounded box: the page draws it (softBox below), the field is transparent
+      if (boxLook(form, q, true)) return lookOf(q); // (a row that can be hidden: the field's own rounded box)
       if ((form.ring?.r ?? 0) > 0 && q.line) return { bw: 0, bg: null }; // `ring`: the answer boxes are drawn by the page (a rounded white box), so a box has no border of its own, not even an underline, and the red outline is the ring below
       if (ringed(form, q)) return { bw: 0, bg: l.bg === OFF_FILL ? OLD_GREY : TINT_BLUE };
       if (q.line) return l.border === RED ? { ...l, bw: 0.75, bg: null } : { border: INK, bw: 0.5, bg: null, under: true }; // an underlined box: a line to write on (the box's own border, so it hides and moves with it), no tint, locked or not
@@ -1063,7 +1074,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
       let ty = top - 1;
       if (s.title) { txt(safe(s.title), x + 2, ty - size, size, true, headInk(page, x, top)); ty -= size * 1.25; }
       if (s.note) drawWords(s.note, f, s.showIf, s.move, si, x, ty);
-      if (s.repeatOf) repeatBits(s.repeatOf, x + 2, top - (s.title ? 12 : 2), f.w - 4, 10); // (its boxes are in `s.fields`, each with its `at`)
+      if (s.repeatOf) repeatCounter(s.repeatOf, x + 2, top - 2); // (its boxes are in `s.fields`, each with its `at`; row r sits r - 1 steps under row 1)
       const column = new Map<number, number>(); // labels beside their boxes line up: the widest label of the questions that start at the same left edge
       for (const q of s.fields) if (q.at && q.label && ["text", "date", "select"].includes(q.kind)) {
         const w = width(safe(q.label), FS) + 3 + (starred(q) ? 7 : 0);
@@ -1072,8 +1083,8 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
       for (const q of s.fields) {
         const at = q.at;
         if (!at) continue;
-        const ax = x + at.x, ay = top - at.y + moved(q.move), aw = at.w;
-        const lab = q.row && q.row > 1 ? "" : safe(q.label), own = lab ? width(lab, FS) + 3 + (starFor(q) ? 7 : 0) : 0, lw = at.lab ? at.lab : own && own + 24 <= aw ? Math.min(aw - 24, Math.max(own, column.get(Math.round(at.x)) ?? 0)) : own;
+        const ax = x + at.x, ay = top - at.y + moved(q.move) - ((q.row ?? 1) - 1) * ROW_STEP, aw = at.w;
+        const lab0 = safe(q.label), lab = q.row && q.row > 1 ? "" : lab0, own = lab0 ? width(lab0, FS) + 3 + (starFor(q) ? 7 : 0) : 0, /* (a row past the first draws no words but keeps their room, so its boxes line up with row 1's) */ lw = at.lab ? at.lab : own && own + 24 <= aw ? Math.min(aw - 24, Math.max(own, column.get(Math.round(at.x)) ?? 0)) : own;
         const drawLab = (lx: number, base: number) => { if (lab) { if (q.showIf?.length) labBox(q, 0, lab, lx, base, FS); else txt(lab, lx, base, FS); } if (lab && starFor(q)) txt("*", lx + width(lab, FS) + 1.5, base, 7.5, true, RED); };
         let bottom = ay - BOXH;
         if (q.kind === "check") {
@@ -1098,15 +1109,17 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
           });
           bottom = cy - 11;
         } else {
-          const tall = q.kind === "long", full = tall ? at.h ?? 50 : BOXH, bh = tall || q.line ? full : full - 1.5, beside = (!!lab || !!at.lab) && (!!at.lab || (!at.above && lw + 24 <= aw)); // (a pale box is a little lower than its line so it does not cover the words above it; a line with no words of its own may still keep the label room of the first line)
+          const tall = q.kind === "long", full = tall ? at.h ?? 50 : BOXH, bh = tall || q.line ? full : full - 1.5, beside = (!!lab0 || !!at.lab) && (!!at.lab || (!at.above && lw + 24 <= aw)); // (a pale box is a little lower than its line so it does not cover the words above it; a line with no words of its own may still keep the label room of the first line)
           let bx = ax, bw = aw, by = ay - full;
           if (at.below) { // the words under the box, at its right (the old caption is at the bottom)
             bx = ax; bw = aw; by = ay - full;
             if (lab) txt(lab, ax + aw - width(lab, FS), by - 7.5, FS);
           } else if (beside && at.after) { bw = aw - lw; if (lab) { const wx = ax + bw + 1; if (q.showIf?.length) labBox(q, 0, lab, wx, ay - 7.2, FS); else txt(lab, wx, ay - 7.2, FS); } } // the words after the box (the old caption sits at the right)
           else if (beside) { if (lab) drawLab(ax, ay - 7.2); bx = ax + lw; bw = aw - lw; }
-          else if (lab) { drawLab(ax, ay - 6.2); by = ay - 8 - full; }
+          else if (lab0) { if (lab) drawLab(ax, ay - 6.2); by = ay - 8 - full; }
           placeBox(q, bx, by, bw, bh, { ...fieldLook(q), ...hideFlags(q) });
+          const g = s.repeatOf;
+          if (g && q.row && q.id === rowId(g.cols[0].id, q.row) && g.max > g.min) { if (q.row === 1) repeatBtn(g, 0, x + g.bx, by, BTN_W, bh); else if (q.row > g.min) repeatBtn(g, q.row, x + g.bx, by, BTN_W, bh); } // (the "+" at the end of row 1, the "-" at the end of each row past the least)
           if (q.kind === "select") { // the chosen words must fit the box (less the arrow): a smaller font for a long list
             const widest = Math.max(1, ...(q.options ?? []).map(o => width(safe(o), 7)));
             out.fields[out.fields.length - 1].size = Math.max(5, Math.min(TEXT, (7 * (bw - 14)) / widest));
@@ -1182,14 +1195,15 @@ export function noteLines(f: FixedFrame, note: string): string[] {
 }
 export const isFixed = (form: Template) => form.sections.length > 0 && form.sections.every(s => !!s.frame);
 /** A mandatory text, long, date or drop-down question of a fixed copy that has `ring`: its red outline is the rounded read-only box "<id>__ring" (drawFixed; the script shows and hides it), not the box's own red border. */
-export const ringed = (form: Template, q: Field) => (!!boxLook(form, q) || ((form.ring?.r ?? 0) > 0 && isFixed(form))) && !!(q.required || q.requiredIf?.length) && ["text", "long", "date", "select"].includes(q.kind);
+export const ringed = (form: Template, q: Field) => !(q.row && q.showIf?.length) && (!!boxLook(form, q) || ((form.ring?.r ?? 0) > 0 && isFixed(form))) && !!(q.required || q.requiredIf?.length) && ["text", "long", "date", "select"].includes(q.kind);
 
 /** The points a hand-placed form's rounded box grows out of its field on each side (so the field sits inside the box and Acrobat's own highlight of it stays inside the rounded shape). */
 export const BOX_PAD_X = 3, BOX_PAD_Y = 0.75;
 /** A question drawn as ONE rounded box (the style profile's box tokens, resolved for it) or undefined. Needs a radius above 0 from the form's profile, its section's `look` or its own `look`; a hand-placed form only has it
  *  when it has a `profile` (it opts in; every other form draws as before). Only text, paragraph, date and drop-down boxes. */
-export function boxLook(form: Template, q: Field) {
+export function boxLook(form: Template, q: Field, rows = false) {
   if (!["text", "long", "date", "select"].includes(q.kind) || (isFixed(form) && !form.profile)) return undefined;
+  if (!rows && q.row && q.showIf?.length) return undefined; // a row of a repeating line that can be hidden has no static page shape (that would stay when the row is hidden): its field draws the rounded box itself
   const pf = styleProfile(form, form.sections.find(s => s.fields.includes(q)), q);
   return pf.boxRadius > 0 ? pf : undefined;
 }

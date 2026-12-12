@@ -1,6 +1,6 @@
 // REPEATING ROWS. Added to the document script only for a form that has a repeating group (smartform/repeat.ts); the form's other scripts never see it.
 // A group draws its largest number of rows; the rows past the smallest number are hidden (by their showIf rule on the counter box) until "+" is pressed.
-//   lcRepeatData  one entry per group: id, n (the counter box: how many rows are shown), min, max, cols (the column ids; row r's box is <col>_<r>), tip
+//   lcRepeatData  one entry per group: id, n (the counter box: how many rows are shown), min, max, cols (the column ids; row 1's box is <col>, row r's is <col>_<r>), tip
 //   lcRepeat(d)   shows the "-" button of every shown row past the smallest number, hides the others (runs when the form opens and after Reset form)
 //   lcRepeatAdd(d, name)         "+": one more row, blank; at the most: says so
 //   lcRepeatRemove(d, name)      "-" on a row: the later rows move up one, the last shown row is cleared and hidden
@@ -30,7 +30,7 @@ function lcRepeat(d) {
 function lcRepeatBoxes(d, g, r) {
   var out = [], k, id, f;
   for (k = 0; k < g.cols.length; k++) {
-    id = g.cols[k] + "_" + r;
+    id = r == 1 ? g.cols[k] : g.cols[k] + "_" + r;
     f = d.getField(id);
     if (f) out.push(f);
     f = d.getField(id + "__list");
