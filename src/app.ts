@@ -32,6 +32,8 @@ import {
 import { MENU } from "./smartform/acrobat-js";
 import { lcPackQr } from "./smartform/qr-pack.js";
 import { lcPayloadKeys } from "./smartform/payload-rename.js";
+import { lcPayloadChecks } from "./smartform/payload-checks.js";
+import { tickSpec } from "./smartform/payload-keys";
 import type { Painted, Xfa } from "./pdf-read";
 import type { MenuItem } from "./pdf";
 import "./styles.css";
@@ -138,6 +140,8 @@ export async function generateQr(t: Template, values: Values): Promise<Result> {
   if ((stock?.form ?? t).qrFormat !== "pipe") { // the PDF's own script does this too (smartform/qr-objects.ts, payload-keys.ts): the form's key names, then one complete JSON object per code
     const payload = JSON.parse(text) as { data: Record<string, unknown> };
     for (const g of groupsOf(t)) if (rowsId(g) in payload.data) payload.data[rowsId(g)] = Number(payload.data[rowsId(g)]); // a group's row count is a number in the payload
+    const ticks = tickSpec(t);
+    if (ticks) lcPayloadChecks(payload.data, ticks.ids, ticks.cv);
     if (t.payloadKeys?.length) lcPayloadKeys(payload.data, t.payloadKeys);
     text = JSON.stringify(payload);
     const parts = lcPackQr(text, 2300);
@@ -608,12 +612,29 @@ function placeFill(pages: Painted[], width: number) {
   box.removeAttribute("role"); box.setAttribute("aria-label", "The form: click a box and type your answer");
   let pgs = [...box.querySelectorAll<HTMLElement>(":scope > .pg")];
   if (pgs.length !== pages.length) { pgs = pages.map(() => h("div", { className: "pg" }, h("div", { className: "fl" }))); box.replaceChildren(...pgs); }
+  const laid = layout(t, values), hideable = new Set(allFields().filter(f => f.showIf?.length).map(f => f.id));
   const seen = new Set<string>(), radios = new Map<string, number>(); // (the n-th box of a pick-one question is its n-th option)
   pages.forEach((pg, pi) => {
     const page = pgs[pi], layer = page.querySelector<HTMLElement>(".fl")!, old = page.querySelector("canvas");
     page.style.width = `${width}px`;
     if (old) old.replaceWith(pg.canvas); else page.prepend(pg.canvas);
     layer.style.setProperty("--s", String(sc));
+    layer.querySelectorAll(".cov").forEach(c => c.remove());
+    const g2 = pg.canvas.getContext("2d"), cr = pg.canvas.width / width, pageH = (pg.canvas.height / pg.canvas.width) * width;
+    for (const q of laid.questions) { // a question the answers hide: its whole laid rect (label and box) covered in the card's own colour, the red frame included
+      if (q.page !== pi || !hideable.has(q.id)) continue;
+      const x = q.x, y = H - q.y - q.h, m = 3; // (points, top down; 3 wider on every side hides the frame)
+      const seen2 = new Map<string, number>(); // the commonest non-white colour in a few spots just outside the rect: the card's own (a white input or the page itself is not the card; lines and frames are few)
+      for (const e of [5, 9, 13]) for (const [dx, dy] of [[-e, q.h / 2], [q.w + e, q.h / 2], [q.w / 2, -e], [q.w / 2, q.h + e]]) try {
+        const d = g2?.getImageData(Math.max(0, Math.round((x + dx) * sc * cr)), Math.max(0, Math.round((y + dy) * sc * cr)), 1, 1).data;
+        if (d && d[0] + d[1] + d[2] < 762) { const k = `rgb(${d[0]},${d[1]},${d[2]})`; seen2.set(k, (seen2.get(k) ?? 0) + 1); }
+      } catch { /* an empty canvas */ }
+      const bg = [...seen2].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "#fff";
+      const c = h("div", { className: "cov", inert: true, hidden: true });
+      c.dataset.cq = q.id; c.style.background = bg;
+      Object.assign(c.style, { left: `${(x - m) * sc}px`, top: `${(y - m) * sc}px`, width: `${(q.w + 2 * m) * sc}px`, height: `${(q.h + 2 * m) * sc}px` });
+      layer.append(c);
+    }
     const boxes = pg.widgets.map((w, i) => ({ w, i, n: names.get(w.name) })).sort((a, b) => (order.get(a.n?.f.id ?? "") ?? 1e6) - (order.get(b.n?.f.id ?? "") ?? 1e6) || a.i - b.i); // Tab follows the question order
     for (const { w, n } of boxes) {
       let k = n?.k ?? 0;
@@ -630,7 +651,8 @@ function placeFill(pages: Painted[], width: number) {
       seen.add(key);
       if (wrap.parentElement !== layer) layer.append(wrap);
       wrap.classList.toggle("narrow", w.w < 80);
-      Object.assign(wrap.style, { left: `${w.x * sc}px`, top: `${w.y * sc}px`, width: `${w.w * sc}px`, height: `${w.h * sc}px`, fontSize: `${Math.min(8.5, w.h * 0.72) * sc}px` }); // (the answer's size, or smaller in a short box)
+      const left = Math.max(0, w.x * sc), top = Math.max(0, w.y * sc); // (a box reaching past the page stops at its edge)
+      Object.assign(wrap.style, { left: `${left}px`, top: `${top}px`, width: `${Math.max(0, Math.min(w.x * sc + w.w * sc, width) - left)}px`, height: `${Math.max(0, Math.min(w.y * sc + w.h * sc, pageH) - top)}px`, fontSize: `${Math.min(8.5, w.h * 0.72) * sc}px` }); // (the answer's size, or smaller in a short box)
     }
   });
   for (const [key, wrap] of wraps) if (!seen.has(key)) { wrap.remove(); wraps.delete(key); }
@@ -791,14 +813,17 @@ function paint() {
     document.querySelectorAll(`[data-q="${CSS.escape(f.id)}"]`).forEach(el => { // (one per box of the question on the page)
       el.classList.toggle("missing", (req && blank(f)) || !!bad);
       const say = el.querySelector<HTMLElement>(".bad-msg");
-      if (say) { say.textContent = bad ?? ""; say.hidden = !bad; }
+      if (say) { say.textContent = bad ?? ""; say.hidden = !bad; say.id = `bm-${f.id}`; }
+      if (say) ctl.get(f.id)?.forEach(i => bad ? i.setAttribute("aria-describedby", say.id) : i.removeAttribute("aria-describedby")); // the input names its message
       el.classList.toggle("inactive", !on); // only answerable once what it depends on is ticked or picked
       el.classList.toggle("gone", gone); // a box the answers do not show is covered
       el.toggleAttribute("inert", gone);
+      el.querySelectorAll<HTMLElement>("input, select, textarea").forEach(i => req ? i.setAttribute("aria-required", "true") : i.removeAttribute("aria-required"));
       el.querySelectorAll<HTMLInputElement>("input, select, textarea").forEach(i => (i.disabled = !on));
       if (f.requiredIf) el.setAttribute("title", req ? `Required because ${rule(f)}` : `Required when ${rule(f)}`);
     });
   }
+  document.querySelectorAll<HTMLElement>("#preview .cov").forEach(c => (c.hidden = !(ruled() && allFields().some(f => f.id === c.dataset.cq && !shownQ(f)))));
   document.querySelectorAll<HTMLElement>("#preview .fb[data-rep]").forEach(b => { // "+" while there is room, "-" on the rows past the least
     const g = groupsOf(t).find(r => r.id === b.dataset.rep), row = Number(b.dataset.row);
     if (g) b.parentElement!.hidden = row ? row > rowCount(g, values) || row <= g.min : rowCount(g, values) >= g.max;
