@@ -6,7 +6,7 @@
 //   src/canvas/open-form.ts            Opening a form that came from outside (a saved copy, an imported PDF, another version): cl
 
 import { blankSoftForm } from "./blocks";
-import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
+import { PDFDocument, PDFHexString, StandardFonts, rgb } from "pdf-lib";
 import { resizer, applyForm, mountCanvas, render as renderCanvas, resetCanvas, setFormCode, showVersions, pagesSvg } from "./editor";
 import { review } from "./rules-ui";
 import {
@@ -14,7 +14,7 @@ import {
   preload, storeStatus, hashesOf, cleanForm, latest, canonical, stockForm, type SmartForm,
 } from "./storage";
 import { H, W, isFixed, safe, layout } from "./layout";
-import type { Engine } from "./fill";
+import { ADDED, applyMap, attachOf, attachReport, attachedQuestions, dropAttached, isAdded, lockedIds, withAttached } from "./attach";
 import { BAD_CHARS, FORMATS, KINDS, SWIFT_BAD, SWIFT_BAD_ONE_LINE, amountText, answerProblem, choicesOf, isActive, isRequired, slug, subId, swiftRefused, swiftSay, type Template, type Values, type Field, type Value } from "./model";
 import { download as saveFile, h, NS } from "./dom";
 import { decimalsOf } from "./lists";
@@ -99,23 +99,9 @@ export { canonical };
 /** What a set of codes was made from: the form and its answers. Codes are used only while this still matches. */
 export const qrKey = (t: Template, values: Values) => canonical([t, values]);
 
-/** The studio's answers into the engine's boxes (a question left out is blank). The form's own Generate QR Code script runs lcRules itself,
- *  which is all Acrobat's calculation does (onCalc), so nothing else needs firing. */
-function fillIn(eng: Engine, t: Template, values: Values) {
-  const qs = expandRepeat(t).sections.flatMap(s => s.fields), doc = eng.doc;
-  for (const q of qs) {
-    const v = q.auto ? values[q.id] ?? q.default : values[q.id], set = (name: string, x: string) => { const f = doc.getField(name); if (f) f.value = x; };
-    if (q.kind === "check") set(q.id, v === true ? "Yes" : "Off");
-    else if (q.kind === "checks") (q.options ?? []).forEach((o, i) => set(`${q.id}__${i}`, Array.isArray(v) && v.includes(o) ? "Yes" : "Off"));
-    else if (q.kind === "radio") set(q.id, (q.options ?? []).map(safe).find(o => v !== undefined && o === safe(String(v))) ?? "Off");
-    else if (q.kind === "select") { const o = safe(String(v ?? "")); set(q.id, (q.optionsBy ? choicesOf(q, values).map(safe) : doc.getField(q.id)?.options ?? []).includes(o) ? o : ""); } // (a cascading drop-down: the list for the parent's answer)
-    else set(q.id, typeof v === "string" ? safe(v).slice(0, q.max || undefined) : "");
-  }
-}
-
 /** Check form on the answers, by the same engine and script the PDF runs: the mandatory questions left blank, the wrong answers ("<question>: <what is wrong>") and the amounts in words it writes. */
 export async function checkForm(t: Template, values: Values) {
-  const stock = stockForm(t), eng = stock ? await (await import("./fill")).openForm(stock.file) : (await import("./fill")).openEdited(t, values);
+  const { openForm, openEdited, fillIn } = await import("./fill"), stock = stockForm(t), eng = stock ? await openForm(stock.file) : openEdited(t, values);
   fillIn(eng, t, values);
   const { missing, bad } = eng.check(), words: Record<string, string> = {}, red = new Set<string>(); // red: the questions whose box the script painted as a problem (two questions may share a label)
   for (const q of expandRepeat(t).sections.flatMap(s => s.fields)) {
@@ -123,6 +109,8 @@ export async function checkForm(t: Template, values: Values) {
     const c = eng.doc.getField(q.id)?.strokeColor;
     if (c?.[0] === "RGB" && c[1] === 1) red.add(q.id);
   }
+  const be = await attachReport(t, values); // the attached form (Add pressed): its blanks and wrong answers too, as the PDF's Check form lists them
+  if (be) { missing.push(...be.missing); bad.push(...be.bad); Object.assign(words, be.words); be.red.forEach(id => red.add(id)); }
   return { missing, bad, words, red };
 }
 
@@ -131,14 +119,24 @@ export async function checkForm(t: Template, values: Values) {
  *  carries the questions' wording (smartform/labels-patch.js); an unedited one runs lc-form's script copy, byte for byte as before. */
 export async function generateQr(t: Template, values: Values): Promise<Result> {
   const stock = stockForm(t);
-  if (!stock && !SMART_FORMS.some(s => s.file === t.file) && !isFixed(t)) return { message: NONE }; // (a copied form runs its own rules like an edited smart form)
-  const eng = stock ? await (await import("./fill")).openForm(stock.file) : (await import("./fill")).openEdited(t, values);
+  if (!stock && !SMART_FORMS.some(s => s.file === t.file) && !isFixed(t) && !t.attach) return { message: NONE }; // (a copied form runs its own rules like an edited smart form)
+  const { openForm, openEdited, fillIn } = await import("./fill"), eng = stock ? await openForm(stock.file) : openEdited(t, values);
   fillIn(eng, t, values);
+  const be = await attachReport(t, values);
+  if (be?.missing.length || be?.bad.length) { // the attached form has something to fix: the same refusal as the PDF's button (its own message when only the main form has)
+    const m = eng.check(), list = (items: string[]) => "- " + items.slice(0, 15).join("\n- ") + (items.length > 15 ? `\n- ... and ${items.length - 15} more` : "");
+    const missing = [...m.missing, ...be.missing], wrong = [...m.bad, ...be.bad];
+    return { message: ["The QR code cannot be generated yet. The boxes concerned are outlined in red.",
+      ...(missing.length ? [`${missing.length} mandatory question${missing.length > 1 ? "s are" : " is"} still blank:\n${list(missing)}`] : []),
+      ...(wrong.length ? [`${wrong.length} answer${wrong.length > 1 ? "s need" : " needs"} correcting:\n${list(wrong)}`] : []),
+      "Please correct them, then press Generate QR Code again."].join("\n\n") };
+  }
   eng.press("generate-qr");
   let codes = eng.codes(), text = eng.doc.getField("__qr")!.value;
   if (!codes.length) return { message: eng.alerts.at(-1) ?? "The QR code could not be generated." };
   if ((stock?.form ?? t).qrFormat !== "pipe") { // the PDF's own script does this too (smartform/qr-objects.ts, payload-keys.ts): the form's key names, then one complete JSON object per code
     const payload = JSON.parse(text) as { data: Record<string, unknown> };
+    withAttached(payload, t, values, be?.data); // "BE": {...} after "data", only while the attached form is added
     for (const g of groupsOf(t)) if (rowsId(g) in payload.data) payload.data[rowsId(g)] = Number(payload.data[rowsId(g)]); // a group's row count is a number in the payload
     const ticks = tickSpec(t);
     if (ticks) lcPayloadChecks(payload.data, ticks.ids, ticks.cv);
@@ -183,7 +181,10 @@ export async function addQr(pdf: Uint8Array, qr: Qr, keepText = true): Promise<U
   });
   if (keepText) {
     const form = doc.getForm(), have = form.getFieldMaybe("__qr"); // (a form written by the smart forms' writer already has it)
-    if (have) (have as import("pdf-lib").PDFTextField).setText(qr.text);
+    if (have) { // (Chinese answers: setText would redraw the hidden box in Helvetica and refuse them, so the Unicode text is stored as it is)
+      const f = have as import("pdf-lib").PDFTextField;
+      if (/[^\u0000-ÿ]/.test(qr.text)) f.acroField.setValue(PDFHexString.fromText(qr.text)); else f.setText(qr.text);
+    }
     else {
       const field = form.createTextField("__qr");
       field.setText(qr.text);
@@ -644,6 +645,11 @@ function placeFill(pages: Painted[], width: number) {
   });
   for (const [key, wrap] of wraps) if (!seen.has(key)) { wrap.remove(); wraps.delete(key); }
   paint();
+  if (toAttached) { // Add was pressed: go to the first page of the attached form (its boxes are named "BE.<key>")
+    toAttached = false;
+    const code = attachOf(t)?.attach.code ?? "", k = pages.findIndex(pg => pg.widgets.some(w => w.name.startsWith(`${code}.`)));
+    pgs[k]?.scrollIntoView({ block: "start" });
+  }
 }
 /** A button the PDF draws (Check form, Reset form, Generate QR Code, "+" and "-" of a repeating group) as a real one that does the same here. */
 function fillButton(name: string): HTMLElement | undefined {
@@ -651,11 +657,28 @@ function fillButton(name: string): HTMLElement | undefined {
   if (name === "__check_form") return mk("Check form", "Check form", () => void recheck(true));
   if (name === "__reset_form") return mk("Reset form", "Reset form: clear every answer", () => { if (confirm("Clear every answer on this form?")) clearAnswers(); });
   if (name === "__generate_qr") return mk("Generate QR Code", "Generate QR Code", () => void makeQr());
+  const at = attachOf(t); // the supplementary form's two buttons (one is on the page at a time: the PDF hides the other)
+  if (at && name === "__attach_add") return mk(at.attach.button ?? `Add ${at.attach.label}`, `Add the ${at.attach.label} below this form`, addAttached);
+  if (at && name === "__attach_remove") return mk(at.attach.removeButton ?? `Remove ${at.attach.label}`, `Remove the ${at.attach.label}`, removeAttached);
   for (const r of tf().sections.flatMap(s => (s.repeatOf ? [s.repeatOf] : []))) {
     if (name === addName(r)) return mk(r.add ?? "+ Add row", `Add a row to ${r.label}`, () => repeatMove(() => addRow(r, values)), { rep: r.id, row: "0" });
     const row = /_(\d+)$/.exec(name)?.[1];
     if (row && name === removeName(r, Number(row))) return mk(r.remove ?? "-", `Remove row ${row}`, () => repeatMove(() => removeRow(r, values, Number(row))), { rep: r.id, row });
   }
+}
+/** The supplementary form's pages come in below the main form (the same Add the PDF's button does), filled from the map; its answers are "BE.<key>" in the answers. */
+let attachLast: (string | null | undefined)[] = []; // what each map row wrote last time: a row is written again only when its answer changed, so a box the person typed over stays
+let toAttached = false; // the page to scroll to once the form is drawn again
+function addAttached() {
+  if (!attachOf(t) || values[ADDED] === true) return;
+  values[ADDED] = true; attachLast = []; applyMap(t, values, attachLast, true);
+  toAttached = true; dropQr(); renderFill(); refresh(true); void recheck();
+}
+function removeAttached() {
+  const at = attachOf(t);
+  if (!at || !confirm(`Remove the ${at.attach.label}? Its pages and everything typed on them will be deleted.`)) return;
+  dropAttached(t, values); attachLast = [];
+  dropQr(); renderFill(); refresh(true); void recheck();
 }
 /** "+" / "-" on a repeating group: the rows change (the same moves as the PDF's buttons: src/repeat.ts), the form is drawn again. */
 function repeatMove(move: () => boolean) { if (!move()) return; if (ruled()) applyCopy(); dropQr(); renderFill(); refresh(true); void recheck(); }
@@ -677,7 +700,7 @@ $("#preview").addEventListener("keydown", e => {
 /** A copied form, or one whose questions say when to hide, fill in or wait (a design): the Fill step applies the form's own rules to the answers (hide, clear, fill in, "needs"), as its PDF's script does. */
 const ruled = () => isFixed(t) || tf().sections.some(s => s.fields.some(f => f.showIf?.length || f.needs || f.set || f.default !== undefined));
 const tf = () => expandRepeat(t); // the form with its repeating groups made into ordinary questions (src/repeat.ts): what the Fill step asks and checks
-const allFields = () => tf().sections.flatMap(s => s.fields);
+const allFields = () => [...tf().sections.flatMap(s => s.fields), ...(isAdded(t, values) ? attachedQuestions(t) : [])]; // (+ the attached form's questions, "BE.<key>", once it is added)
 const todayText = () => { const d = new Date(); return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`; };
 /** The form's own starting answers (Field.default; "today" on a date), for the boxes the person has not touched. */
 function seedCopy() {
@@ -763,6 +786,7 @@ function flag(f: Field, say: string) { wrongBy[f.id] = `${f.label}: ${say}`; pai
 let checks = 0;
 /** Runs Check form on the answers (when a box is left, a choice made, or the Check form button pressed): red + the engine's message for each wrong answer, cleared when fixed; the amounts in words the form writes are put in their boxes. */
 async function recheck(report = false) {
+  if (isAdded(t, values) && applyMap(t, values, attachLast, false)) { syncInputs(); dropQr(); refresh(); } // a box the map reads changed: the attached form's rows follow (a box typed over stays)
   const mine = ++checks, r = await checkForm(t, values);
   if (mine !== checks || view !== "fill") return; // a newer check is on its way
   const typing = document.activeElement?.closest("[data-q]")?.getAttribute("data-q"); // the box being typed in keeps what its own keys said
@@ -796,8 +820,9 @@ panelEl?.addEventListener("change", e => { if (view === "fill" && (e.target as H
 /** Required questions follow the answers: picking an option can make others required. Blank ones are outlined in red. */
 function paint() {
   if (view !== "fill") return;
+  const locks = isAdded(t, values) ? lockedIds(t, values) : new Set<string>(); // the attached form's boxes the map fills and locks
   for (const f of allFields()) {
-    const req = isRequired(f, values) && shownQ(f), on = isActive(f, values), gone = ruled() && !shownQ(f), bad = wrongBy[f.id];
+    const req = isRequired(f, values) && shownQ(f), on = isActive(f, values) && !locks.has(f.id), gone = ruled() && !shownQ(f), bad = wrongBy[f.id];
     document.querySelectorAll(`[data-q="${CSS.escape(f.id)}"]`).forEach(el => { // (one per box of the question on the page)
       el.classList.toggle("missing", (req && blank(f)) || !!bad);
       const say = el.querySelector<HTMLElement>(".bad-msg");
