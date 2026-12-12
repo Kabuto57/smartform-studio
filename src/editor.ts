@@ -2854,7 +2854,9 @@ function group(title: string, ...kids: (Node | string)[]) {
   d.addEventListener("toggle", () => remember("groups", JSON.stringify({ ...groupStates(), [name]: d.open })));
   return d;
 }
-/** The note about which countries an edit goes to ("All"): a group with no step number, so Wording is step 1. */
+/** "Section 3: Title", or "Section 3" when the title is empty. */
+const secName = (si: number) => `Section ${si + 1}${t().sections[si].title.trim() ? ": " + t().sections[si].title : ""}`;
+/** The note about which countries an edit goes to ("All"): a group with no step number, so Basics is step 1. */
 const scopeGroup = (title: string, ...kids: (Node | string)[]) => { const d = group(title, ...kids); d.classList.add("cv-scope"); return d; };
 /** The top of the inspector: the kind's picture, the name, and where it is ("3.1 · page 1 · Text"). */
 const headCard = (icon: SVGElement, name: string, meta: string) => h("div", { className: "cv-ih" }, h("span", { className: "cv-tb" }, icon), h("div", {}, h("div", { className: "cv-it", title: name }, name), h("div", { className: "cv-isub" }, meta)));
@@ -3078,7 +3080,7 @@ function profileGroup(g: ProfTarget): Node {
   const preset = (g.scope === "form" ? g.o.profile?.preset : undefined) ?? "classic";
   const boxed = g.scope === "question" && ["text", "long", "date", "select"].includes(g.o.kind), eff = g.scope === "question" ? styleProfile(t(), g.s, g.o) : undefined;
   const rounded = boxed ? tickBox("Rounded box (the box and its field are one thing: they move, resize, copy and delete together)", (eff?.boxRadius ?? 0) > 0, v => { if (v && isFixed(t()) && !t().profile) edit(() => { t().profile = { boxRadius: 0 }; }); /* a hand-placed form opts in to rounded boxes by having a profile */ setProfile(g, "boxRadius", v ? (eff && eff.boxRadius > 0 ? eff.boxRadius : 3) : 0); }, undefined, lock) : undefined;
-  return group(g.scope === "form" ? "Style profile" : g.scope === "question" ? "Colours and borders" : boxed ? "Box" : "Look",
+  const d = group(g.scope === "form" ? "Style profile" : g.scope === "question" ? "Colours and borders" : boxed ? "Box" : "Look",
     ...(rounded ? [rounded] : []),
     h("p", { className: "cv-lead" }, g.scope === "form"
       ? "The design tokens every section and question of this form follows, so a new question, drop-down, tick group or section looks like the rest. Pick a preset, then change any token. Blank = the preset's value."
@@ -3088,6 +3090,8 @@ function profileGroup(g: ProfTarget): Node {
     ...(profileNote ? [h("p", { className: "cv-lead cv-warn", role: "alert", id: "cvProfileNote" }, profileNote)] : []),
     h("button", { type: "button", className: "cv-small", id: "cvProfileReset", disabled: lock || !own || !Object.keys(own).length,
       onclick: () => { profileNote = undefined; edit(() => { const o = g.o as { profile?: unknown; look?: unknown }; delete o[g.scope === "form" ? "profile" : "look"]; }); } }, g.scope === "form" ? "Reset to Classic grid" : "Reset to profile"));
+  if (profileNote) d.open = true; // the alert must not sit in a shut group
+  return d;
 }
 
 /** The Header logo controls (the form's properties, and the panel of a selected logo). */
@@ -3141,7 +3145,7 @@ function blockPanel(b: Block, si: number): Node[] {
   if (b.type === "spacer") groups.push(group("Position and size", numberBox("Height (points)", b.h, "20", 0, 200, v => put("h", v ?? 0))));
   return [
     headCard(glyph(name), blockName(b), `${name} · section ${si + 1}`),
-    h("p", { className: "cv-crumb" }, h("button", { type: "button", className: "cv-link", onclick: () => select({ si }) }, `Section ${si + 1}: ${t().sections[si].title}`), ` / ${name.toLowerCase()}`),
+    h("p", { className: "cv-crumb" }, h("button", { type: "button", className: "cv-link", onclick: () => select({ si }) }, secName(si)), ` / ${name.toLowerCase()}`),
     ...designCountry(`block:${b.id}`, name.toLowerCase()),
     ...groups,
     h("div", { className: "cv-actions" },
@@ -3203,7 +3207,7 @@ function questionPanel(f: Field): Node[] {
   const page = laid?.questions.find(q => q.id === f.id)?.page;
   const free = !isLocked({ si: at.si, id: f.id });
   const showLabel = f.kind === "check" ? "" : h("div", { id: "cvShowLabel" }, tickBox("Show label", !!f.label.trim(), on => edit(() => { if (on) showWords(f); else hideWords(f); }),
-    "Off hides the words on the form. Check form still knows the question."));
+    "Untick to hide the words on the form. The question is still checked."));
   const LABEL_AT: [string, string][] = [["Auto", "auto"], ["Above", "above"], ["Left", "left"], ["Right", "right"], ["Below", "below"]];
   const labelAt = !isFixed(t()) || !["text", "date", "select", "long"].includes(f.kind) ? "" : h("div", { id: "cvLabelAt", hidden: !f.label.trim() }, segmented("Label position", LABEL_AT, labelAtOf(f), v => edit(() => {
     const at = f.at;
@@ -3212,7 +3216,7 @@ function questionPanel(f: Field): Node[] {
     if (v === "auto" || v === "above" || v === "below") { delete at.lab; delete at.left; }
     if (v === "above") at.above = true; else if (v === "below") at.below = true;
     else if (v === "left" || v === "right") { if (!at.lab) at.left = true; if (v === "right") at.after = true; } // the room is worked out when drawn (layout.ts), so it follows the wording and a * for mandatory
-  }), "Auto puts the words beside the box if they fit, else above it.", off("beside")));
+  }), "Auto puts the words beside the box if they fit, otherwise above it. Left and Right force the side; Below puts them under the box.", off("beside")));
   const kids = hasOptions(f.kind) ? allFields(t()).filter(q => q.optionsBy?.field === f.id) : [];
   const opts = kids.length ? parentOptions(f, kids) : hasOptions(f.kind) ? textBox("Options, one per line", (f.options ?? []).join("\n"), v => { f.options = v.split("\n").map(o => o.trim()).filter(Boolean); }, { long: true }) : "";
   const answerType = h("label", { className: "cv-field" }, h("span", {}, "Answer type"),
@@ -3223,7 +3227,7 @@ function questionPanel(f: Field): Node[] {
     }) }, ...(Object.keys(KINDS) as Kind[]).map(k => h("option", { value: k, selected: k === f.kind }, KINDS[k]))));
   const all: Node[] = [
     headCard(glyph(f.kind), f.label || "(no wording)", `${num(f.id)} · ${page === undefined ? "" : `page ${page + 1} · `}${KINDS[f.kind]}`),
-    h("p", { className: "cv-crumb" }, h("button", { type: "button", className: "cv-link", onclick: () => select({ si: at.si }) }, `Section ${at.si + 1}: ${t().sections[at.si].title}`), ` / question ${num(f.id)}`),
+    h("p", { className: "cv-crumb" }, h("button", { type: "button", className: "cv-link", onclick: () => select({ si: at.si }) }, secName(at.si)), ` / question ${num(f.id)}`),
     ...(cv ? [scopeGroup(cvTitle(cv), h("p", { className: "cv-lead" }, cv.also.length > 1 ? `Edits to this question are saved in each selected country's changes (${cv.also.join(", ")}) and marked on the page.` : `Edits to this question are saved as ${cv.base ? "the changes for All countries" : `${cv.code}'s changes`} and marked on the page.`),
       ...(host.differs?.(f.id).length ? [h("p", { className: "cv-lead cv-differs", role: "note" }, `Differs between the selected countries: ${[cv.code, ...host.differs(f.id)].join(", ")} (showing ${cv.code}). An edit sets the same value in all of them.`)] : []))] : []),
     group("Basics",
@@ -3252,7 +3256,7 @@ function questionPanel(f: Field): Node[] {
       (f.kind === "select" || f.kind === "radio") && f.options?.length ? h("button", { type: "button", className: "cv-small", id: "cvAddChild", onclick: () => addChild(f) }, "+ Add a drop-down that depends on this") : "",
     ),
     ...(linesAct(f.id) ? [group("Lines in one box",
-      h("p", { className: "cv-lead" }, linesAct(f.id)!.combined ? `${f.lines?.length ? "This question and the " + f.lines.length + " after it are" : "This question is a later line of a box that is"} drawn as one label over one box with a ruled line each. Each line stays its own question (same key, own field in the PDF and the data).` : `The questions right after this one (${lineRun(t().sections[at.si].fields, at.qi).length}) can be drawn as one label over one box with a ruled line each. Each stays its own question.`),
+      h("p", { className: "cv-lead" }, linesAct(f.id)!.combined ? "These questions are drawn as one box with a line for each answer. Each line is still its own question." : `The next ${lineRun(t().sections[at.si].fields, at.qi).length} questions can be drawn as one box with a line for each answer. Each stays its own question.`),
       h("button", { type: "button", className: "cv-small", id: "cvLines", ...no("question-lines"), onclick: linesAct(f.id)!.run }, linesAct(f.id)!.label))] : []),
     ...(showLabel || labelAt ? [group("Label", showLabel, labelAt)] : []),
     profileGroup({ scope: "question", o: f, s: t().sections.find(x => x.fields.includes(f)) }),
@@ -3345,7 +3349,7 @@ function keyBox(f: Field) {
       if (id !== f.id) edit(form => { renameField(form, f, id); sel = { si: sel!.si, id }; });
       else input.value = f.id;
     } });
-  return h("label", { className: "cv-field" }, h("span", {}, "JSON key (answer name)"), input, h("small", { id: "cvKeyHint" }, "The name this answer is saved under in the QR code and exported data. Letters, numbers and _ only. Rules that use it follow a change."));
+  return h("label", { className: "cv-field" }, h("span", {}, "JSON key (answer name)"), input, h("small", { id: "cvKeyHint" }, "The name this answer is saved under in the QR code and exported data. Use letters, numbers and _ only. If a rule uses this name, it updates for you."));
 }
 
 function reviewPanel(issues: Issue[]): Node[] {
