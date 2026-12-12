@@ -1288,7 +1288,11 @@ function joinActs(id: string): { label: string; short: string; run: () => void }
   const fields = t().sections[at.si].fields;
   return (["below", "above"] as const).flatMap(dir => {
     return joinWith(fields, id, dir)
-      ? [{ label: `Join with the box ${dir}`, short: `Join ${dir}`, run: () => edit(f => { const g = f.sections[at.si].fields, k = joinWith(g, id, dir); if (k) joinBoxes(g, k.upper, k.lower); }) }] : [];
+      ? [{ label: `Join with the box ${dir}`, short: `Join ${dir}`, run: () => {
+        const g = t().sections[at.si].fields, k = joinWith(g, id, dir), U = k && g[k.upper], L = k && g[k.lower];
+        if (U && L && U.label.trim() !== L.label.trim() && !confirm(`Join “${U.label}” and “${L.label}” into one box? ${L.label}'s label will be hidden.`)) return;
+        edit(f => { const h = f.sections[at.si].fields, k = joinWith(h, id, dir); if (k) joinBoxes(h, k.upper, k.lower); });
+      } }] : [];
   });
 }
 /** Copy, Paste, Duplicate, Lock and Delete for a question or a section. */
@@ -2868,8 +2872,8 @@ function linesGroup(f: Field) {
   const fields = t().sections[locate(t(), f.id)!.si].fields, i = leadOf(fields, f.id), n = 1 + validLines(fields, i).length, lead = fields[i];
   const step = (to: number) => () => {
     if (to < n) { const lost = lineLoss(t(), lead.id); if (lost.length && !confirm(`The last line has ${lost.join(", ")}. Remove the line anyway?`)) return; }
-    edit(g => { setLineCount(g, lead.id, to); if (sel?.id && !locate(g, sel.id)) sel = { si: sel.si }; });
-    document.getElementById(to < n ? "cvLinesLess" : "cvLinesMore")?.focus(); // (the panel was redrawn: the keyboard stays on the stepper)
+    edit(g => { setLineCount(g, lead.id, to, growSection); if (sel?.id && !locate(g, sel.id)) sel = { si: sel.si }; });
+    document.getElementById(to < n && to > 1 ? "cvLinesLess" : "cvLinesMore")?.focus(); // (the panel was redrawn: the keyboard stays on the stepper)
   };
   const acts = [linesAct(f.id), ...joinActs(f.id)].filter((a): a is NonNullable<typeof a> => !!a);
   return group("Lines in one box",

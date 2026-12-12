@@ -446,10 +446,11 @@ export function joinBoxes(fields: Field[], upper: number, lower: number) {
   if (U.at) ids.forEach((id, k) => { const f = fields.find(x => x.id === id)!; f.at = { ...f.at, x: U.at!.x, w: U.at!.w, lab: U.at!.lab, y: U.at!.y + (k + 1) * pitch }; });
 }
 /** Gives the box headed by `id` `n` lines (1..8): a new line is a new question after the last line with the next free key (name_2, name_3, ...); fewer drops the last lines (the caller asks first, see lineLoss). */
-export function setLineCount(t: Template, id: string, n: number) {
+function setLineCountPlain(t: Template, id: string, n: number) {
   const at = locate(t, id);
   if (!at) return;
   const fields = t.sections[at.si].fields, i = leadOf(fields, id), lead = fields[i], pitch = pitchOf(fields, i);
+  if (lead?.kind !== "text") return;
   n = Math.max(1, Math.min(LINES_MAX, n));
   let have = validLines(fields, i);
   while (have.length + 1 > n) { removeField(t, have[have.length - 1]); have = have.slice(0, -1); }
@@ -464,6 +465,23 @@ export function setLineCount(t: Template, id: string, n: number) {
     have = [...have, nf.id];
   }
   if (have.length) lead.lines = have; else delete lead.lines;
+}
+/** setLineCountPlain, and on a form placed by hand it makes room: what lies under the box (questions, printed words and shapes of its section) moves down (or back up) by the lines added (or dropped), and the card
+ *  grows (`grow`, which may warn about a neighbour) or shrinks with it. */
+export function setLineCount(f: Template, id: string, to: number, grow: (f: Template, s: Section, bottom: number) => void = () => {}) {
+  const at = locate(f, id), s = at && f.sections[at.si];
+  if (!s) return;
+  const i = leadOf(s.fields, id), lead = s.fields[i], a = s.frame;
+  if (!a || !lead?.at || lead.kind !== "text") return setLineCountPlain(f, id, to);
+  const run = [lead.id, ...validLines(s.fields, i)], last = Math.max(...run.map(x => s.fields.find(q => q.id === x)?.at?.y ?? 0)), pitch = pitchOf(s.fields, i);
+  const below = s.fields.filter(q => q.at && !run.includes(q.id) && q.at.y > last + 1);
+  const words = [...(f.texts ?? []), ...(f.shapes ?? [])].filter(x => x.frame.page === a.page && x.frame.x >= a.x - 1 && x.frame.x < a.x + a.w && x.frame.y > a.y - a.h - 6 && a.y - x.frame.y > last + 1);
+  setLineCountPlain(f, id, to);
+  const dy = (validLines(s.fields, leadOf(s.fields, id)).length + 1 - run.length) * pitch;
+  for (const q of below) q.at!.y = Math.round((q.at!.y + dy) * 2) / 2;
+  for (const x of words) x.frame.y -= dy;
+  if (dy > 0) grow(f, s, a.h + dy);
+  else if (dy < 0) a.h = Math.max(a.h + dy, Math.ceil(Math.max(0, ...s.fields.map(q => (q.at ? q.at.y + (q.at.h ?? 10) + 4 : 0)))));
 }
 /** What dropping the last line of the box of `id` would also lose (its rules, rules of others on it, a fill-in, a check); empty = nothing. */
 export function lineLoss(t: Template, id: string): string[] {
