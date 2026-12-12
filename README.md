@@ -49,7 +49,8 @@ Imports of every `src/*.ts` file (file -> files it imports; `(type)` = types onl
 ```
 app.ts        -> editor, rules-ui, storage, layout, model, dom, samples, form-file, countries, smartform/acrobat-js,
                  pdf (dynamic), fill (dynamic, type), pdf-read (dynamic, type)
-editor.ts     -> layout, model, storage, dom, form-file, rules-ui, countries
+editor.ts     -> layout, model, storage, dom, form-file, rules-ui, countries, convert, repeat
+convert.ts    -> layout, model
 rules-ui.ts   -> dom, model, layout, storage
 pdf.ts        -> model, layout, storage, samples, smartform/acrobat-js, smartform/payload-keys, smartform/qr-objects
 fill.ts       -> layout, storage, pdf, model (type), fill/gen/buttons, virtual:fill-engine (built from src/smartform/js by scripts/fill-engine-plugin.ts)
@@ -237,6 +238,7 @@ No files are tracked here any more: `local/` is only for your own forms (dev ser
 | `dom.ts` | 1.1 | Small DOM helpers, file download, and the storage prefix NS ("smartform-studio:"). Its own file because every UI file imports it. | Yes |
 | `editor.css` | 44.5 | Styles for the Design canvas, panels, inspector and code pane. | Yes |
 | `editor.ts` | 217.5 | The Design editor: add/outline/pages panels, drag and resize, inspector, modes; draws the laid-out form as SVG pages (page items too: handles, Layers list, properties); snap guides; the draggable column divider. (The in-place edits to a form and the one-box-with-lines helpers are in model.ts.) | Yes |
+| `convert.ts` | 9.6 | Convert to freeform and Auto-tidy (issue #60): `convertToFreeform()` turns a flowing design form into a hand-placed one, `autoTidy()` re-flows one hand-placed card onto its 12 columns. | Yes |
 | `fill.ts` | 19.0 | The Fill step's engine: a stand-in for Acrobat's document (doc), the runner of one form's own Acrobat scripts (engine), and the engine for an edited smart form (edited). The scripts are src/fill/gen/*.ts. | Yes |
 | `form-file.ts` | 23.2 | Writes a form as an lc-form Python form file, reads one back (so editing the code changes the canvas), and the code pane beside the pages. | Yes |
 | `layout.ts` | 93.8 | The layout engine: where every section, question and box goes on the pages, the form's look (sizes, spacing, colours), and the page items (rectangles, ellipses, lines, text boxes): their checks (`readShapes`) and drawing (`shapeDraw`). | Yes |
@@ -303,6 +305,7 @@ No files are tracked here any more: `local/` is only for your own forms (dev ser
 | `golden-layout.test.mjs` | 6 | `npm test`: builds every form (14 SmartForms + 2 designs) and compares hashes of its layout, PDF page content, widgets and scripts/stored form with `tests/golden/<form>.json`. A mismatch names the form and the part. | Optional |
 | `rules.test.mjs` | 25 | `npm test`: runs every card of `src/designs/validation-test.json` (and range / lengths / the date checks against today, tried on its questions) through the Fill engine, i.e. the same `document.js` as the PDF: a wrong or blank answer is reported by Check form under the right question, a right one clears it, and `requiredIf` / `showIf` / `activeIf` / `set` / `optionsBy` / checks across answers hide, lock, clear and fill as described above, also when only the changed box's rules re-run (the PDF's own event path). The stock forms' copies of the SWIFT BIC pattern are compared with the model's. Not covered: the typing refusals, "needs", the shared limit, the alert on leaving a box and the shown decimals (they are the PDF's keystroke / blur scripts), and anything only Acrobat itself does. | Optional |
 | `variants.test.mjs` | 2.5 | `npm test`: a question's own fill, border colour, corner radius and font size reach the laid-out page (hand-placed square and rounded, flowing); a blank mandatory box stays red; a question's own label placement moves only its label. | Optional |
+| `convert.test.mjs` | 3.5 | `npm test`: converts `src/designs/validation-test.json` to freeform: every question's id, rules, options, defaults and repeat config identical; Check form on the sample answers still passes and the QR payload keys are the same; each widget within 1 pt (rows past the first of a repeating group listed); refusals; Auto-tidy puts moved fields back on the 12 columns. | Optional |
 | `golden/*.json` | 5 | The committed snapshots. | Optional |
 | **tests: 6 files** | **47** | | |
 
@@ -562,6 +565,22 @@ The left **Add** tab shows 13 items in three groups, above them the label box ("
 | | QR code | the QR code section (forms placed by hand; one per form: the tile is off, with a tooltip, once the form has one, and on a flowing form, which has its own QR page) |
 
 Not in the panel any more (but the makers live on in `src/blocks.ts`, tested by `tests/blocks-flow.test.mjs`, and are reused or waiting for the Properties variants of phase 4): the Soft-cards blocks Text / Whole number / Currency amount / Date / Drop-down rows, 2 / 3 / 4-line boxes, Pick-one and Tick-any strips, Sentence row, Document row, Declaration + signature, and the Bank use / Signature section tiles. **Blank soft-cards form** in the form picker still gives the starting page (compact design's profile, header, small Check / Reset buttons, Date box, QR block on page 2).
+
+## Convert to freeform and Auto-tidy (issue #60)
+
+**Convert to freeform** (Properties of the form, nothing selected; button under Reset header). A flowing (laid-out) design form becomes a hand-placed one, so every card and box can be dragged and resized. A confirm dialog says it is one way (Undo, one step, puts the flowing form back). Not offered on the stock smart forms (`file`, `pipe`, `qrFormat`, `attach`), an uploaded PDF, a form already placed by hand, or a country version; `whyNotConvert()` (`src/convert.ts`) gives the reason as the button's tooltip.
+
+How: `layout()` says where everything is now, and `convertToFreeform()` writes that down: each section gets a `frame`, each question an `at` (label beside, above or none; a radio or tick-any gets `spots`), a heading block becomes a printed text, a divider a line, a spacer nothing. The page header (issuer, title, instructions, rule, running title, footers with the page number) becomes page items, because a hand-placed form draws none of them itself. The boxes are then matched to the flowing form's PDF widget rectangles by measuring and correcting three times, so they land within 1 pt. Ids, rules, options, defaults, repeat configs, `profile`, `theme`, `look`s, checks and the QR keys are not touched; only layout-only keys (`half`, `cols`, `box`, `beside`, `height`, section `width`, `span`, `new_page`, `min_height`, `cols`, `blocks`) are dropped.
+
+What does not carry over (the button refuses, or the result differs):
+- Refused: a signature block, a picture block (a hand-placed form holds only the header logo), section buttons (smart forms only), the `application_date` question (drawn in the page header of a flowing form), a section that runs over two pages.
+- Rows past the first of a repeating group stack `ROW_STEP` (16 pt) apart instead of the flowing table's `ROW_H` (19 pt); row 1 matches. The hidden row counter sits at the card's top.
+- A section's heading: the number chip, the letter-spaced capitals, the band and the rule under it become the hand-placed renderer's plain bold title; section notes wrap to the card's width.
+- The label of a question that has a `showIf` hides with the question (hand-placed behaviour); in a flowing form it stayed printed.
+- A drop-down draws its own arrow; a box's label is 7 pt (6.5 pt flowing). The payload lists a group's row counter before its rows, not after (JSON key order only).
+- Not covered by the test: a combined-lines box (`lines`) with rounded boxes, a form with section `style` bands.
+
+**Auto-tidy** (Properties of a selected hand-placed card, group Tidy). The card's questions are taken in reading order (top to bottom; those whose tops overlap a row's lowest edge share the row; left to right in a row), each width is snapped to whole columns of the card's 12-column grid (gap 10 pt: `COLUMN_GAP` plus the 3 pt a rounded box grows on each side), a row that needs more than 12 columns starts another, rows are 6 pt apart, and the card grows or shrinks to the last row. One Undo step. A card with repeating rows is left alone. Printed texts and page items inside the card do not move. This is its own simple packing: the flowing layout's row packing is built into `layOnce` and cannot be called on one section.
 
 ## Properties: Type, label placement, per-question style (issue #58)
 

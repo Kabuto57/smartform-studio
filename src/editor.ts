@@ -17,6 +17,7 @@ import {
 } from "./model";
 import { imageUrl, putImage, storeStatus, LISTS, CAPTION_MAX, cleanButtons, cleanRule, cleanSizes, readStyle } from "./storage";
 import { groupOf, ROW_STEP } from "./repeat";
+import { convertToFreeform, whyNotConvert, autoTidy } from "./convert";
 import { styleProfile, PRESET_NAMES, PROFILE_RANGE, PROFILE_SCOPE, type RGB as ProfRGB } from "./layout";
 import { readProfile } from "./storage";
 import { h, NS } from "./dom";
@@ -3070,7 +3071,20 @@ function formGroup(): Node {
     textBox("Issuer, at the top of every page", f.issuer ?? "", v => { f.issuer = v || undefined; }, { off: off("form-header"), max: HEADER_MAX.issuer }),
     textBox("Form code, in the header and footer", f.formCode ?? "", v => { f.formCode = v || undefined; }, { hint: `e.g. Form LC-01 · v1.0 · Nov 2026. The code and version also go into the QR code.${host.country?.() ? ` Saved in the ${host.country()!.base ? "All" : host.country()!.code} changes file, not in lc-form's form file.` : ""}${host.country?.()?.base === false ? ` ${host.country()!.code}'s mark (-${host.country()!.code}) is added after the version for you${host.country()!.also.length > 1 ? ` (showing ${host.country()!.code}, the first selected country in the order of the buttons; each country gets its own mark)` : ""}.` : ""}`, off: off("form-header"), max: HEADER_MAX.code }),
     resetHeaderButton(),
+    convertButton(),
   );
+}
+/** "Convert to freeform" (src/convert.ts): a laid-out design form becomes a hand-placed one, boxes where they are now. One way (Undo works); not for the stock smart forms or a country version. */
+function convertButton(): Node {
+  const f = t(), why = host.country?.() ? "Not in a country version: change lc-form's form file." : whyNotConvert(f);
+  if (isFixed(f)) return h("p", { className: "cv-lead" }, "This form is placed by hand.");
+  return h("div", { className: "cv-field" },
+    h("button", { type: "button", className: "cv-small", id: "cvConvert", ...(why ? { disabled: true } : {}), title: why ?? "Fix every section and question where it is now, so each can be dragged and resized.", onclick: () => {
+      if (!confirm("Convert to freeform?\n\nEvery card and box is fixed where it is now, so you can drag and resize each one. The form no longer re-flows when you add or change questions, and there is no way back except Undo. Questions, rules and the QR code are not changed.")) return;
+      try { const c = convertToFreeform(t()); edit(form => { const o = form as unknown as Record<string, unknown>; for (const k of Object.keys(o)) delete o[k]; Object.assign(o, c); }); sel = undefined; toast("Converted: every card and box can now be dragged. Undo puts the flowing layout back."); }
+      catch (e) { toast((e as Error).message); }
+    } }, "Convert to freeform"),
+    h("small", {}, why ?? "One way: afterwards the form is placed by hand (Undo works)."));
 }
 const HEAD_NAMES: Record<HeadPart, string> = { issuer: "Issuer", title: "Form title", code: "Form code", note: "Instructions under the title", check: "Check form button", reset: "Reset form button", rule: "Header rule" };
 const moveNumber = (label: string, value: number | undefined, set: (n: number) => void, hint?: string) =>
@@ -3356,6 +3370,11 @@ function blockPanel(b: Block, si: number): Node[] {
 }
 
 /** A card placed by hand: Half or Full width (a half card sits at the left or right of the page; Full starts at the left; its printed title and number move with it). */
+/** "Auto-tidy": the card's questions re-flowed into rows on its 12 columns, the card sized to fit (one Undo step). */
+function tidyGroup(si: number): Node {
+  return group("Tidy", h("button", { type: "button", className: "cv-small", id: "cvTidy", disabled: isLocked({ si }), title: "Lines this card's questions up in rows on its 12 columns, evenly spaced, and fits the card to them.",
+    onclick: () => { const heights = Object.fromEntries((laid?.questions ?? []).map(q => [q.id, q.h])); let said: string | undefined; edit(f => { said = autoTidy(f, si, heights); }); if (said) toast(said); } }, "Auto-tidy"));
+}
 function cardSize(s: Section, si: number): Node {
   const full = s.frame!.w > 400;
   return group("Card size", segmented("Width", [["Half", 0], ["Full", 1]] as [string, number][], full ? 1 : 0, v => edit(f => {
@@ -3385,7 +3404,7 @@ function sectionPanel(s: Section, si: number): Node[] {
       h("button", { type: "button", className: "cv-small", onclick: () => backSection(si) }, host.country!()!.base ? "Back to lc-form" : "Back to All"))] : []),
     styleGroup(si),
     profileGroup({ scope: "section", o: s }),
-    ...(isFixed(t()) && s.frame && !s.signoff && !s.ellipse ? [cardSize(s, si)] : []),
+    ...(isFixed(t()) && s.frame && !s.signoff && !s.ellipse ? [cardSize(s, si), tidyGroup(si)] : []),
     isFixed(t()) ? placeGroup() : group("Position and size",
       ...(isLocked({ si }) ? [h("p", { className: "cv-locknote" }, "Locked: unlock it (outline or toolbar) to change its width, height or place.")] : []),
       segmented("Width", SPANS, secSpan(s), v => edit(() => setSecSpan(s, v)),
