@@ -5,7 +5,7 @@
 // Shapes are kept as objects (not PDF drawing commands), and it also records where each section and question was
 // drawn (`sections`, `questions`), for the canvas to select and drag.
 import METRICS from "./metrics.json";
-import { expandRepeat, rowCount, rowsId, rowId, addName, removeName, repeatCols, ADD_TIP, REMOVE_TIP, HEAD_H, ROW_H, ROW_STEP, BTN_W } from "./repeat";
+import { expandRepeat, rowCount, rowsId, rowId, addName, removeName, repeatCols, ADD_TIP, REMOVE_TIP, HEAD_H, ROW_H, ROW_STEP, REM_W, ADD_W, ADD_H } from "./repeat";
 import { BUTTONS, LINES_MAX, choicesOf, allChoicesOf, validLines, activeRules, isActive, isRequired, type Block, type Field, type Frame, type HeaderButtons, type HeaderSizes, type Logo, type MoveRule, type PageShape, type Rule, type RuleEdit, type Section, type Style, type Template, type Values, type PresetName, type Profile, type RepeatOf } from "./model";
 
 // ---- 1. Settings (layout.py section 1)
@@ -268,21 +268,21 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
   const repeatCounter = (g: RepeatOf, x: number, top: number) => addWidget(addField(rowsId(g), "text", { value: String(rowCount(g, answers)), size: 8, tooltip: g.label }), x, top - 1, 1, 1, { bg: null, flags: 34 });
   const repeatBtn = (g: RepeatOf, r: number, x: number, y: number, w: number, h: number) => { // "+" is row 1's (r = 0), "-" row r's: shown while the row is (the script shows and hides them)
     const on = { border: ACCENT, bg: ACCENT, bw: 0, flags: r === 0 || r <= rowCount(g, answers) ? 0 : 2 };
-    if (r === 0) addWidget(addField(addName(g), "button", { size: 9, tooltip: ADD_TIP, script: "add-row" }), x, y, w, h, { caption: g.add ?? "+", ...on });
-    else addWidget(addField(removeName(g, r), "button", { size: 9, tooltip: REMOVE_TIP, script: "remove-row" }), x, y, w, h, { caption: g.remove ?? "-", ...on });
+    if (r === 0) addWidget(addField(addName(g), "button", { size: 9, tooltip: ADD_TIP, script: "add-row" }), x, y, w, h, { caption: g.add ?? "+ Add row", ...on });
+    else addWidget(addField(removeName(g, r), "button", { size: 9, tooltip: REMOVE_TIP, script: "remove-row" }), x, y, w, h, { caption: g.remove ?? "Remove", ...on });
   };
-  /** A repeating group drawn as a table: the counter, the "+" and the "-" of each row (they sit at the table's right edge; `bh` is a box's height there). */
+  /** A repeating group drawn as a table: the counter, the "+ Add row" under the table and the "Remove" of each row (at its left; `bh` is a box's height there). */
   function repeatBits(g: RepeatOf, x: number, top: number, w: number, bh: number) {
     const { bx } = repeatCols(g, w);
     repeatCounter(g, x, top);
     if (g.max <= g.min) return;
-    repeatBtn(g, 0, x + bx, top - HEAD_H + 0.5, BTN_W, 12);
-    for (let r = g.min + 1; r <= g.max; r++) repeatBtn(g, r, x + bx, top - HEAD_H - (r - 1) * ROW_H - bh, BTN_W, bh);
+    repeatBtn(g, 0, x + bx, top - HEAD_H - g.max * ROW_H - ADD_H + 2, ADD_W, ADD_H - 2);
+    for (let r = g.min + 1; r <= g.max; r++) repeatBtn(g, r, x + bx, top - HEAD_H - (r - 1) * ROW_H - bh, REM_W, bh);
   }
   /** A repeating group drawn as a compact table: one header row of column labels, then `max` rows (the ones past `min` blank and hidden until "+"; AcroForm cannot reflow, so their room stays). */
   function repeatPart(s: Section, w: number): Part {
     const g = s.repeatOf!, cells = s.fields.filter(q => q.row), nc = g.cols.length, { xs, cw } = repeatCols(g, w);
-    return { h: HEAD_H + g.max * ROW_H, sep: "light", paint: (x, y) => {
+    return { h: HEAD_H + g.max * ROW_H + ADD_H, sep: "light", paint: (x, y) => {
       g.cols.forEach((c, i) => drawLabel(labelLines(c.label, !!(c.required || c.requiredIf?.length), cw).slice(0, 1), x + xs[i], y - 1, !!(c.required || c.requiredIf?.length), PF(s, c).labelColor));
       cells.forEach((q, k) => { const r = Math.floor(k / nc), by = y - HEAD_H - r * ROW_H - BOX; placeBox(q, x + xs[k % nc], by, cw, BOX, { ...lookOf(q), ...hideFlags(q) }); });
       g.cols.forEach((c, i) => reg(c.id, x + xs[i], y - HEAD_H - ROW_H + 2, cw, HEAD_H + ROW_H - 2)); // the editor's hit box: the column's header and its row 1 (id = the column's id); rows 2.. are generated copies and stay unregistered
@@ -1128,7 +1128,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
           else if (lab0) { if (lab) drawLab(ax, ay - 6.2); by = ay - 8 - full; }
           placeBox(q, bx, by, bw, bh, { ...fieldLook(q), ...hideFlags(q) });
           const g = s.repeatOf;
-          if (g && q.row && q.id === rowId(g.cols[0].id, q.row) && g.max > g.min) { if (q.row === 1) repeatBtn(g, 0, x + g.bx, by, BTN_W, bh); else if (q.row > g.min) repeatBtn(g, q.row, x + g.bx, by, BTN_W, bh); } // (the "+" at the end of row 1, the "-" at the end of each row past the least)
+          if (g && q.row && q.id === rowId(g.cols[0].id, q.row) && g.max > g.min) { if (q.row === g.max) repeatBtn(g, 0, x + g.bx, by - ADD_H, ADD_W, ADD_H - 2); if (q.row > g.min) repeatBtn(g, q.row, x + g.bx, by, REM_W, bh); } // ("+ Add row" under the last row, "Remove" at the start of each row past the least)
           if (q.kind === "select") { // the chosen words must fit the box (less the arrow): a smaller font for a long list
             const widest = Math.max(1, ...(q.options ?? []).map(o => width(safe(o), 7)));
             out.fields[out.fields.length - 1].size = Math.max(5, Math.min(TEXT, (7 * (bw - 14)) / widest));
