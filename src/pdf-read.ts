@@ -409,11 +409,13 @@ export function xfaTemplate(x: Xfa, code: string): { template: Template; values:
   };
 }
 
-/** Draws each page onto a canvas. The preview uses this rather than a PDF in a frame: the browser's
- *  PDF viewer counts every rebuilt preview as a file download, which security software then checks. */
-export async function renderPages(bytes: Uint8Array, width: number, limit = Infinity): Promise<HTMLCanvasElement[]> {
+/** A form field's box on a page, in points from the page's top left (what the Fill step puts a real input over). */
+export interface Widget { name: string; x: number; y: number; w: number; h: number }
+export interface Painted { canvas: HTMLCanvasElement; widgets: Widget[] }
+/** The pages drawn `width` px wide, each with the boxes of its visible form fields (not the hidden ones, e.g. a date's calendar box). */
+export async function renderWithWidgets(bytes: Uint8Array, width: number, limit = Infinity): Promise<Painted[]> {
   const doc = await getDocument({ data: bytes.slice(), ...PDFJS }).promise;
-  const out: HTMLCanvasElement[] = [];
+  const out: Painted[] = [];
   for (let p = 1; p <= Math.min(doc.numPages, limit); p++) {
     const page = await doc.getPage(p);
     const viewport = page.getViewport({ scale: (width / page.view[2]) * devicePixelRatio });
@@ -422,8 +424,16 @@ export async function renderPages(bytes: Uint8Array, width: number, limit = Infi
     canvas.height = viewport.height;
     canvas.style.width = `${width}px`;
     await page.render({ canvas, viewport }).promise;
-    out.push(canvas);
+    const top = page.view[3];
+    const widgets = (await page.getAnnotations()).filter(a => a.subtype === "Widget" && a.fieldName && !((a.annotationFlags ?? 0) & 34)).map(a => // 2 = hidden, 32 = no view
+      ({ name: String(a.fieldName), x: a.rect[0] - page.view[0], y: top - a.rect[3], w: a.rect[2] - a.rect[0], h: a.rect[3] - a.rect[1] }));
+    out.push({ canvas, widgets });
   }
   await doc.destroy();
   return out;
+}
+/** Draws each page onto a canvas. The preview uses this rather than a PDF in a frame: the browser's
+ *  PDF viewer counts every rebuilt preview as a file download, which security software then checks. */
+export async function renderPages(bytes: Uint8Array, width: number, limit = Infinity): Promise<HTMLCanvasElement[]> {
+  return (await renderWithWidgets(bytes, width, limit)).map(p => p.canvas);
 }

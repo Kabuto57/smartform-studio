@@ -15,11 +15,11 @@ import {
 } from "./storage";
 import { H, W, isFixed, safe, layout } from "./layout";
 import type { Engine } from "./fill";
-import { BAD_CHARS, FORMATS, KINDS, SWIFT_BAD, SWIFT_BAD_ONE_LINE, amountText, answerProblem, choicesOf, hasOptions, isActive, isRequired, slug, swiftRefused, swiftSay, type Template, type Values, type Field, type Value, type Section } from "./model";
+import { BAD_CHARS, FORMATS, KINDS, SWIFT_BAD, SWIFT_BAD_ONE_LINE, amountText, answerProblem, choicesOf, isActive, isRequired, slug, subId, swiftRefused, swiftSay, type Template, type Values, type Field, type Value } from "./model";
 import { download as saveFile, h, NS } from "./dom";
 import { decimalsOf } from "./lists";
 import { GUARANTEE, sampleFor } from "./samples";
-import { addRow, expandRepeat, groupsOf, removeRow, rowCount, rowsId } from "./repeat";
+import { addName, addRow, expandRepeat, groupsOf, removeName, removeRow, rowCount, rowsId } from "./repeat";
 import { initPack } from "./pack";
 import { embedPictures, flushDraft, keepStorage, loadDraft, readTemplate, saveDraft, templateFileName, templateText } from "./persist";
 import { formFile, formFileName } from "./form-file";
@@ -34,7 +34,7 @@ import { lcPackQr } from "./smartform/qr-pack.js";
 import { lcPayloadKeys } from "./smartform/payload-rename.js";
 import { lcPayloadChecks } from "./smartform/payload-checks.js";
 import { tickSpec } from "./smartform/payload-keys";
-import type { Xfa } from "./pdf-read";
+import type { Painted, Xfa } from "./pdf-read";
 import type { MenuItem } from "./pdf";
 import "./styles.css";
 import "./editor.css";
@@ -379,12 +379,12 @@ function save(edit = true) {
 let dirty = false;
 addEventListener("pagehide", () => { if (dirty && !held) flushDraft(JSON.stringify(t)); });
 keepStorage();
-function refresh(now = false) {
+function refresh(now = false, soon = now) { // soon: redraw at once (an answer that hides or shows a question: the page itself must lose or gain it, there is nothing laid over the old drawing)
   if (!now) held = false; // (refresh(true) is a redraw; the others follow an edit)
   save(!now);
   clearTimeout(timer);
   if (onCanvas()) return renderCanvas();
-  timer = window.setTimeout(async () => showPdf(await (view === "fill" ? withQr(pdfOf(t, values)) : pdfOf(t))), now ? 0 : 450);
+  timer = window.setTimeout(async () => showPdf(await (view === "fill" ? withQr(pdfOf(t, values)) : pdfOf(t))), soon ? 0 : 450);
 }
 
 // ---- 1. Design ----
@@ -421,12 +421,13 @@ const fromIso = (d: string) => (d ? d.split("-").reverse().join("/") : "");
 function input(f: Field): HTMLElement {
   const v = values[f.id];
   const set = (x: Value) => {
+    const was = hiddenKeys();
     values[f.id] = x;
     cascade(f.id); // drop-downs whose choices depend on this answer: new list, a pick that no longer fits is cleared
     if (ruled() && applyCopy()) syncInputs(); // a copied form: fill in with, hidden / locked answers cleared, an answer that needs another one
     dropQr();
     paint();
-    refresh();
+    refresh(false, hiddenKeys() !== was);
   };
   const val = (e: Event) => (e.target as HTMLInputElement).value;
   switch (f.kind) {
@@ -555,77 +556,122 @@ function showQr(message?: string) {
   );
 }
 
+/** Clear / Reset form: no answers, no QR code. */
+function clearAnswers() { values = {}; qr = undefined; renderFill(); refresh(true); }
 function renderFill() {
   if (ruled()) seedCopy(); // a copied form starts with its own answers (Full Swift, 21, today ...)
+  buildCtl();
   $("#panel").replaceChildren(
-    h(
-      "p",
-      { className: "lead" },
-      "Fill in the form as an applicant would. The preview is the real PDF. You can also download the blank PDF and fill it in Acrobat or Preview.",
-    ),
+    h("p", { className: "lead" }, "Click a box on the form and type your answer. Press Tab or Enter to go to the next box."),
     h(
       "div",
       { className: "btns" },
-      h(
-        "button",
-        {
-          type: "button",
-          onclick: () => {
-            values = sampleFor(tf());
-            qr = undefined;
-            renderFill();
-            refresh(true);
-          },
-        },
-        "Fill with sample",
-      ),
-      h(
-        "button",
-        {
-          type: "button",
-          onclick: () => {
-            values = {};
-            qr = undefined;
-            renderFill();
-            refresh(true);
-          },
-        },
-        "Clear",
-      ),
+      h("button", { type: "button", onclick: () => { values = sampleFor(tf()); qr = undefined; renderFill(); refresh(true); } }, "Fill with sample"),
+      h("button", { type: "button", onclick: clearAnswers }, "Clear"),
       h("button", { type: "button", id: "checkBtn", onclick: () => void recheck(true) }, "Check form"),
       h("button", { type: "button", id: "qrBtn", onclick: makeQr }, "Generate QR Code"),
     ),
     h("div", { id: "checkBox" }),
     h("div", { id: "qrBox" }),
-    ...(isFixed(t) ? tf().sections.filter(s => s.fields.length) : tf().sections).map((s, si) => // a copied form: a section with no question is not listed, and one with no title is headed by its first question's label (else its `ask` words)
-      h(
-        "fieldset",
-        { className: "sec" },
-        h("legend", {}, h("span", { className: "num" }, String(si + 1)), s.title || (isFixed(t) ? s.fields[0]?.label || s.fields[0]?.ask : "")),
-        ...(s.note && !isFixed(t) && ruled() ? [h("p", { className: "note" }, s.note)] : []), // (a design's card note, as its PDF prints it)
-        h(
-          "div",
-          { className: "grid" },
-          ...s.fields.filter(f => !f.row && !f.auto).map(f =>
-            f.kind === "check"
-              ? h("label", { className: "full tick", "data-q": f.id }, input(f), " ", f.label, star(f), badMsg())
-              : h(
-                  hasOptions(f.kind) ? "div" : "label",
-                  { className: f.half ? "q" : "q full", "data-q": f.id, ...(hasOptions(f.kind) ? {} : { for: f.id }) },
-                  h("span", { className: "q-label" }, f.label, star(f)),
-                  input(f),
-                  badMsg(),
-                ),
-          ),
-        ),
-        ...(s.repeatOf ? [repeatBlock(s)] : []), // a repeating group: its shown rows, "-" on each, and "+"
-      ),
-    ),
   );
   $("#panel .btns").after(h("p", { id: "left", role: "status" }));
   paint();
   showQr();
 }
+
+// ---- Answers typed on the form itself. The preview is the form's PDF drawn on canvases; over every answer box of it sits a real input (the one input(f) makes, so every rule
+// that works on an input works on the page). pdf.js tells where each box is (renderWithWidgets). The inputs are made once per renderFill and only moved or resized when the PDF is
+// redrawn, so a redraw while typing keeps the focus and the caret.
+let ctl = new Map<string, HTMLElement[]>(); // question id -> its inputs, one per box on the page (a pick-one or tick-any question has one per option)
+let wraps = new Map<string, HTMLElement>(); // box key -> the element placed over it
+/** The inputs of every question (not placed yet: see placeFill). Each has the question's wording as its accessible name. */
+function buildCtl() {
+  for (const w of wraps.values()) w.remove(); // (the inputs of the form before: a repeating group's rows changed, or the answers were cleared)
+  ctl = new Map(); wraps = new Map();
+  let lead = "", line = 0; // (a later line of a box has no wording of its own: "<the question above> (line 2)")
+  for (const f of allFields()) {
+    const name = f.ask || f.label || (line ? `${lead} (line ${++line})` : f.id);
+    if (f.ask || f.label) { lead = f.ask || f.label; line = 1; }
+    const el = input(f);
+    if (f.kind === "radio" || f.kind === "checks") {
+      const ins = [...el.querySelectorAll<HTMLInputElement>("input")];
+      ins.forEach((i, k) => i.setAttribute("aria-label", `${name}: ${f.options?.[k] ?? ""}`));
+      ctl.set(f.id, ins);
+    } else { el.setAttribute("aria-label", name); ctl.set(f.id, [el]); }
+  }
+}
+/** The PDF field name of each box -> its question, and which of the question's inputs it is. */
+function boxNames() {
+  const m = new Map<string, { f: Field; k: number }>();
+  for (const f of allFields()) {
+    if (f.kind === "checks") (f.options ?? []).forEach((_, i) => m.set(subId(f.id, i), { f, k: i })); // a tick box per option
+    else m.set(f.kind === "date" ? `${f.id}__list` : f.id, { f, k: 0 }); // (a date's drop-down of days; its calendar box is hidden)
+  }
+  return m;
+}
+/** Puts the inputs over the form's boxes on the freshly drawn pages (`width` px wide) and shows the pages. What is already placed stays in the page (so keeps its focus). */
+function placeFill(pages: Painted[], width: number) {
+  const box = $("#preview"), names = boxNames(), order = new Map(allFields().map((f, i) => [f.id, i])), sc = width / 595.28; // px per point (a page is 595.28 points wide)
+  box.removeAttribute("role"); box.setAttribute("aria-label", "The form: click a box and type your answer");
+  let pgs = [...box.querySelectorAll<HTMLElement>(":scope > .pg")];
+  if (pgs.length !== pages.length) { pgs = pages.map(() => h("div", { className: "pg" }, h("div", { className: "fl" }))); box.replaceChildren(...pgs); }
+  const seen = new Set<string>(), radios = new Map<string, number>(); // (the n-th box of a pick-one question is its n-th option)
+  pages.forEach((pg, pi) => {
+    const page = pgs[pi], layer = page.querySelector<HTMLElement>(".fl")!, old = page.querySelector("canvas");
+    page.style.width = `${width}px`;
+    if (old) old.replaceWith(pg.canvas); else page.prepend(pg.canvas);
+    layer.style.setProperty("--s", String(sc));
+    const pageH = (pg.canvas.height / pg.canvas.width) * width;
+    const boxes = pg.widgets.map((w, i) => ({ w, i, n: names.get(w.name) })).sort((a, b) => (order.get(a.n?.f.id ?? "") ?? 1e6) - (order.get(b.n?.f.id ?? "") ?? 1e6) || a.i - b.i); // Tab follows the question order
+    for (const { w, n } of boxes) {
+      let k = n?.k ?? 0;
+      if (n?.f.kind === "radio") { k = radios.get(n.f.id) ?? 0; radios.set(n.f.id, k + 1); }
+      const key = n ? `${n.f.id}#${k}` : `${w.name}@${pi}`;
+      let wrap = wraps.get(key);
+      if (!wrap) {
+        const kid = n ? ctl.get(n.f.id)?.[k] : fillButton(w.name);
+        if (!kid) continue;
+        wrap = h("div", { className: n ? "w" : "w fb" }, kid, n && k === 0 ? badMsg() : null);
+        if (n) wrap.dataset.q = n.f.id;
+        wraps.set(key, wrap);
+      }
+      seen.add(key);
+      if (wrap.parentElement !== layer) layer.append(wrap);
+      wrap.classList.toggle("narrow", w.w < 80);
+      const left = Math.max(0, w.x * sc), top = Math.max(0, w.y * sc); // (a box reaching past the page stops at its edge)
+      Object.assign(wrap.style, { left: `${left}px`, top: `${top}px`, width: `${Math.max(0, Math.min(w.x * sc + w.w * sc, width) - left)}px`, height: `${Math.max(0, Math.min(w.y * sc + w.h * sc, pageH) - top)}px`, fontSize: `${Math.min(8.5, w.h * 0.72) * sc}px` }); // (the answer's size, or smaller in a short box)
+    }
+  });
+  for (const [key, wrap] of wraps) if (!seen.has(key)) { wrap.remove(); wraps.delete(key); }
+  paint();
+}
+/** A button the PDF draws (Check form, Reset form, Generate QR Code, "+" and "-" of a repeating group) as a real one that does the same here. */
+function fillButton(name: string): HTMLElement | undefined {
+  const mk = (text: string, label: string, go: () => void, extra: Record<string, string> = {}) => { const b = h("button", { type: "button", title: label, "aria-label": label, onclick: go }, text); Object.assign(b.dataset, extra); return b; };
+  if (name === "__check_form") return mk("Check form", "Check form", () => void recheck(true));
+  if (name === "__reset_form") return mk("Reset form", "Reset form: clear every answer", () => { if (confirm("Clear every answer on this form?")) clearAnswers(); });
+  if (name === "__generate_qr") return mk("Generate QR Code", "Generate QR Code", () => void makeQr());
+  for (const r of tf().sections.flatMap(s => (s.repeatOf ? [s.repeatOf] : []))) {
+    if (name === addName(r)) return mk(r.add ?? "+", `Add a row to ${r.label}`, () => repeatMove(() => addRow(r, values)), { rep: r.id, row: "0" });
+    const row = /_(\d+)$/.exec(name)?.[1];
+    if (row && name === removeName(r, Number(row))) return mk(r.remove ?? "-", `Remove row ${row}`, () => repeatMove(() => removeRow(r, values, Number(row))), { rep: r.id, row });
+  }
+}
+/** "+" / "-" on a repeating group: the rows change (the same moves as the PDF's buttons: src/repeat.ts), the form is drawn again. */
+function repeatMove(move: () => boolean) { if (!move()) return; if (ruled()) applyCopy(); dropQr(); renderFill(); refresh(true); void recheck(); }
+/** Moves to the box a Check form line is about: scrolled into view, and focused. */
+function goToBox(id: string) {
+  const el = document.querySelector<HTMLElement>(`#preview [data-q="${CSS.escape(id)}"] :is(input, select, textarea)`);
+  el?.scrollIntoView({ block: "center", inline: "center" }); el?.focus();
+}
+// Enter in a one-line box moves on to the next box, like Tab.
+$("#preview").addEventListener("keydown", e => {
+  const el = e.target as HTMLElement;
+  if (view !== "fill" || e.key !== "Enter" || !el.matches("input:not([type=button])")) return;
+  e.preventDefault();
+  const all = [...document.querySelectorAll<HTMLElement>("#preview .w:not(.gone) :is(input, select, textarea, button):not(:disabled)")];
+  all[all.indexOf(el) + 1]?.focus();
+});
 
 // ---- A copied form (every section placed by hand) in the Fill step: the same rules its PDF's script runs in Acrobat, on the answers.
 /** A copied form, or one whose questions say when to hide, fill in or wait (a design): the Fill step applies the form's own rules to the answers (hide, clear, fill in, "needs"), as its PDF's script does. */
@@ -696,21 +742,8 @@ function withDecimals(text: string, decimals: number): string {
   return whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",") + (frac ? `.${frac}` : "");
 }
 
-/** A repeating group in the Fill step: the shown rows (a cell is the group's column for that row), "-" on every row past the least, "+" while there is room. The same moves as the PDF's buttons (src/repeat.ts addRow / removeRow). */
-function repeatBlock(s: Section): HTMLElement {
-  const g = s.repeatOf!, n = rowCount(g, values), change = (move: () => boolean) => { if (!move()) return; if (ruled()) applyCopy(); dropQr(); renderFill(); refresh(true); void recheck(); };
-  return h("div", { className: "rep", "data-rep": g.id },
-    ...Array.from({ length: n }, (_, i) => i + 1).map(r =>
-      h("div", { className: "rep-row", "data-row": String(r) },
-        r > g.min ? h("button", { type: "button", className: "rep-btn", title: "Remove this row", "aria-label": `Remove row ${r}`, onclick: () => change(() => removeRow(g, values, r)) }, g.remove ?? "-") : h("span", { className: "rep-btn", "aria-hidden": "true" }), // (row 1 has no button: an empty space keeps the columns in line)
-        h("div", { className: "grid" }, ...s.fields.filter(f => f.row === r).map(f => h(hasOptions(f.kind) ? "div" : "label", { className: "q", "data-q": f.id, ...(hasOptions(f.kind) ? {} : { for: f.id }) }, h("span", { className: "q-label" }, f.label, star(f)), input(f), badMsg()))),
-      )),
-    n < g.max ? h("button", { type: "button", className: "rep-btn", title: "Add a row", "aria-label": `Add a row to ${g.label}`, onclick: () => change(() => addRow(g, values)) }, g.add ?? "+ Add row") : null,
-  );
-}
-
-const star = (f: Field) => h("span", { className: "req", "aria-label": "required", hidden: !f.required }, " *");
 const blank = (f: Field) => (f.kind === "check" ? values[f.id] !== true : !show(values[f.id] ?? ""));
+const hiddenKeys = () => allFields().filter(f => !shownQ(f)).map(f => f.id).join(); // (which questions the answers hide)
 const shownQ = (f: Field) => !f.showIf?.length || isActive({ ...f, activeIf: f.showIf }, values); // (a question the answers hide is not mandatory)
 const missing = () => allFields().filter(f => isRequired(f, values) && shownQ(f) && blank(f));
 const rule = (f: Field) =>
@@ -746,13 +779,17 @@ async function recheck(report = false) {
     const el = document.getElementById(id) as HTMLInputElement | null;
     if (el) el.value = words;
   }
+  if (report) for (const m of r.missing) { const f = allFields().filter(q => (q.ask || q.label) === m && blank(q) && shownQ(q)); const w = f.find(q => r.red.has(q.id)) ?? f[0]; if (w && !wrongBy[w.id]) wrongBy[w.id] = "required"; } // (Check form pressed: a blank mandatory box says so on the form)
   paint();
   if (moved) { dropQr(); refresh(); }
   if (report) $("#checkBox").replaceChildren(r.bad.length || r.missing.length
-    ? h("div", { className: "error", role: "alert" }, ...[...r.missing.map(m => `${m}: required`), ...r.bad].map(l => h("div", {}, l)))
+    ? h("div", { className: "error", role: "alert" }, ...[...r.missing.map(m => `${m}: required`), ...r.bad].map(l => {
+      const nm = (f: Field) => f.ask || f.label, q = allFields().filter(f => nm(f) && l.startsWith(`${nm(f)}: `)).sort((a, b) => nm(b).length - nm(a).length), top = q[0] && nm(q[0]).length, id = (q.filter(f => nm(f).length === top).find(f => r.red.has(f.id)) ?? q[0])?.id;
+      return h("div", {}, id ? h("button", { type: "button", className: "link", title: "Go to this box on the form", onclick: () => goToBox(id) }, l) : l); // click a line: the box on the form
+    }))
     : h("p", { className: "note", role: "status" }, "Check form: everything is filled in correctly."));
 }
-const panelEl = document.getElementById("panel");
+const panelEl = document.getElementById("preview");
 panelEl?.addEventListener("focusout", e => { if (view === "fill" && (e.target as HTMLElement).matches("input, textarea, select")) void recheck(); });
 panelEl?.addEventListener("change", e => { if (view === "fill" && (e.target as HTMLElement).matches("input[type=checkbox], input[type=radio], input[type=date], select")) void recheck(); });
 
@@ -760,19 +797,24 @@ panelEl?.addEventListener("change", e => { if (view === "fill" && (e.target as H
 function paint() {
   if (view !== "fill") return;
   for (const f of allFields()) {
-    const el = document.querySelector(`[data-q="${CSS.escape(f.id)}"]`),
-      req = isRequired(f, values) && shownQ(f);
-    if (!el) continue;
-    el.classList.toggle("missing", (req && blank(f)) || !!wrongBy[f.id]);
-    const say = el.querySelector<HTMLElement>(".bad-msg");
-    if (say) { say.textContent = wrongBy[f.id] ?? ""; say.hidden = !wrongBy[f.id]; }
-    const on = isActive(f, values); // only answerable once what it depends on is ticked or picked
-    el.classList.toggle("inactive", !on);
-    if (ruled()) el.toggleAttribute("hidden", !shownQ(f)); // a block the answers do not show is not drawn
-    el.querySelectorAll<HTMLInputElement>("input, select, textarea").forEach(i => (i.disabled = !on));
-    (el.querySelector(".req") as HTMLElement).hidden = !req;
-    if (f.requiredIf) el.setAttribute("title", req ? `Required because ${rule(f)}` : `Required when ${rule(f)}`);
+    const req = isRequired(f, values) && shownQ(f), on = isActive(f, values), gone = ruled() && !shownQ(f), bad = wrongBy[f.id];
+    document.querySelectorAll(`[data-q="${CSS.escape(f.id)}"]`).forEach(el => { // (one per box of the question on the page)
+      el.classList.toggle("missing", (req && blank(f)) || !!bad);
+      const say = el.querySelector<HTMLElement>(".bad-msg");
+      if (say) { say.textContent = bad ?? ""; say.hidden = !bad; say.id = `bm-${f.id}`; }
+      if (say) ctl.get(f.id)?.forEach(i => bad ? i.setAttribute("aria-describedby", say.id) : i.removeAttribute("aria-describedby")); // the input names its message
+      el.classList.toggle("inactive", !on); // only answerable once what it depends on is ticked or picked
+      el.classList.toggle("gone", gone); // a box the answers do not show is covered
+      el.toggleAttribute("inert", gone);
+      el.querySelectorAll<HTMLElement>("input, select, textarea").forEach(i => req ? i.setAttribute("aria-required", "true") : i.removeAttribute("aria-required"));
+      el.querySelectorAll<HTMLInputElement>("input, select, textarea").forEach(i => (i.disabled = !on));
+      if (f.requiredIf) el.setAttribute("title", req ? `Required because ${rule(f)}` : `Required when ${rule(f)}`);
+    });
   }
+  document.querySelectorAll<HTMLElement>("#preview .fb[data-rep]").forEach(b => { // "+" while there is room, "-" on the rows past the least
+    const g = groupsOf(t).find(r => r.id === b.dataset.rep), row = Number(b.dataset.row);
+    if (g) b.parentElement!.hidden = row ? row > rowCount(g, values) || row <= g.min : rowCount(g, values) >= g.max;
+  });
   const n = missing().length,
     left = document.getElementById("left");
   if (left) {
@@ -792,8 +834,11 @@ async function showPdf(bytes: Uint8Array) {
     mine = ++drawn;
   shown = bytes;
   const fit = Math.max(200, box.clientWidth - 32);
-  const pages = await (await text()).renderPages(bytes, Math.round(fit * zoom));
-  if (mine === drawn) box.replaceChildren(...pages); // a newer edit may have drawn already
+  const width = Math.round(fit * zoom), pages = await (await text()).renderWithWidgets(bytes, width);
+  if (mine === drawn) { // a newer edit may have drawn already
+    if (view === "fill") placeFill(pages, width); // the answers are typed on the page itself
+    else { box.setAttribute("role", "img"); box.setAttribute("aria-label", "PDF preview"); box.replaceChildren(...pages.map(p => p.canvas)); }
+  }
   $("#zoomPct").textContent = `${Math.round(zoom * 100)}%`;
 }
 const setZoom = (z: number) => { zoom = Math.min(4, Math.max(0.25, Math.round(z * 100) / 100)); if (shown) void showPdf(shown); };
