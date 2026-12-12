@@ -3338,8 +3338,9 @@
      }
     },
     {
-     "id": "Commercial_Invoice_Originals",
+     "id": "Special_Paragraph_Commercial_Invoice_Originals",
      "label": "",
+     "ask": "Signed commercial invoice in: originals",
      "kind": "text",
      "line": true,
      "activeIf": [
@@ -3368,7 +3369,7 @@
      }
     },
     {
-     "id": "Commercial_Invoice_Copies",
+     "id": "Special_Paragraph_Commercial_Invoice_Copies",
      "label": "",
      "kind": "text",
      "line": true,
@@ -3409,7 +3410,7 @@
      }
     },
     {
-     "id": "Packing_List_Originals",
+     "id": "Special_Paragraph_Packing_List_Originals",
      "label": "",
      "kind": "text",
      "line": true,
@@ -3439,7 +3440,7 @@
      }
     },
     {
-     "id": "Packing_List_Copies",
+     "id": "Special_Paragraph_Packing_List_Copies",
      "label": "",
      "kind": "text",
      "line": true,
@@ -3480,7 +3481,7 @@
      }
     },
     {
-     "id": "Weight_Note_Originals",
+     "id": "Special_Paragraph_Weight_Note_Originals",
      "label": "",
      "kind": "text",
      "line": true,
@@ -3510,7 +3511,7 @@
      }
     },
     {
-     "id": "Weight_Note_Copies",
+     "id": "Special_Paragraph_Weight_Note_Copies",
      "label": "",
      "kind": "text",
      "line": true,
@@ -3551,7 +3552,7 @@
      }
     },
     {
-     "id": "Certificate_Of_Origin_Originals",
+     "id": "Special_Paragraph_Certificate_Of_Origin_Originals",
      "label": "",
      "kind": "text",
      "line": true,
@@ -3581,7 +3582,7 @@
      }
     },
     {
-     "id": "Certificate_Of_Origin_Copies",
+     "id": "Special_Paragraph_Certificate_Of_Origin_Copies",
      "label": "",
      "kind": "text",
      "line": true,
@@ -3611,7 +3612,7 @@
      }
     },
     {
-     "id": "Certificate_Of_Origin_Country",
+     "id": "Special_Paragraph_Certificate_Of_Origin_Country",
      "label": "",
      "kind": "text",
      "max": 35,
@@ -3965,7 +3966,7 @@
      "kind": "text",
      "max": 20,
      "line": true,
-     "ask": "details_one_settlementinstructions_subform_applyforward",
+     "ask": "We authorise you to debit DC amount in full from our account no.",
      "requiredIf": [
       {
        "field": "Checkbox_Advance_Payment",
