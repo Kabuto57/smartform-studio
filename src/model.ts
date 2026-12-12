@@ -309,6 +309,9 @@ export type Format = "number" | "amount" | "phone" | "account" | "cif" | "ref12"
 
 /** "Funny characters": anything the bank's SWIFT messages can't carry (plus # & @ %, used in unit numbers and company names). */
 export const BAD_CHARS = "[^A-Za-z0-9 .,\\-/()':?+#&@%\\r\\n]";
+/** The same for a form that has Chinese in it: its plain boxes (no SWIFT set, no format) take Chinese too. Written as \u escapes, so a script holding it stays ASCII. */
+export const CHINESE_RANGES = "\\u3000-\\u303f\\u3400-\\u4dbf\\u4e00-\\u9fff\\uff00-\\uffef";
+export const BAD_CHARS_ZH = BAD_CHARS.replace(/\]$/, CHINESE_RANGES + "]");
 /** The SWIFT character set, for a question with "Enforce SWIFT character set" (no # & @ %). Line breaks only in a paragraph box. */
 export const SWIFT_BAD = "[^A-Za-z0-9 .,\\-/()':?+\\r\\n]", SWIFT_BAD_ONE_LINE = "[^A-Za-z0-9 .,\\-/()':?+]";
 /** The characters of `text` a SWIFT message cannot carry, each once, in order. */

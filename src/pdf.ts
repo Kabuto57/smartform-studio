@@ -18,7 +18,7 @@ import {
   AcroButtonFlags, PDFCheckBox, PDFDict, PDFRadioGroup, PDFButton, PDFDropdown, PDFOptionList, PDFTextField, PDFRef,
 } from "pdf-lib";
 import {
-  safe, activeRules, subId, BAD_CHARS, FORMATS, isRequired, hasOptions, slug, type Template, type Field, type Rule, type Values, type Kind, type Frame,
+  safe, activeRules, subId, BAD_CHARS, FORMATS, isRequired, hasOptions, slug, BAD_CHARS_ZH, CHINESE_RANGES, type Template, type Field, type Rule, type Values, type Kind, type Frame,
   type Section, type Value, type Extracted, type Row, type Check, type Attach,
   MENU_CODE, TODAY, SWIFT_BAD, SWIFT_BAD_ONE_LINE,
 } from "./model";
@@ -1461,6 +1461,7 @@ export function documentScript(form: Template, table: RulesTable, rewrite: (s: s
     MODEL: jsJson(d.model), DEPS: jsJson(d.deps), DATES: jsJson(d.dates), GROUPS: tickAny, LONG: jsJson(d.long), CURDEC: jsJson(CURRENCY_DECIMALS),
     FORM: jsJson(d.form), VERSION: jsJson(d.version), CHECKS: jsJson(d.checks),
   });
+  if (needsCjk(form)) text = text.replace("%\\\\r\\\\n]\"", `%\\\\r\\\\n${CHINESE_RANGES}]"`); // a form with Chinese: its plain boxes take Chinese (the Fill engine does the same: scripts/fill-engine-plugin.ts)
   if (form.payloadKeys?.length || form.checkValue) text = withPayloadKeys(text, form.payloadKeys ?? [], tickSpec(form));
   if (form.qrFormat === "pipe") text += "\n" + fill(rewrite(PIPE_JS), { PIPE: jsJson(form.pipe), GROUPS: tickAny });
   if (groups.length) text += "\n" + repeatLibrary(groups, rewrite); // the "+" / "-" buttons of the repeating groups, and the "-" buttons for the rows shown at open
@@ -1578,7 +1579,7 @@ function addScripts(form: Template, answers: Values, laid: ReturnType<typeof lay
         // "Enforce SWIFT character set": no # & @ %, and the refused character is named; without it the box is as it always was
         const refuse = q.swiftSet
           ? `var bad = event.change.match(/${q.kind === "long" ? SWIFT_BAD : SWIFT_BAD_ONE_LINE}/g); if (bad) { var one = ""; for (var i = 0; i < bad.length; i++) if (one.indexOf(bad[i]) < 0) one += bad[i]; app.alert('"' + one + '"' + ${slot(jsJson(" is not allowed here: SWIFT messages carry only letters, digits, space and / - ? : ( ) . , ' +"))}); event.rc = false; }`
-          : `if (/${acrobatJs.BAD_CHARS}/.test(event.change)) { event.rc = false; app.beep(0); }`;
+          : `if (/${needsCjk(form) ? BAD_CHARS_ZH : acrobatJs.BAD_CHARS}/.test(event.change)) { event.rc = false; app.beep(0); }`;
         f.events = { K: `if (!event.willCommit) { event.change = event.change.toUpperCase(); ${refuse}${k} }` };
         if (v) f.events.V = v.trim();
         f.scoped = true;
