@@ -298,7 +298,7 @@ Simplified (简体) and Traditional (繁體) Chinese work in a form's titles, no
 - **Acrobat scripts stay ASCII.** `jsJson` writes Chinese as `\uXXXX` escapes; building a script that still holds a character beyond Latin-1 throws.
 - **Studio UI.** CSS font stack: Arial, Helvetica, then Noto Sans SC/TC, Microsoft YaHei / JhengHei, PingFang.
 
-**Font files** (`src/fonts/`, licence `OFL.txt`: SIL Open Font License 1.1, Copyright 2014-2021 Adobe). Cut from the official Google Fonts files, Regular weight, to the common characters so the laptop bundle stays small: Simplified = GB2312 level 1 (3,755 characters), Traditional = the 4,808 most used Big5 characters. A character outside those draws as a blank box in a label (not in an answer box). `python3 scripts/make-cjk-fonts.py <folder> src/fonts` redoes the cut (needs fontTools; the bytes differ from the committed ones only by the font's own date). The script pads the glyph data to 4 bytes: without it pdf-lib's per-PDF subset draws blank glyphs.
+**Font files** (`src/fonts/`, licence `OFL.txt`: SIL Open Font License 1.1, Copyright 2014-2021 Adobe). Cut from the official Google Fonts files, Regular weight, to the common characters so the laptop bundle stays small: Simplified = GB2312 level 1 (3,755 characters), Traditional = Big5 level 1 (5,401 characters). A character outside those draws as a blank box in a label (not in an answer box). `python3 scripts/make-cjk-fonts.py <folder> src/fonts` redoes the cut (needs fontTools; the bytes differ from the committed ones only by the font's own date). The script pads the glyph data to 4 bytes: without it pdf-lib's per-PDF subset draws blank glyphs.
 
 | Source (google/fonts, commit 2894aab, 2022-12-09) | SHA-256 of the downloaded file |
 |---|---|
@@ -307,8 +307,8 @@ Simplified (简体) and Traditional (繁體) Chinese work in a form's titles, no
 
 | Committed file | SHA-256 | Size |
 |---|---|---:|
-| `src/fonts/NotoSansSC-Subset.ttf` | `3a7ba02c85ace6e4cb528e64d645f22dafdf1f14e5eec45a70bf60de80211d32` | 1.1 MB |
-| `src/fonts/NotoSansTC-Subset.ttf` | `2c8951a6013046c70ce1afaef9e89e5f32c30f1265d0f16e7e5905d91733f61f` | 1.5 MB |
+| `src/fonts/NotoSansSC-Subset.ttf` | `5ece693f39ce8f8f8b55e2aa46958fe00abf12e313ba2007b4060dca49c2dd57` | 1.1 MB |
+| `src/fonts/NotoSansTC-Subset.ttf` | `6621b113e22f95b9d903c63337c8846aac3f027242add2f1a20ce4450a7df738` | 1.9 MB |
 
 Not verified in a real Acrobat Reader yet: that Reader draws and edits typed Chinese in the STSong boxes on the work laptop. Test it there before relying on it.
 

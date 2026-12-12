@@ -29,19 +29,18 @@ export async function embedCjk(doc: PDFDocument): Promise<Cjk> {
   return { fonts, has, refs };
 }
 
-/** The font for one piece of text: Simplified, unless it holds a character only the Traditional font has. */
+/** The font for one run of Chinese: Simplified, unless it holds a character only the Traditional font has (chosen per run, so one line may hold both). */
 const pick = (c: Cjk, text: string): CjkName => ([...text].every(ch => !CJK.test(ch) || c.has.FSC.has(ch.codePointAt(0)!)) ? "FSC" : "FTC");
 
 const fmt = (n: number) => n.toFixed(4).replace(/0+$/, "").replace(/\.$/, "");
 const esc = (s: string) => s.replace(/[\\()]/g, "\\$&");
 /** Text-showing operators for `text` at `size`: Latin runs in the font resource `latin`, Chinese runs in the embedded font (without it, "?"). `bold`: a stroke colour thickens the Chinese strokes (Noto is embedded in one weight). */
 export function show(text: string, latin: string, size: number, cjk?: Cjk, bold?: string): string {
-  const name = cjk && pick(cjk, text);
   return text.split(new RegExp(`([${CJK_CLASS}]+)`)).map((run, i) => {
     if (!run) return "";
     if (i % 2 === 0) return `/${latin} ${fmt(size)} Tf (${esc(run)}) Tj`;
-    if (!cjk || !name) return `/${latin} ${fmt(size)} Tf (${"?".repeat(run.length)}) Tj`;
-    const hex = cjk.fonts[name].encodeText(run).toString();
+    if (!cjk) return `/${latin} ${fmt(size)} Tf (${"?".repeat(run.length)}) Tj`;
+    const name = pick(cjk, run), hex = cjk.fonts[name].encodeText(run).toString();
     return `/${name} ${fmt(size)} Tf ${bold ? `2 Tr ${bold} RG ${fmt(size * 0.03)} w ${hex} Tj 0 Tr` : `${hex} Tj`}`;
   }).join(" ");
 }
