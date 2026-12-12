@@ -545,6 +545,7 @@ export function cleanForm(raw: unknown): Template {
     const rows = Array.isArray(raw.payloadKeys) ? raw.payloadKeys.filter((r): r is Obj => isObj(r) && (r.key === undefined || (typeof r.key === "string" && /^\w{1,60}$/.test(r.key))) && Array.isArray(r.from) && r.from.length > 0 && r.from.length <= 20 && r.from.every(i => typeof i === "string")).slice(0, 200) : [];
     if (rows.length) out.payloadKeys = rows.map(r => ({ ...(r.key !== undefined && { key: r.key as string }), from: r.from as string[] })); else delete out.payloadKeys;
   } else delete out.payloadKeys;
+  if (!(Array.isArray(raw.checkValue) && raw.checkValue.length === 2 && raw.checkValue.every(v => typeof v === "string" && /^\w{1,20}$/.test(v)) && raw.checkValue[0] !== raw.checkValue[1])) delete out.checkValue; // a tick box's two answers in the QR payload
   if ("logo" in raw) { const l = cleanLogo(raw.logo); if (l) out.logo = l; else delete out.logo; }
   if ("texts" in raw) { // a fixed copy's printed words: only the well-formed ones
     const ok = Array.isArray(raw.texts) ? raw.texts.filter((x): x is Obj => isObj(x) && typeof x.text === "string" && isObj(x.frame) && ["page", "x", "y", "w", "h"].every(k => optNum((x.frame as Obj)[k]) !== undefined)) : [];

@@ -9,7 +9,7 @@
    "title": "",
    "fields": [
     {
-     "id": "application_date",
+     "id": "Application_Date",
      "label": "Date",
      "kind": "date",
      "required": true,
@@ -40,7 +40,7 @@
    "title": "",
    "fields": [
     {
-     "id": "mode_of_advising",
+     "id": "Mode_Of_Advising",
      "label": " ",
      "kind": "radio",
      "options": [
@@ -94,7 +94,7 @@
    "title": "",
    "fields": [
     {
-     "id": "applicant_name",
+     "id": "Applicant_Name",
      "label": "Name",
      "kind": "text",
      "max": 35,
@@ -108,13 +108,13 @@
       "lab": 73
      },
      "lines": [
-      "applicant_name_2",
-      "applicant_name_3",
-      "applicant_name_4"
+      "Applicant_Name_2",
+      "Applicant_Name_3",
+      "Applicant_Name_4"
      ]
     },
     {
-     "id": "applicant_name_2",
+     "id": "Applicant_Name_2",
      "label": "",
      "kind": "text",
      "max": 35,
@@ -128,7 +128,7 @@
      }
     },
     {
-     "id": "applicant_name_3",
+     "id": "Applicant_Name_3",
      "label": "",
      "kind": "text",
      "max": 35,
@@ -142,7 +142,7 @@
      }
     },
     {
-     "id": "applicant_name_4",
+     "id": "Applicant_Name_4",
      "label": "",
      "kind": "text",
      "max": 35,
@@ -218,7 +218,7 @@
      }
     },
     {
-     "id": "applicant_postal_code",
+     "id": "Applicant_Postal_Code",
      "label": "Postal code",
      "kind": "text",
      "max": 16,
@@ -232,7 +232,7 @@
      }
     },
     {
-     "id": "applicant_town",
+     "id": "Applicant_Town",
      "label": "Town",
      "kind": "text",
      "max": 35,
@@ -247,7 +247,7 @@
      }
     },
     {
-     "id": "applicant_country",
+     "id": "Applicant_Country",
      "label": "Country",
      "kind": "select",
      "options": [
@@ -512,7 +512,7 @@
      }
     },
     {
-     "id": "contact_name",
+     "id": "Contact_Name",
      "label": "Name",
      "kind": "text",
      "max": 35,
@@ -527,7 +527,7 @@
      }
     },
     {
-     "id": "contact_tel",
+     "id": "Contact_Tel",
      "label": "Tel no",
      "kind": "text",
      "max": 15,
@@ -542,7 +542,7 @@
      }
     },
     {
-     "id": "contact_fax",
+     "id": "Contact_Fax",
      "label": "Fax no",
      "kind": "text",
      "max": 15,
@@ -568,7 +568,7 @@
    "title": "",
    "fields": [
     {
-     "id": "third_party_name",
+     "id": "Third_Party_Name",
      "label": "Name",
      "kind": "text",
      "max": 35,
@@ -581,13 +581,13 @@
       "lab": 73
      },
      "lines": [
-      "third_party_name_2",
-      "third_party_name_3",
-      "third_party_name_4"
+      "Third_Party_Name_2",
+      "Third_Party_Name_3",
+      "Third_Party_Name_4"
      ]
     },
     {
-     "id": "third_party_name_2",
+     "id": "Third_Party_Name_2",
      "label": "",
      "kind": "text",
      "max": 35,
@@ -601,7 +601,7 @@
      }
     },
     {
-     "id": "third_party_name_3",
+     "id": "Third_Party_Name_3",
      "label": "",
      "kind": "text",
      "max": 35,
@@ -615,7 +615,7 @@
      }
     },
     {
-     "id": "third_party_name_4",
+     "id": "Third_Party_Name_4",
      "label": "",
      "kind": "text",
      "max": 35,
@@ -629,7 +629,7 @@
      }
     },
     {
-     "id": "third_party_address_1",
+     "id": "Third_Party_Address_1",
      "label": "Address",
      "kind": "text",
      "max": 35,
@@ -642,13 +642,13 @@
       "lab": 73
      },
      "lines": [
-      "third_party_address_2",
-      "third_party_address_3",
-      "third_party_address_4"
+      "Third_Party_Address_2",
+      "Third_Party_Address_3",
+      "Third_Party_Address_4"
      ]
     },
     {
-     "id": "third_party_address_2",
+     "id": "Third_Party_Address_2",
      "label": "",
      "kind": "text",
      "max": 35,
@@ -662,7 +662,7 @@
      }
     },
     {
-     "id": "third_party_address_3",
+     "id": "Third_Party_Address_3",
      "label": "",
      "kind": "text",
      "max": 35,
@@ -676,7 +676,7 @@
      }
     },
     {
-     "id": "third_party_address_4",
+     "id": "Third_Party_Address_4",
      "label": "",
      "kind": "text",
      "max": 35,
@@ -690,7 +690,7 @@
      }
     },
     {
-     "id": "third_party_postal_code",
+     "id": "Third_Party_Postal_Code",
      "label": "Postal code",
      "kind": "text",
      "max": 16,
@@ -704,7 +704,7 @@
      }
     },
     {
-     "id": "third_party_town",
+     "id": "Third_Party_Town",
      "label": "Town",
      "kind": "text",
      "max": 35,
@@ -718,7 +718,7 @@
      }
     },
     {
-     "id": "third_party_country",
+     "id": "Third_Party_Country",
      "label": "Country",
      "kind": "select",
      "options": [
@@ -1464,7 +1464,7 @@
    "title": "",
    "fields": [
     {
-     "id": "dc_no",
+     "id": "DC_No",
      "label": "DC no",
      "kind": "text",
      "line": true,
@@ -1477,7 +1477,7 @@
      }
     },
     {
-     "id": "bank_code",
+     "id": "Bank_Code",
      "label": "Bank code",
      "kind": "text",
      "line": true,
@@ -1577,7 +1577,7 @@
    "title": "",
    "fields": [
     {
-     "id": "currency",
+     "id": "Currency",
      "label": "Currency",
      "kind": "select",
      "options": [
@@ -1753,12 +1753,12 @@
      }
     },
     {
-     "id": "amount",
+     "id": "Amount",
      "label": "Amount",
      "kind": "text",
      "format": "amount",
      "required": true,
-     "needs": "currency",
+     "needs": "Currency",
      "decimals": 2,
      "ask": "Amount",
      "line": true,
@@ -1770,7 +1770,7 @@
      }
     },
     {
-     "id": "gst",
+     "id": "GST",
      "label": "",
      "kind": "radio",
      "options": [
@@ -1795,7 +1795,7 @@
      ]
     },
     {
-     "id": "tolerance",
+     "id": "Checkbox_Tolerance",
      "label": "Tolerance on credit amount & goods quantity: +",
      "kind": "check",
      "ask": "Tolerance on credit amount",
@@ -1806,14 +1806,14 @@
      }
     },
     {
-     "id": "Add_value",
+     "id": "Add_Value",
      "label": "",
      "kind": "text",
      "max": 2,
      "line": true,
      "requiredIf": [
       {
-       "field": "tolerance",
+       "field": "Checkbox_Tolerance",
        "values": [
         "true"
        ]
@@ -1821,7 +1821,7 @@
      ],
      "activeIf": [
       {
-       "field": "tolerance",
+       "field": "Checkbox_Tolerance",
        "values": [
         "true"
        ]
@@ -1843,7 +1843,7 @@
      "line": true,
      "requiredIf": [
       {
-       "field": "tolerance",
+       "field": "Checkbox_Tolerance",
        "values": [
         "true"
        ]
@@ -1851,7 +1851,7 @@
      ],
      "activeIf": [
       {
-       "field": "tolerance",
+       "field": "Checkbox_Tolerance",
        "values": [
         "true"
        ]
@@ -1934,7 +1934,7 @@
      ]
     },
     {
-     "id": "price_basis_other",
+     "id": "Price_Basis_Other",
      "label": "",
      "kind": "text",
      "max": 35,
@@ -2363,7 +2363,7 @@
      }
     },
     {
-     "id": "DC_Tenor_Days_after",
+     "id": "DC_Tenor_Days_After",
      "label": "",
      "kind": "text",
      "max": 35,
@@ -2385,7 +2385,7 @@
      }
     },
     {
-     "id": "term_prepay",
+     "id": "Term_Prepay",
      "label": "",
      "kind": "radio",
      "ask": "If term LC: prepay the acceptance or not",
@@ -2433,7 +2433,7 @@
      "id": "Checkbox_Back_To_Back",
      "label": "",
      "kind": "check",
-     "ask": "Back-to-back: issued by (line 2)",
+     "ask": "Back-to-back DC",
      "at": {
       "x": 6,
       "y": 4.5,
@@ -2441,7 +2441,7 @@
      }
     },
     {
-     "id": "master_dc_no",
+     "id": "Master_DC_No",
      "label": "Master credit no",
      "kind": "text",
      "max": 20,
@@ -2471,7 +2471,7 @@
      }
     },
     {
-     "id": "master_dc_issued_by",
+     "id": "Master_DC_Issued_By",
      "label": "Issued by",
      "kind": "text",
      "max": 35,
@@ -2513,7 +2513,7 @@
    "title": "",
    "fields": [
     {
-     "id": "Special_Paragraph_Bills_of_Lading",
+     "id": "Checkbox_Bill_Of_Lading",
      "label": "",
      "kind": "check",
      "ask": "Full set of Clean on Board marine bills of lading made out to",
@@ -2524,7 +2524,7 @@
      }
     },
     {
-     "id": "bl_made_out_to",
+     "id": "BL_Made_Out_To",
      "label": "",
      "kind": "radio",
      "options": [
@@ -2539,7 +2539,7 @@
      ],
      "requiredIf": [
       {
-       "field": "Special_Paragraph_Bills_of_Lading",
+       "field": "Checkbox_Bill_Of_Lading",
        "values": [
         "true"
        ]
@@ -2547,7 +2547,7 @@
      ],
      "activeIf": [
       {
-       "field": "Special_Paragraph_Bills_of_Lading",
+       "field": "Checkbox_Bill_Of_Lading",
        "values": [
         "true"
        ]
@@ -2575,14 +2575,14 @@
      ]
     },
     {
-     "id": "bl_made_out_to_other",
+     "id": "BL_Made_Out_To_Other",
      "label": "",
      "kind": "text",
      "max": 70,
      "line": true,
      "requiredIf": [
       {
-       "field": "bl_made_out_to",
+       "field": "BL_Made_Out_To",
        "values": [
         "other (specify)"
        ]
@@ -2590,13 +2590,13 @@
      ],
      "activeIf": [
       {
-       "field": "Special_Paragraph_Bills_of_Lading",
+       "field": "Checkbox_Bill_Of_Lading",
        "values": [
         "true"
        ]
       },
       {
-       "field": "bl_made_out_to",
+       "field": "BL_Made_Out_To",
        "values": [
         "other (specify)"
        ]
@@ -2611,7 +2611,7 @@
      }
     },
     {
-     "id": "bl_freight",
+     "id": "BL_Freight",
      "label": "Marked freight",
      "kind": "radio",
      "options": [
@@ -2620,7 +2620,7 @@
      ],
      "requiredIf": [
       {
-       "field": "Special_Paragraph_Bills_of_Lading",
+       "field": "Checkbox_Bill_Of_Lading",
        "values": [
         "true"
        ]
@@ -2628,7 +2628,7 @@
      ],
      "activeIf": [
       {
-       "field": "Special_Paragraph_Bills_of_Lading",
+       "field": "Checkbox_Bill_Of_Lading",
        "values": [
         "true"
        ]
@@ -2684,14 +2684,14 @@
      ]
     },
     {
-     "id": "bl_notify_party",
+     "id": "BL_Notify_Party",
      "label": "Notify party",
      "kind": "text",
      "max": 114,
      "line": true,
      "requiredIf": [
       {
-       "field": "Special_Paragraph_Bills_of_Lading",
+       "field": "Checkbox_Bill_Of_Lading",
        "values": [
         "true"
        ]
@@ -2699,7 +2699,7 @@
      ],
      "activeIf": [
       {
-       "field": "Special_Paragraph_Bills_of_Lading",
+       "field": "Checkbox_Bill_Of_Lading",
        "values": [
         "true"
        ]
@@ -2709,7 +2709,7 @@
       {
        "when": [
         {
-         "field": "Special_Paragraph_Bills_of_Lading",
+         "field": "Checkbox_Bill_Of_Lading",
          "values": [
           "true"
          ]
@@ -2740,7 +2740,7 @@
    "title": "",
    "fields": [
     {
-     "id": "Special_Paragraph_Air_Waybill",
+     "id": "Checkbox_Air_Waybill",
      "label": "",
      "kind": "check",
      "at": {
@@ -2750,7 +2750,7 @@
      }
     },
     {
-     "id": "awb_freight",
+     "id": "AWB_Freight",
      "label": "Marked freight",
      "kind": "radio",
      "options": [
@@ -2759,7 +2759,7 @@
      ],
      "requiredIf": [
       {
-       "field": "Special_Paragraph_Air_Waybill",
+       "field": "Checkbox_Air_Waybill",
        "values": [
         "true"
        ]
@@ -2767,7 +2767,7 @@
      ],
      "activeIf": [
       {
-       "field": "Special_Paragraph_Air_Waybill",
+       "field": "Checkbox_Air_Waybill",
        "values": [
         "true"
        ]
@@ -2823,14 +2823,14 @@
      ]
     },
     {
-     "id": "awb_notify_party",
+     "id": "AWB_Notify_Party",
      "label": "Notify party",
      "kind": "text",
      "max": 114,
      "line": true,
      "requiredIf": [
       {
-       "field": "Special_Paragraph_Air_Waybill",
+       "field": "Checkbox_Air_Waybill",
        "values": [
         "true"
        ]
@@ -2838,7 +2838,7 @@
      ],
      "activeIf": [
       {
-       "field": "Special_Paragraph_Air_Waybill",
+       "field": "Checkbox_Air_Waybill",
        "values": [
         "true"
        ]
@@ -2848,7 +2848,7 @@
       {
        "when": [
         {
-         "field": "Special_Paragraph_Air_Waybill",
+         "field": "Checkbox_Air_Waybill",
          "values": [
           "true"
          ]
@@ -2879,7 +2879,7 @@
    "title": "",
    "fields": [
     {
-     "id": "Special_Paragraph_Delivery_Order",
+     "id": "Checkbox_Delivery_Order",
      "label": "",
      "kind": "check",
      "at": {
@@ -2889,14 +2889,14 @@
      }
     },
     {
-     "id": "do_originals",
+     "id": "DO_Originals",
      "label": "",
      "kind": "text",
      "format": "number",
      "line": true,
      "requiredIf": [
       {
-       "field": "Special_Paragraph_Delivery_Order",
+       "field": "Checkbox_Delivery_Order",
        "values": [
         "true"
        ]
@@ -2904,7 +2904,7 @@
      ],
      "activeIf": [
       {
-       "field": "Special_Paragraph_Delivery_Order",
+       "field": "Checkbox_Delivery_Order",
        "values": [
         "true"
        ]
@@ -2920,14 +2920,14 @@
      }
     },
     {
-     "id": "do_copies",
+     "id": "DO_Copies",
      "label": "",
      "kind": "text",
      "format": "number",
      "line": true,
      "requiredIf": [
       {
-       "field": "Special_Paragraph_Delivery_Order",
+       "field": "Checkbox_Delivery_Order",
        "values": [
         "true"
        ]
@@ -2935,7 +2935,7 @@
      ],
      "activeIf": [
       {
-       "field": "Special_Paragraph_Delivery_Order",
+       "field": "Checkbox_Delivery_Order",
        "values": [
         "true"
        ]
@@ -2951,7 +2951,7 @@
      }
     },
     {
-     "id": "do_countersigned_by",
+     "id": "DO_Countersigned_By",
      "label": "",
      "kind": "select",
      "options": [
@@ -2961,7 +2961,7 @@
      "line": true,
      "requiredIf": [
       {
-       "field": "Special_Paragraph_Delivery_Order",
+       "field": "Checkbox_Delivery_Order",
        "values": [
         "true"
        ]
@@ -2969,7 +2969,7 @@
      ],
      "activeIf": [
       {
-       "field": "Special_Paragraph_Delivery_Order",
+       "field": "Checkbox_Delivery_Order",
        "values": [
         "true"
        ]
@@ -2984,7 +2984,7 @@
      }
     },
     {
-     "id": "do_signature_verified",
+     "id": "DO_Signature_Verified",
      "label": "",
      "kind": "select",
      "options": [
@@ -2994,7 +2994,7 @@
      "line": true,
      "requiredIf": [
       {
-       "field": "Special_Paragraph_Delivery_Order",
+       "field": "Checkbox_Delivery_Order",
        "values": [
         "true"
        ]
@@ -3002,7 +3002,7 @@
      ],
      "activeIf": [
       {
-       "field": "Special_Paragraph_Delivery_Order",
+       "field": "Checkbox_Delivery_Order",
        "values": [
         "true"
        ]
@@ -3029,7 +3029,7 @@
    "title": "",
    "fields": [
     {
-     "id": "Special_Paragraph_Insurance_Policy",
+     "id": "Checkbox_Insurance_Policy",
      "label": "",
      "kind": "check",
      "set": [
@@ -3057,7 +3057,7 @@
      }
     },
     {
-     "id": "insurance_arrangement",
+     "id": "Insurance_Arrangement",
      "label": "For FOB/CFR/FCA/CPT",
      "kind": "select",
      "options": [
@@ -3070,7 +3070,7 @@
      "ask": "Insurance for FOB/CFR/FCA/CPT",
      "requiredIf": [
       {
-       "field": "Special_Paragraph_Insurance_Policy",
+       "field": "Checkbox_Insurance_Policy",
        "values": [
         "true"
        ]
@@ -3078,7 +3078,7 @@
      ],
      "activeIf": [
       {
-       "field": "Special_Paragraph_Insurance_Policy",
+       "field": "Checkbox_Insurance_Policy",
        "values": [
         "true"
        ]
@@ -3092,14 +3092,14 @@
      }
     },
     {
-     "id": "insurance_cover_no",
+     "id": "Insurance_Cover_No",
      "label": "Open cover no",
      "kind": "text",
      "max": 20,
      "line": true,
      "requiredIf": [
       {
-       "field": "insurance_arrangement",
+       "field": "Insurance_Arrangement",
        "values": [
         "Insurance covered by applicant under open Cover No."
        ]
@@ -3108,7 +3108,7 @@
      "ask": "Insurance: Cover No.",
      "activeIf": [
       {
-       "field": "insurance_arrangement",
+       "field": "Insurance_Arrangement",
        "values": [
         "Insurance covered by applicant under open Cover No."
        ]
@@ -3122,14 +3122,14 @@
      }
     },
     {
-     "id": "insurance_cover_with",
+     "id": "Insurance_Cover_With",
      "label": "With",
      "kind": "text",
      "max": 35,
      "line": true,
      "requiredIf": [
       {
-       "field": "insurance_arrangement",
+       "field": "Insurance_Arrangement",
        "values": [
         "Insurance covered by applicant under open Cover No."
        ]
@@ -3138,7 +3138,7 @@
      "ask": "Insurance: with",
      "activeIf": [
       {
-       "field": "insurance_arrangement",
+       "field": "Insurance_Arrangement",
        "values": [
         "Insurance covered by applicant under open Cover No."
        ]
@@ -3164,7 +3164,7 @@
    "title": "",
    "fields": [
     {
-     "id": "Special_Paragraph_Beneficiary_Certificate",
+     "id": "Checkbox_Beneficiary_Certificate",
      "label": "",
      "kind": "check",
      "at": {
@@ -3174,12 +3174,12 @@
      }
     },
     {
-     "id": "Special_Paragraph_Beneficiary_Certificate_Faxed",
+     "id": "Checkbox_Beneficiary_Certificate_Faxed",
      "label": "faxed",
      "kind": "check",
      "activeIf": [
       {
-       "field": "Special_Paragraph_Beneficiary_Certificate",
+       "field": "Checkbox_Beneficiary_Certificate",
        "values": [
         "true"
        ]
@@ -3187,16 +3187,16 @@
      ],
      "requiredIf": [
       {
-       "field": "Special_Paragraph_Beneficiary_Certificate",
+       "field": "Checkbox_Beneficiary_Certificate",
        "values": [
         "true"
        ]
       }
      ],
      "oneOf": [
-      "Special_Paragraph_Beneficiary_Certificate_Faxed",
-      "Special_Paragraph_Beneficiary_Certificate_Mailed",
-      "Special_Paragraph_Beneficiary_Certificate_Couriered"
+      "Checkbox_Beneficiary_Certificate_Faxed",
+      "Checkbox_Beneficiary_Certificate_Mailed",
+      "Checkbox_Beneficiary_Certificate_Couriered"
      ],
      "ask": "Beneficiary's certificate: faxed",
      "at": {
@@ -3206,12 +3206,12 @@
      }
     },
     {
-     "id": "Special_Paragraph_Beneficiary_Certificate_Mailed",
+     "id": "Checkbox_Beneficiary_Certificate_Mailed",
      "label": "mailed",
      "kind": "check",
      "activeIf": [
       {
-       "field": "Special_Paragraph_Beneficiary_Certificate",
+       "field": "Checkbox_Beneficiary_Certificate",
        "values": [
         "true"
        ]
@@ -3219,16 +3219,16 @@
      ],
      "requiredIf": [
       {
-       "field": "Special_Paragraph_Beneficiary_Certificate",
+       "field": "Checkbox_Beneficiary_Certificate",
        "values": [
         "true"
        ]
       }
      ],
      "oneOf": [
-      "Special_Paragraph_Beneficiary_Certificate_Faxed",
-      "Special_Paragraph_Beneficiary_Certificate_Mailed",
-      "Special_Paragraph_Beneficiary_Certificate_Couriered"
+      "Checkbox_Beneficiary_Certificate_Faxed",
+      "Checkbox_Beneficiary_Certificate_Mailed",
+      "Checkbox_Beneficiary_Certificate_Couriered"
      ],
      "ask": "Beneficiary's certificate: mailed",
      "at": {
@@ -3238,12 +3238,12 @@
      }
     },
     {
-     "id": "Special_Paragraph_Beneficiary_Certificate_Couriered",
+     "id": "Checkbox_Beneficiary_Certificate_Couriered",
      "label": "couriered",
      "kind": "check",
      "activeIf": [
       {
-       "field": "Special_Paragraph_Beneficiary_Certificate",
+       "field": "Checkbox_Beneficiary_Certificate",
        "values": [
         "true"
        ]
@@ -3251,16 +3251,16 @@
      ],
      "requiredIf": [
       {
-       "field": "Special_Paragraph_Beneficiary_Certificate",
+       "field": "Checkbox_Beneficiary_Certificate",
        "values": [
         "true"
        ]
       }
      ],
      "oneOf": [
-      "Special_Paragraph_Beneficiary_Certificate_Faxed",
-      "Special_Paragraph_Beneficiary_Certificate_Mailed",
-      "Special_Paragraph_Beneficiary_Certificate_Couriered"
+      "Checkbox_Beneficiary_Certificate_Faxed",
+      "Checkbox_Beneficiary_Certificate_Mailed",
+      "Checkbox_Beneficiary_Certificate_Couriered"
      ],
      "ask": "Beneficiary's certificate: couriered",
      "at": {
@@ -3270,14 +3270,14 @@
      }
     },
     {
-     "id": "bencert_days",
+     "id": "Beneficiary_Certificate_Days",
      "label": "",
      "kind": "text",
      "format": "number",
      "line": true,
      "activeIf": [
       {
-       "field": "Special_Paragraph_Beneficiary_Certificate",
+       "field": "Checkbox_Beneficiary_Certificate",
        "values": [
         "true"
        ]
@@ -3288,7 +3288,7 @@
       {
        "when": [
         {
-         "field": "Special_Paragraph_Beneficiary_Certificate",
+         "field": "Checkbox_Beneficiary_Certificate",
          "values": [
           "true"
          ]
@@ -3301,7 +3301,7 @@
      "ask": "Beneficiary's certificate: days after shipment",
      "requiredIf": [
       {
-       "field": "Special_Paragraph_Beneficiary_Certificate",
+       "field": "Checkbox_Beneficiary_Certificate",
        "values": [
         "true"
        ]
@@ -3327,7 +3327,7 @@
    "title": "",
    "fields": [
     {
-     "id": "Special_Paragraph_Commercial_Invoice",
+     "id": "Checkbox_Commercial_Invoice",
      "label": "",
      "kind": "check",
      "ask": "Signed commercial invoice in",
@@ -3338,13 +3338,13 @@
      }
     },
     {
-     "id": "Special_Paragraph_Commercial_Invoice_Originals",
+     "id": "Commercial_Invoice_Originals",
      "label": "",
      "kind": "text",
      "line": true,
      "activeIf": [
       {
-       "field": "Special_Paragraph_Commercial_Invoice",
+       "field": "Checkbox_Commercial_Invoice",
        "values": [
         "true"
        ]
@@ -3354,7 +3354,7 @@
      "max": 2,
      "requiredIf": [
       {
-       "field": "Special_Paragraph_Commercial_Invoice",
+       "field": "Checkbox_Commercial_Invoice",
        "values": [
         "true"
        ]
@@ -3368,13 +3368,13 @@
      }
     },
     {
-     "id": "invoice_copies",
+     "id": "Invoice_Copies",
      "label": "",
      "kind": "text",
      "line": true,
      "activeIf": [
       {
-       "field": "Special_Paragraph_Commercial_Invoice",
+       "field": "Checkbox_Commercial_Invoice",
        "values": [
         "true"
        ]
@@ -3384,7 +3384,7 @@
      "max": 2,
      "requiredIf": [
       {
-       "field": "Special_Paragraph_Commercial_Invoice",
+       "field": "Checkbox_Commercial_Invoice",
        "values": [
         "true"
        ]
@@ -3398,7 +3398,7 @@
      }
     },
     {
-     "id": "Special_Paragraph_Packing_List",
+     "id": "Checkbox_Packing_List",
      "label": "",
      "kind": "check",
      "ask": "Packing list in",
@@ -3409,13 +3409,13 @@
      }
     },
     {
-     "id": "Special_Paragraph_Packing_List_Originals",
+     "id": "Packing_List_Originals",
      "label": "",
      "kind": "text",
      "line": true,
      "activeIf": [
       {
-       "field": "Special_Paragraph_Packing_List",
+       "field": "Checkbox_Packing_List",
        "values": [
         "true"
        ]
@@ -3425,7 +3425,7 @@
      "max": 2,
      "requiredIf": [
       {
-       "field": "Special_Paragraph_Packing_List",
+       "field": "Checkbox_Packing_List",
        "values": [
         "true"
        ]
@@ -3439,13 +3439,13 @@
      }
     },
     {
-     "id": "Special_Paragraph_Packing_List_Copies",
+     "id": "Packing_List_Copies",
      "label": "",
      "kind": "text",
      "line": true,
      "activeIf": [
       {
-       "field": "Special_Paragraph_Packing_List",
+       "field": "Checkbox_Packing_List",
        "values": [
         "true"
        ]
@@ -3455,7 +3455,7 @@
      "max": 2,
      "requiredIf": [
       {
-       "field": "Special_Paragraph_Packing_List",
+       "field": "Checkbox_Packing_List",
        "values": [
         "true"
        ]
@@ -3469,7 +3469,7 @@
      }
     },
     {
-     "id": "Special_Paragraph_Weight_Note",
+     "id": "Checkbox_Weight_Note",
      "label": "",
      "kind": "check",
      "ask": "Weight Note in",
@@ -3480,13 +3480,13 @@
      }
     },
     {
-     "id": "Special_Paragraph_Weight_Note_Originals",
+     "id": "Weight_Note_Originals",
      "label": "",
      "kind": "text",
      "line": true,
      "activeIf": [
       {
-       "field": "Special_Paragraph_Weight_Note",
+       "field": "Checkbox_Weight_Note",
        "values": [
         "true"
        ]
@@ -3496,7 +3496,7 @@
      "max": 2,
      "requiredIf": [
       {
-       "field": "Special_Paragraph_Weight_Note",
+       "field": "Checkbox_Weight_Note",
        "values": [
         "true"
        ]
@@ -3510,13 +3510,13 @@
      }
     },
     {
-     "id": "Special_Paragraph_Weight_Note_Copies",
+     "id": "Weight_Note_Copies",
      "label": "",
      "kind": "text",
      "line": true,
      "activeIf": [
       {
-       "field": "Special_Paragraph_Weight_Note",
+       "field": "Checkbox_Weight_Note",
        "values": [
         "true"
        ]
@@ -3526,7 +3526,7 @@
      "max": 2,
      "requiredIf": [
       {
-       "field": "Special_Paragraph_Weight_Note",
+       "field": "Checkbox_Weight_Note",
        "values": [
         "true"
        ]
@@ -3540,7 +3540,7 @@
      }
     },
     {
-     "id": "Special_Paragraph_Certificate_of_Origin",
+     "id": "Checkbox_Certificate_Of_Origin",
      "label": "",
      "kind": "check",
      "ask": "Certificate of Origin in",
@@ -3551,13 +3551,13 @@
      }
     },
     {
-     "id": "Special_Paragraph_Certificate_of_Origin_Originals",
+     "id": "Certificate_Of_Origin_Originals",
      "label": "",
      "kind": "text",
      "line": true,
      "activeIf": [
       {
-       "field": "Special_Paragraph_Certificate_of_Origin",
+       "field": "Checkbox_Certificate_Of_Origin",
        "values": [
         "true"
        ]
@@ -3567,7 +3567,7 @@
      "max": 2,
      "requiredIf": [
       {
-       "field": "Special_Paragraph_Certificate_of_Origin",
+       "field": "Checkbox_Certificate_Of_Origin",
        "values": [
         "true"
        ]
@@ -3581,13 +3581,13 @@
      }
     },
     {
-     "id": "Special_Paragraph_Certificate_of_Origin_Copies",
+     "id": "Certificate_Of_Origin_Copies",
      "label": "",
      "kind": "text",
      "line": true,
      "activeIf": [
       {
-       "field": "Special_Paragraph_Certificate_of_Origin",
+       "field": "Checkbox_Certificate_Of_Origin",
        "values": [
         "true"
        ]
@@ -3597,7 +3597,7 @@
      "max": 2,
      "requiredIf": [
       {
-       "field": "Special_Paragraph_Certificate_of_Origin",
+       "field": "Checkbox_Certificate_Of_Origin",
        "values": [
         "true"
        ]
@@ -3611,14 +3611,14 @@
      }
     },
     {
-     "id": "Special_Paragraph_Certificate_of_Origin_Country",
+     "id": "Certificate_Of_Origin_Country",
      "label": "",
      "kind": "text",
      "max": 35,
      "line": true,
      "activeIf": [
       {
-       "field": "Special_Paragraph_Certificate_of_Origin",
+       "field": "Checkbox_Certificate_Of_Origin",
        "values": [
         "true"
        ]
@@ -3626,7 +3626,7 @@
      ],
      "requiredIf": [
       {
-       "field": "Special_Paragraph_Certificate_of_Origin",
+       "field": "Checkbox_Certificate_Of_Origin",
        "values": [
         "true"
        ]
@@ -3652,7 +3652,7 @@
    "title": "",
    "fields": [
     {
-     "id": "Special_Paragraph_Other_Documents",
+     "id": "Checkbox_Other_Documents",
      "label": "",
      "kind": "check",
      "ask": "Other documents",
@@ -3663,14 +3663,14 @@
      }
     },
     {
-     "id": "other_documents_1",
+     "id": "Other_Documents_1",
      "label": "",
      "kind": "text",
      "max": 70,
      "line": true,
      "requiredIf": [
       {
-       "field": "Special_Paragraph_Other_Documents",
+       "field": "Checkbox_Other_Documents",
        "values": [
         "true"
        ]
@@ -3678,7 +3678,7 @@
      ],
      "activeIf": [
       {
-       "field": "Special_Paragraph_Other_Documents",
+       "field": "Checkbox_Other_Documents",
        "values": [
         "true"
        ]
@@ -3691,18 +3691,18 @@
       "w": 429
      },
      "lines": [
-      "other_documents_2"
+      "Other_Documents_2"
      ]
     },
     {
-     "id": "other_documents_2",
+     "id": "Other_Documents_2",
      "label": "",
      "kind": "text",
      "max": 70,
      "line": true,
      "activeIf": [
       {
-       "field": "Special_Paragraph_Other_Documents",
+       "field": "Checkbox_Other_Documents",
        "values": [
         "true"
        ]
@@ -3840,7 +3840,7 @@
      ]
     },
     {
-     "id": "Confirmation_Required",
+     "id": "Checkbox_Confirmation_Required",
      "label": "Confirmation required",
      "kind": "check",
      "at": {
@@ -3850,7 +3850,7 @@
      }
     },
     {
-     "id": "confirmation_charges",
+     "id": "Confirmation_Charges",
      "label": "",
      "kind": "radio",
      "options": [
@@ -3859,7 +3859,7 @@
      ],
      "requiredIf": [
       {
-       "field": "Confirmation_Required",
+       "field": "Checkbox_Confirmation_Required",
        "values": [
         "true"
        ]
@@ -3867,7 +3867,7 @@
      ],
      "activeIf": [
       {
-       "field": "Confirmation_Required",
+       "field": "Checkbox_Confirmation_Required",
        "values": [
         "true"
        ]
@@ -3877,7 +3877,7 @@
       {
        "when": [
         {
-         "field": "Confirmation_Required",
+         "field": "Checkbox_Confirmation_Required",
          "values": [
           "true"
          ]
@@ -3904,7 +3904,7 @@
      ]
     },
     {
-     "id": "debit_issuance_charges",
+     "id": "Checkbox_Debit_Issuance_Charges",
      "label": "Please debit all DC issuance charges to our account with you",
      "kind": "check",
      "default": true,
@@ -3915,14 +3915,14 @@
      }
     },
     {
-     "id": "issuance_charges_account",
+     "id": "Issuance_Charges_Account",
      "label": "",
      "kind": "text",
      "max": 17,
      "line": true,
      "requiredIf": [
       {
-       "field": "debit_issuance_charges",
+       "field": "Checkbox_Debit_Issuance_Charges",
        "values": [
         "true"
        ]
@@ -3949,7 +3949,7 @@
    "title": "",
    "fields": [
     {
-     "id": "advance_payment",
+     "id": "Checkbox_Advance_Payment",
      "label": "We authorise you to debit the DC amount in full from our account for advance payment",
      "kind": "check",
      "ask": "details_one_settlementinstructions_subform_btb",
@@ -3960,7 +3960,7 @@
      }
     },
     {
-     "id": "advance_payment_account",
+     "id": "Advance_Payment_Account",
      "label": "",
      "kind": "text",
      "max": 20,
@@ -3968,7 +3968,7 @@
      "ask": "details_one_settlementinstructions_subform_applyforward",
      "requiredIf": [
       {
-       "field": "advance_payment",
+       "field": "Checkbox_Advance_Payment",
        "values": [
         "true"
        ]
@@ -3976,7 +3976,7 @@
      ],
      "activeIf": [
       {
-       "field": "advance_payment",
+       "field": "Checkbox_Advance_Payment",
        "values": [
         "true"
        ]
@@ -3990,7 +3990,7 @@
      }
     },
     {
-     "id": "post_shipment_financing",
+     "id": "Checkbox_Post_Shipment_Financing",
      "label": "Please provide us with post-shipment financing under Documentary Credit (\"TR/BRP\") financing for 100% value of all documentary presentations made in compliance with this DC, but where there are discrepancies, we hereby agree to waive all such discrepancies:",
      "kind": "check",
      "default": true,
@@ -4002,7 +4002,7 @@
      }
     },
     {
-     "id": "financing_type",
+     "id": "Financing_Type",
      "label": "",
      "kind": "radio",
      "options": [
@@ -4012,7 +4012,7 @@
      ],
      "requiredIf": [
       {
-       "field": "post_shipment_financing",
+       "field": "Checkbox_Post_Shipment_Financing",
        "values": [
         "true"
        ]
@@ -4020,7 +4020,7 @@
      ],
      "activeIf": [
       {
-       "field": "post_shipment_financing",
+       "field": "Checkbox_Post_Shipment_Financing",
        "values": [
         "true"
        ]
@@ -4053,7 +4053,7 @@
      ]
     },
     {
-     "id": "financing_currency",
+     "id": "Financing_Currency",
      "label": "",
      "kind": "select",
      "options": [
@@ -4221,7 +4221,7 @@
      "ask": "Foreign currency financing: type of currency",
      "requiredIf": [
       {
-       "field": "financing_type",
+       "field": "Financing_Type",
        "values": [
         "Foreign Currency Financing"
        ]
@@ -4236,14 +4236,14 @@
      }
     },
     {
-     "id": "forward_contract_no",
+     "id": "Forward_Contract_No",
      "label": "",
      "kind": "text",
      "max": 20,
      "line": true,
      "requiredIf": [
       {
-       "field": "financing_type",
+       "field": "Financing_Type",
        "values": [
         "Apply Forward Contract"
        ]
@@ -4251,7 +4251,7 @@
      ],
      "activeIf": [
       {
-       "field": "financing_type",
+       "field": "Financing_Type",
        "values": [
         "Apply Forward Contract"
        ]
@@ -4278,7 +4278,7 @@
    "title": "",
    "fields": [
     {
-     "id": "authorised_person",
+     "id": "Authorised_Person",
      "label": "Name and title of authorised person(s)",
      "kind": "text",
      "line": true,
@@ -5635,7 +5635,7 @@
   {
    "t": "order",
    "a": "Latest_Shipment_Date",
-   "b": "application_date",
+   "b": "Application_Date",
    "s": 0,
    "m": "Latest shipment date cannot be earlier than the application date."
   },
@@ -5678,67 +5678,67 @@
   {
    "key": "3rd_Party_Name",
    "from": [
-    "third_party_name"
+    "Third_Party_Name"
    ]
   },
   {
    "key": "3rd_Party_Name_2",
    "from": [
-    "third_party_name_2"
+    "Third_Party_Name_2"
    ]
   },
   {
    "key": "3rd_Party_Name_3",
    "from": [
-    "third_party_name_3"
+    "Third_Party_Name_3"
    ]
   },
   {
    "key": "3rd_Party_Name_4",
    "from": [
-    "third_party_name_4"
+    "Third_Party_Name_4"
    ]
   },
   {
    "key": "3rd_Party_Address_1",
    "from": [
-    "third_party_address_1"
+    "Third_Party_Address_1"
    ]
   },
   {
    "key": "3rd_Party_Address_2",
    "from": [
-    "third_party_address_2"
+    "Third_Party_Address_2"
    ]
   },
   {
    "key": "3rd_Party_Address_3",
    "from": [
-    "third_party_address_3"
+    "Third_Party_Address_3"
    ]
   },
   {
    "key": "3rd_Party_Address_4",
    "from": [
-    "third_party_address_4"
+    "Third_Party_Address_4"
    ]
   },
   {
    "key": "3rd_Party_Postal_Code",
    "from": [
-    "third_party_postal_code"
+    "Third_Party_Postal_Code"
    ]
   },
   {
    "key": "3rd_Party_Town",
    "from": [
-    "third_party_town"
+    "Third_Party_Town"
    ]
   },
   {
    "key": "3rd_Party_Country",
    "from": [
-    "third_party_country"
+    "Third_Party_Country"
    ]
   }
  ],
@@ -5758,5 +5758,9 @@
   "boxBorderW": 0.5,
   "boxFill": "#ffffff",
   "boxRule": "#e3e5e8"
- }
+ },
+ "checkValue": [
+  "checked",
+  "unchecked"
+ ]
 }

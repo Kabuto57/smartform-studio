@@ -32,6 +32,8 @@ import {
 import { MENU } from "./smartform/acrobat-js";
 import { lcPackQr } from "./smartform/qr-pack.js";
 import { lcPayloadKeys } from "./smartform/payload-rename.js";
+import { lcPayloadChecks } from "./smartform/payload-checks.js";
+import { tickSpec } from "./smartform/payload-keys";
 import type { Xfa } from "./pdf-read";
 import type { MenuItem } from "./pdf";
 import "./styles.css";
@@ -138,6 +140,8 @@ export async function generateQr(t: Template, values: Values): Promise<Result> {
   if ((stock?.form ?? t).qrFormat !== "pipe") { // the PDF's own script does this too (smartform/qr-objects.ts, payload-keys.ts): the form's key names, then one complete JSON object per code
     const payload = JSON.parse(text) as { data: Record<string, unknown> };
     for (const g of groupsOf(t)) if (rowsId(g) in payload.data) payload.data[rowsId(g)] = Number(payload.data[rowsId(g)]); // a group's row count is a number in the payload
+    const ticks = tickSpec(t);
+    if (ticks) lcPayloadChecks(payload.data, ticks.ids, ticks.cv);
     if (t.payloadKeys?.length) lcPayloadKeys(payload.data, t.payloadKeys);
     text = JSON.stringify(payload);
     const parts = lcPackQr(text, 2300);

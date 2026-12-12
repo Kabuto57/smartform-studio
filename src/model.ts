@@ -234,6 +234,7 @@ export interface Template {
   checks?: Check[];      // smart forms: checks across answers
   qrFormat?: string;     // smart forms: "pipe" = the QR codes hold the old smart form's pipe-delimited records (lc-form's lc_pipe_form.py)
   payloadKeys?: PayloadKey[]; // the QR payload's own key names: one table, applied by one generic piece of the payload script (smartform/payload-keys.ts)
+  checkValue?: [string, string]; // a single tick box's answer in the QR payload: [ticked, not ticked], e.g. ["checked", "unchecked"] (default: true, and left out when not ticked)
   pipe?: unknown;        // ... and this is its table of positions, carried as lc-form has it (the studio does not read it)
   file?: string;         // smart forms: the form file's name in lc-form/forms (e.g. "lc_form.py"), for the export
   pdfName?: string;      // smart forms: the PDF's file name when built (the form file's PDF_NAME)
