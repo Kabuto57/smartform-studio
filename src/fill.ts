@@ -4,10 +4,11 @@
 //   src/fill/engine.ts                 ONE FORM, RUNNING LC-FORM'S OWN SCRIPTS. The document script (rules, payload, QR encoder),
 //   src/fill/edited.ts                 AN EDITED SMART FORM IN THE FILL ENGINE. The same scripts as the stock forms (lc-form's do
 
-import { layout, type Laid } from "./layout";
+import { layout, safe, type Laid } from "./layout";
 import { SMART_FORMS, type SmartForm } from "./storage";
 import { buttons, libNames, onCalc, onEvent } from "./fill/gen/buttons";
-import type { Template, Values } from "./model";
+import { choicesOf, type Template, type Values } from "./model";
+import { expandRepeat } from "./repeat";
 import { rulesTable, scriptData } from "./pdf";
 import { needsCjk } from "./cjk";
 import { document } from "virtual:fill-engine";
@@ -337,4 +338,21 @@ export function openEdited(t: Template, values: Values): Engine {
     keys: {}, ruleEvents: {}, sectionButtons: {}, // keystroke / blur scripts are the Fill page's own; the QR path needs only the document script
   };
   return new Engine({ file: t.file ?? "", form: t, defaults: values, pdfName: null }, scripts);
+}
+
+
+// ===== from src/app.ts (moved here: the attached form's Check form needs it too) ==========================================
+
+/** The studio's answers into the engine's boxes (a question left out is blank). The form's own Generate QR Code script runs lcRules itself,
+ *  which is all Acrobat's calculation does (onCalc), so nothing else needs firing. */
+export function fillIn(eng: Engine, t: Template, values: Values) {
+  const qs = expandRepeat(t).sections.flatMap(s => s.fields), doc = eng.doc;
+  for (const q of qs) {
+    const v = q.auto ? values[q.id] ?? q.default : values[q.id], set = (name: string, x: string) => { const f = doc.getField(name); if (f) f.value = x; };
+    if (q.kind === "check") set(q.id, v === true ? "Yes" : "Off");
+    else if (q.kind === "checks") (q.options ?? []).forEach((o, i) => set(`${q.id}__${i}`, Array.isArray(v) && v.includes(o) ? "Yes" : "Off"));
+    else if (q.kind === "radio") set(q.id, (q.options ?? []).map(safe).find(o => v !== undefined && o === safe(String(v))) ?? "Off");
+    else if (q.kind === "select") { const o = safe(String(v ?? "")); set(q.id, (q.optionsBy ? choicesOf(q, values).map(safe) : doc.getField(q.id)?.options ?? []).includes(o) ? o : ""); } // (a cascading drop-down: the list for the parent's answer)
+    else set(q.id, typeof v === "string" ? safe(v).slice(0, q.max || undefined) : "");
+  }
 }

@@ -6,11 +6,12 @@
 import { layout, isFixed, W, H, M, PAD, COLUMNS, COLUMN_GAP, BOX_PAD_X, PROFILE_CLASSIC, headerSizes, titleLead, titleDrop, titleWidth, noteLead, ruleY, width, wrap, safe, type Laid } from "./layout";
 import type { Field, PageShape, Section, Spot, Template, TextItem } from "./model";
 import { rowId, ROW_STEP } from "./repeat";
+import { SMART_FORMS } from "./storage";
 
 /** Why this form cannot be converted (undefined: it can). */
 export function whyNotConvert(form: Template): string | undefined {
   if (isFixed(form)) return "This form is already placed by hand.";
-  if (form.file || form.pipe || form.qrFormat || form.attach) return "A stock smart form keeps its own layout (it is made from lc-form's form file).";
+  if (form.file || form.pipe || form.qrFormat || (form.attach && SMART_FORMS.some(x => x.form.title === form.title))) return "A stock smart form keeps its own layout (it is made from lc-form's form file).";
   if (form.base) return "An uploaded PDF has its own layout.";
   if (form.design) return "This form is drawn in the bank's own design.";
   if (!form.sections.length) return "The form has no sections.";

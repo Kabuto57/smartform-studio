@@ -780,6 +780,7 @@ export type Control =
   | "style"              // sizes, spacing and colours (the form's, or a section's)
   | "shape"              // a page item: rectangle, ellipse, line or text box (adding, changing, moving, removing)
   | "form-header"        // the form's title, instructions under it, issuer and form code
+  | "form-attach"        // the supplementary form (Template.attach): a design carries it in its own file; a changes file cannot hold it
   | "design-block"       // an image, heading, divider or spacer in a section (adding, changing, moving, removing)
   | "logo"               // the header logo (setting, changing, removing)
   | "beside"             // a label beside its answer box

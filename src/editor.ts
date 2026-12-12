@@ -12,11 +12,12 @@ import {
 } from "./layout";
 import {
   BUTTONS, DATE_OPS, KINDS, TODAY, hasOptions, locate, allFields, rulesOf, dependents, wouldCycle, uniqueId, moveField, renameField, removeField, uniqueBlockId, removeBlock,
-  cloneFields, cloneSections, pruneRepeat, lineRun, joinWith, joinBoxes, setLineCount, lineLoss, leadOf, validLines, LINES_MAX, boxGroup, outsideLines, followerIds, type Field, type Block, type Rule, type Section, type Template, type ButtonName, type Check, type DateOp,
+  cloneFields, cloneSections, pruneRepeat, lineRun, joinWith, joinBoxes, setLineCount, lineLoss, leadOf, validLines, LINES_MAX, boxGroup, outsideLines, followerIds, type Field, type Block, type Rule, type Section, type AttachRow, type Template, type ButtonName, type Check, type DateOp,
   type HeaderSizes, type Repeat, type Spot, type Kind, type PageShape, type ShapeKind, type Values,
 } from "./model";
 import { imageUrl, putImage, storeStatus, LISTS, CAPTION_MAX, cleanButtons, cleanRule, cleanSizes, readStyle } from "./storage";
 import { groupOf, ROW_STEP } from "./repeat";
+import { attachable, attachOf, readAttach } from "./attach";
 import { convertToFreeform, whyNotConvert, autoTidy } from "./convert";
 import { styleProfile, PRESET_NAMES, PROFILE_RANGE, PROFILE_SCOPE, type RGB as ProfRGB } from "./layout";
 import { readProfile } from "./storage";
@@ -3076,6 +3077,65 @@ function formGroup(): Node {
     convertButton(),
   );
 }
+/** "Supplementary form": a second smart form (the Bill of Exchange) that comes in below this one when the customer presses Add, filled from this form's answers by a table. One row of the table = the same fields as `attach.map` (pdfbuild/attach.js reads it; no row is code). */
+const ATTACH_CASE_MAX = 100;
+function attachGroup(): Node {
+  const f = t(), a = f.attach, lock = off("form-attach"), mine = allFields(f), forms = attachable(), ok = attachOf(f);
+  const pick = (aria: string, items: [string, string][], now: string, set: (v: string) => void, empty?: string) =>
+    h("select", { "aria-label": aria, disabled: lock, onchange: (e: Event) => set((e.target as HTMLSelectElement).value) },
+      ...(empty !== undefined ? [h("option", { value: "" }, empty)] : []), ...items.map(([v, text]) => h("option", { value: v, selected: v === now }, text)));
+  const label = (text: string, ...kids: (Node | string)[]) => h("label", { className: "cv-field" }, h("span", {}, text), ...kids);
+  const mineItems = mine.map(q => [q.id, `${num(q.id)} ${q.label || q.id}`] as [string, string]);
+  const choose = pick("Supplementary form", forms.map(x => [x.file, x.form.title] as [string, string]), a?.form ?? "", file => {
+    if (!file) return edit(g => { delete g.attach; });
+    const other = forms.find(x => x.file === file)!, from = mine[0]?.id, to = other.form.sections.flatMap(s => s.fields)[0]?.id;
+    if (!from || !to) return toast("Add a question to this form first.");
+    edit(g => { g.attach = { form: file, code: "BE", label: "Bill of Exchange", map: [{ to: [to], from }] }; }); // (one starter row: the table may not be empty)
+  }, "None");
+  if (!a) return group("Supplementary form", h("p", { className: "cv-lead" }, "A second form that comes in below this one when the customer presses Add (in the PDF and in the Fill step), filled from this form's answers."), label("Form to add", choose));
+  const theirs = ok ? ok.other.form.sections.flatMap(s => s.fields).map(q => [q.id, q.label || q.id] as [string, string]) : [];
+  const text = (aria: string, value: string, set: (v: string) => void, max: number, placeholder = "") =>
+    h("input", { type: "text", "aria-label": aria, value, maxLength: max, placeholder, disabled: lock, onchange: (e: Event) => set((e.target as HTMLInputElement).value) });
+  const plain = (v: string) => v.replace(/[^A-Za-z0-9 ()-]/g, "").trim().slice(0, 40); // (readAttach: plain words only)
+  const row = (i: number, change: (r: AttachRow) => void) => edit(g => change(g.attach!.map[i]));
+  const rows = a.map.map((r, i) => {
+    const list = (title: string, keys: string[], items: [string, string][], set: (k: string[]) => void, min: number) => h("div", { className: "cv-field" }, h("span", {}, title),
+      ...keys.map((k, n) => h("div", { className: "cv-inline" }, pick(`${title} ${n + 1}`, items, k, v => set(keys.map((x, m) => (m === n ? v : x)))),
+        h("button", { type: "button", className: "cv-x", disabled: lock || keys.length <= min, title: "Remove", "aria-label": `Remove ${title} ${n + 1}`, onclick: () => set(keys.filter((_, m) => m !== n)) }, "×"))),
+      h("button", { type: "button", className: "cv-small", disabled: lock || keys.length >= 10, onclick: () => { const spare = items.find(([v]) => !keys.includes(v)); if (spare) set([...keys, spare[0]]); } }, "+ another"));
+    const cases = Object.entries(r.cases ?? {}), putCases = (next: [string, string][]) => row(i, x => { if (next.length) x.cases = Object.fromEntries(next); else delete x.cases; });
+    const dec = r.decimals;
+    return h("div", { className: "cv-rule" }, h("div", {},
+      h("strong", {}, `Row ${i + 1}`),
+      list("Fills (box of the supplementary form)", r.to, theirs, to => row(i, x => { x.to = to; }), 1),
+      label("From this form's question", pick("From this form's question", mineItems, r.from, v => row(i, x => { x.from = v; }))),
+      list("Only when also answered", r.need ?? [], mineItems, need => row(i, x => { if (need.length) x.need = need; else delete x.need; }), 0),
+      tickBox("Read-only while it has a value", !!r.lock, v => row(i, x => { if (v) x.lock = true; else delete x.lock; }), "The customer can type over it only when this is off.", lock),
+      tickBox("It is an amount (decimals follow a currency question)", !!dec, v => row(i, x => { if (v) x.decimals = { of: mine.find(q => q.id !== r.from)?.id ?? r.from, zero: ["JPY"] }; else delete x.decimals; }), undefined, lock),
+      ...(dec ? [label("Currency question", pick("Currency question", mineItems, dec.of, v => row(i, x => { x.decimals!.of = v; }))),
+        label("Currencies with no decimals", text("Currencies with no decimals", dec.zero.join(", "), v => row(i, x => { const z = v.toUpperCase().split(/[\s,]+/).filter(c => /^[A-Z]{3}$/.test(c)); if (z.length) x.decimals!.zero = z; }), 60, "JPY, THB, TRY"))] : []),
+      h("div", { className: "cv-field" }, h("span", {}, "Pick a text by the answer (optional)"),
+        ...cases.map(([pickAns, to], n) => h("div", { className: "cv-inline" },
+          text(`Answer ${n + 1}`, pickAns, v => putCases(cases.map((c, m) => (m === n ? [v, c[1]] : c))), 60, "answer"),
+          text(`Text ${n + 1}`, to, v => putCases(cases.map((c, m) => (m === n ? [c[0], v] : c))), ATTACH_CASE_MAX, "text, {key} = another answer"),
+          pick(`Insert an answer into text ${n + 1}`, mineItems, "", v => v && putCases(cases.map((c, m) => (m === n ? [c[0], `${c[1]}{${v}}`] : c))), "{answer}"),
+          h("button", { type: "button", className: "cv-x", disabled: lock, title: "Remove", "aria-label": `Remove text ${n + 1}`, onclick: () => putCases(cases.filter((_, m) => m !== n)) }, "×"))),
+        h("button", { type: "button", className: "cv-small", disabled: lock, onclick: () => putCases([...cases, [`answer ${cases.length + 1}`, ""]]) }, "+ text for an answer"),
+        h("small", {}, "With texts, the answer to the question above picks one (no match: the box stays blank and open). {key} is another answer of this form.")),
+      h("button", { type: "button", className: "cv-small danger", disabled: lock || a.map.length <= 1, title: a.map.length <= 1 ? "The table needs a row: choose None above to remove the supplementary form." : undefined,
+        onclick: () => edit(g => { g.attach!.map.splice(i, 1); }) }, "Remove this row")));
+  });
+  return group("Supplementary form",
+    label("Form to add", choose),
+    label("Name in messages", text("Name in messages", a.label, v => edit(g => { g.attach!.label = plain(v) || "Bill of Exchange"; }), 40)),
+    label("Add button says", text("Add button says", a.button ?? "", v => edit(g => { const c = plain(v); if (c) g.attach!.button = c; else delete g.attach!.button; }), 40, `Add ${a.label}`)),
+    label("Remove button says", text("Remove button says", a.removeButton ?? "", v => edit(g => { const c = plain(v); if (c) g.attach!.removeButton = c; else delete g.attach!.removeButton; }), 40, `Remove ${a.label}`)),
+    h("p", { className: "cv-lead" }, "The two buttons sit under the last page of questions. The table fills the supplementary form's boxes from this form's answers when it is added and when those answers change; a box the customer typed over stays."),
+    ...rows,
+    h("button", { type: "button", className: "cv-small", id: "cvAttachRow", disabled: lock || a.map.length >= 50, onclick: () => { const from = mine[0]?.id, to = theirs.find(([k]) => !a.map.some(r => r.to.includes(k)))?.[0] ?? theirs[0]?.[0]; if (from && to) edit(g => { g.attach!.map.push({ to: [to], from }); }); } }, "+ Add a row"),
+    ...(ok ? [] : [h("p", { className: "error", role: "alert" }, (() => { try { readAttach(f); return ""; } catch (e) { return (e as Error).message; } })())]));
+}
+
 /** "Convert to freeform" (src/convert.ts): a laid-out design form becomes a hand-placed one, boxes where they are now. One way (Undo works); not for the stock smart forms or a country version. */
 function convertButton(inLayout = false): Node {
   const f = t(), why = host.country?.() ? "Not in a country version: change lc-form's form file." : whyNotConvert(f);
@@ -3147,6 +3207,7 @@ function formPanel(): Node[] {
       ...cv.hidden.map(q => h("div", { className: "cv-inline" }, h("small", {}, `Hidden: ${q.label}`), backButton(q.id, "Show again"))))] : []),
     h("p", { className: "cv-lead" }, "Nothing selected: these are the form's own settings. Click a question or a section heading on the page to change it."),
     formGroup(),
+    attachGroup(),
     styleGroup(),
     profileGroup({ scope: "form", o: t() }),
     group("Header logo", ...logoControls()),

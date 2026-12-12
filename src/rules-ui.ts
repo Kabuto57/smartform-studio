@@ -10,6 +10,7 @@ import { BOTTOM, H, type Laid } from "./layout";
 import { READ_NOTES, hasImage } from "./storage";
 import { REPEAT_CAPTION_MAX, REPEAT_COLS, REPEAT_MAX, type Repeat } from "./model";
 import { canRepeat, groupOf, rowKeys } from "./repeat";
+import { readAttach } from "./attach";
 const readNotes = (t: Template) => READ_NOTES.get(t) ?? [];
 
 // ===== from src/canvas/conditions.ts ============================================================================
@@ -925,6 +926,7 @@ export function review(t: Template, laid?: Laid): Issue[] {
   const no = (id: string) => { const at = locate(t, id); return at ? `${at.si + 1}.${at.qi + 1}` : id; };
 
   // ---- problems: what build.py's check_form refuses
+  if (t.attach) try { readAttach(t); } catch (e) { problem(0, (e as Error).message, undefined, { label: "Remove the supplementary form", apply: f => { delete f.attach; } }); } // (the PDF would not build)
   const seen = new Set<string>();
   t.sections.forEach((s, si) => {
     if (!s.title.trim()) problem(si, `Section ${si + 1} has no title.`);

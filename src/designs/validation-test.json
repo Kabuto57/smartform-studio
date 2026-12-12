@@ -953,9 +953,69 @@
    ]
   },
   {
-   "title": "Not available yet",
-   "note": "Studio cannot do this yet. Add a supplementary form in the Fill step (works in the OBC / EBLC PDF only).",
-   "fields": []
+   "title": "Supplementary form (Bill of Exchange)",
+   "note": "Fill the five questions, then press Add Bill of Exchange: the Bill of Exchange comes in below this form with the currency, amount, tenor and name filled in (currency, amount and tenor are locked). Remove takes it out again. Check form and the QR code include it only while it is added.",
+   "fields": [
+    {
+     "id": "sf_ccy",
+     "label": "Currency",
+     "kind": "select",
+     "options": [
+      "SGD",
+      "USD",
+      "EUR",
+      "GBP",
+      "JPY",
+      "CNY",
+      "HKD"
+     ],
+     "required": true,
+     "half": true
+    },
+    {
+     "id": "sf_amt",
+     "label": "Amount",
+     "kind": "text",
+     "currency": "sf_ccy",
+     "needs": "sf_ccy",
+     "required": true,
+     "max": 18,
+     "half": true
+    },
+    {
+     "id": "sf_tenor",
+     "label": "Tenor",
+     "kind": "radio",
+     "options": [
+      "Sight",
+      "Term"
+     ],
+     "required": true
+    },
+    {
+     "id": "sf_days",
+     "label": "Term in days",
+     "kind": "text",
+     "activeIf": [
+      {
+       "field": "sf_tenor",
+       "values": [
+        "Term"
+       ]
+      }
+     ],
+     "format": "number",
+     "max": 3,
+     "half": true
+    },
+    {
+     "id": "sf_name",
+     "label": "Drawer name",
+     "kind": "text",
+     "max": 35,
+     "half": true
+    }
+   ]
   }
  ],
  "checks": [
@@ -1004,5 +1064,60 @@
  ],
  "profile": {
   "preset": "soft"
+ },
+ "attach": {
+  "form": "bill_of_exchange_eblc_form.py",
+  "code": "BE",
+  "label": "Bill of Exchange",
+  "button": "Add Bill of Exchange",
+  "removeButton": "Remove Bill of Exchange",
+  "map": [
+   {
+    "to": [
+     "currency"
+    ],
+    "from": "sf_ccy",
+    "need": [
+     "sf_amt"
+    ],
+    "lock": true
+   },
+   {
+    "to": [
+     "exchange_amount"
+    ],
+    "from": "sf_amt",
+    "need": [
+     "sf_ccy"
+    ],
+    "lock": true,
+    "decimals": {
+     "of": "sf_ccy",
+     "zero": [
+      "JPY",
+      "THB",
+      "TRY"
+     ]
+    }
+   },
+   {
+    "to": [
+     "tenor"
+    ],
+    "from": "sf_tenor",
+    "lock": true,
+    "cases": {
+     "Sight": "Sight",
+     "Term": "{sf_days} days after sight"
+    }
+   },
+   {
+    "to": [
+     "drawer_1",
+     "drawer_2"
+    ],
+    "from": "sf_name"
+   }
+  ]
  }
 }
