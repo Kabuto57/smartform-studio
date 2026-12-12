@@ -96,6 +96,17 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* "Show all conditions": a glass toggle floating over the pages' top right corner (it takes no room, so showing it moves nothing) */
 .cv-tool { position: absolute; z-index: 6; top: 10px; right: 28px; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-radius: 12px; font-size: 13px; color: var(--ink); cursor: pointer; background: var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); border: 1px solid var(--hair); box-shadow: var(--float); }
 .cv-tool input { accent-color: var(--proof); margin: 0; }
+.cv-tools { position: absolute; z-index: 6; top: 10px; right: 28px; display: flex; gap: 8px; }
+.cv-tools .cv-tool { position: static; }
+.cv-tools [hidden] { display: none; }
+/* column guides (Show columns, and while dragging or resizing a hand-placed form): the page's 12 columns faintly; a card's own 12 inside it as thin lines. Editor only. */
+.cv-colg { position: absolute; pointer-events: none; z-index: 2; }
+.cv-colg.page { background: var(--proof-wash); opacity: .55; }
+.cv-colg.card { box-shadow: inset 1px 0 var(--proof-mid), inset -1px 0 var(--proof-mid); opacity: .7; }
+/* Align / Distribute / Match icon buttons of a group */
+.cv-align { display: flex; gap: 1px; padding-right: 6px; margin-right: 4px; border-right: 1px solid var(--hair); }
+.cv-float .cv-align button.cv-ico { display: inline-flex; align-items: center; justify-content: center; width: 28px; padding: 0; }
+.cv-float .cv-align button.cv-ico:disabled { opacity: .45; }
 /* picking: a glass chip floating over the pages' top left (the pages' toolbar is hidden meanwhile); it is out of the flow, so nothing moves */
 .cv-pickbar { position: absolute; z-index: 7; top: 56px; left: 12px; max-width: calc(100% - 260px); display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 4px 6px 4px 16px; border-radius: 12px; font-size: 13px; color: var(--ink); background: var(--glass); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); border: 1px solid var(--hair); box-shadow: var(--float); }
 .cv-pickbar[hidden] { display: none; }

@@ -343,7 +343,7 @@ type Dragged = { kind: "field"; id: string } | { kind: "new"; make: () => Field 
 const WIDTHS: [string, number | undefined][] = [["Auto", undefined], ["1/4", 3], ["1/3", 4], ["1/2", 6], ["2/3", 8], ["3/4", 9], ["Full", 12]];
 const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 
-let host: CanvasHost, root: HTMLElement, laid: Laid | undefined, sel: Sel, zoom = 1, tab: "props" | "review" = "props", showAllLogic = false, preview = false;
+let host: CanvasHost, root: HTMLElement, laid: Laid | undefined, sel: Sel, zoom = 1, tab: "props" | "review" = "props", showAllLogic = false, showCols = false, colDrag: { page: number; card?: Box } | undefined, preview = false;
 type HeadPart = "issuer" | "title" | "code" | "note" | "check" | "reset" | "rule";
 /** The header parts that are not text: the two buttons and the rule (selected, moved, shown or hidden; the buttons are renamed in the panel). */
 const isMovable = (p: HeadPart): p is "check" | "reset" | "rule" => p === "check" || p === "reset" || p === "rule";
@@ -995,7 +995,9 @@ function build() {
           onpointerleave: () => { if (hoverId) { hoverId = undefined; drawLogic(); } }, onpointerdown: (e: PointerEvent) => { if ((e.target as HTMLElement).closest(".cv-hit, .cv-pop, .cv-float, .cv-inline-edit")) return; if (picking) return stopPick(); if (isFixed(t()) && e.button === 0 && !spaceDown) return marquee(e); select(undefined); } }),
         // floats over the pages' top right corner: showing it moves nothing
         h("div", { className: "cv-toast", id: "cvToast", role: "status", "aria-live": "polite" }),
-        h("label", { className: "cv-tool" }, h("input", { type: "checkbox", id: "cvShowAll", checked: showAllLogic, onchange: (e: Event) => { showAllLogic = (e.target as HTMLInputElement).checked; drawLogic(); } }), "Show all conditions"),
+        h("div", { className: "cv-tools" },
+          h("label", { className: "cv-tool", id: "cvColsTool", title: "Faint guides for the page's 12 columns (and a card's own 12 inside it); editor only, never in the PDF" }, h("input", { type: "checkbox", id: "cvShowCols", checked: showCols, onchange: (e: Event) => { showCols = (e.target as HTMLInputElement).checked; drawColumns(); } }), "Show columns"),
+          h("label", { className: "cv-tool" }, h("input", { type: "checkbox", id: "cvShowAll", checked: showAllLogic, onchange: (e: Event) => { showAllLogic = (e.target as HTMLInputElement).checked; drawLogic(); } }), "Show all conditions")),
       ),
     ),
     divider("panel-w", right, "Resize the properties panel", 220, () => Math.max(480, innerWidth * .3), () => fluid(260, .19, 540), -1),
@@ -1835,6 +1837,7 @@ function paintSelection() {
 /** Condition highlights, no lines: for the selected question and the one the pointer is over, a red outline + "IF" tag on the questions that decide it and a red outline + "THEN" tag on those it decides; "Show all conditions" adds calm dashed outlines for every rule. The tag sits just outside the box, wherever it covers no wording and no other box. */
 function drawLogic() {
   document.querySelectorAll(".cv-chip, .cv-arrows").forEach(el => el.remove());
+  drawColumns();
   document.getElementById("cvScroll")?.classList.toggle("show-all", showAllLogic); // (the rule dots: all of them, quietly)
   document.querySelectorAll(".cv-cas").forEach(el => el.classList.remove("cv-cas"));
   document.querySelectorAll(".cv-tr, .cv-de, .cv-atr, .cv-ade").forEach(el => el.classList.remove("cv-tr", "cv-de", "cv-atr", "cv-ade"));
@@ -2290,15 +2293,20 @@ function fixedDrag(e: PointerEvent, el: HTMLElement, what: { kind: "field"; id: 
   const gb: Box = grp ? { ...box, x: x1, y: y1, w: Math.max(box.x + box.w, ...here.map(b => b.x + b.w)) - x1, h: Math.max(box.y + box.h, ...here.map(b => b.y + b.h)) - y1 } : box; // (the box the snapping and the ghost use: the group's)
   const start = pointAt(e) ?? { page: box.page, x: box.x, y: box.y + box.h }, gx = start.x - gb.x, gy = gb.y + gb.h - start.y; // where inside the box it was grabbed
   let ghost: HTMLElement | undefined, end = start, moved = false;
+  const card = q ? laid!.sections.find(x => x.si === si && x.page === box.page) : undefined; // (a question's own card: its 12 inner columns show and snap too)
   track(e, el, ev => {
     if (stuck) return;
     if (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 5) return;
     moved = true;
     const at = pointAt(ev);
     if (at && (!grp || at.page === box.page)) end = at;
+    const cardHere = end.page === box.page ? card : undefined;
+    setCols({ page: end.page, card: cardHere });
     if (ev.altKey || ev.metaKey) showGuides(0, [], []); // Alt or Cmd held: no snapping
     else { // pulled onto the edges and centres of the other items on the page; dotted lines show what it lines up with
-      const r = snapBox({ x: end.x - gx, y: end.y + gy - gb.h, w: gb.w, h: gb.h }, pageTargets(end.page, skipOf(what), grp));
+      const g = pageTargets(end.page, skipOf(what), grp);
+      g.xs.push(...columnEdges(styleOf(t()).gap, cardHere)); // (column edges too, besides the neighbours')
+      const r = snapBox({ x: end.x - gx, y: end.y + gy - gb.h, w: gb.w, h: gb.h }, g);
       end = { ...end, x: end.x + r.dx, y: end.y + r.dy };
       showGuides(end.page, r.xs, r.ys);
     }
@@ -2309,6 +2317,7 @@ function fixedDrag(e: PointerEvent, el: HTMLElement, what: { kind: "field"; id: 
   }, ok => {
     ghost?.remove();
     showGuides(0, [], []);
+    setCols(undefined);
     if (!ok) return;
     if (!moved) return click();
     if (stuck) return;
@@ -2345,7 +2354,8 @@ function fixedResize(e: PointerEvent, el: HTMLElement, edge: Edge) {
   ov.append(ghost);
   const L = edge.includes("w"), R = edge.includes("e"), T = edge.includes("n"), B = edge.includes("s"), MINW = sel!.shape ? 1 : 12, MINH = sel!.shape ? 1 : 8;
   let x = box.x, w = box.w, bottom = box.y, hh = box.h, lab = 0;
-  const x0 = e.clientX, y0 = e.clientY;
+  const x0 = e.clientX, y0 = e.clientY, card = q ? laid!.sections.find(c => c.si === sel!.si && c.page === box.page) : undefined; // (a question stays inside its card; the card's 12 columns show and snap)
+  if (!(edge === "l" && a)) setCols({ page: box.page, card });
   track(e, el, ev => {
     const dx = (ev.clientX - x0) / scale(), dyUp = -(ev.clientY - y0) / scale();
     if (edge === "l" && a) {
@@ -2361,16 +2371,24 @@ function fixedResize(e: PointerEvent, el: HTMLElement, edge: Edge) {
     if (B) { hh = Math.max(MINH, box.h - dyUp); bottom = box.y + box.h - hh; }
     if (ev.altKey || ev.metaKey) showGuides(0, [], []);
     else { // the dragged edges are pulled onto other items' edges; dotted lines show them
-      const r = snapBox({ x, y: bottom, w, h: hh }, pageTargets(box.page, skipOf(sel!.shape ? { kind: "shape", id: sel!.shape } : sel!.qr ? { kind: "qr" } : sel!.text !== undefined ? { kind: "text", ti: sel!.text } : sel!.id ? { kind: "field", id: sel!.id } : { kind: "section", si: sel!.si })), { x: (L ? "l" : "") + (R ? "r" : ""), y: (B ? "b" : "") + (T ? "t" : "") });
+      const g = pageTargets(box.page, skipOf(sel!.shape ? { kind: "shape", id: sel!.shape } : sel!.qr ? { kind: "qr" } : sel!.text !== undefined ? { kind: "text", ti: sel!.text } : sel!.id ? { kind: "field", id: sel!.id } : { kind: "section", si: sel!.si }));
+      g.xs.push(...columnEdges(styleOf(t()).gap, card));
+      const r = snapBox({ x, y: bottom, w, h: hh }, g, { x: (L ? "l" : "") + (R ? "r" : ""), y: (B ? "b" : "") + (T ? "t" : "") });
       if (R) w = Math.max(MINW, w + r.dx); if (L) { x += r.dx; w = Math.max(MINW, w - r.dx); }
       if (T) hh = Math.max(MINH, hh + r.dy); if (B) { bottom += r.dy; hh = Math.max(MINH, hh - r.dy); }
       showGuides(box.page, r.xs, r.ys);
+    }
+    if (q && card) { // a question's edges stay inside its card (unless they were already outside)
+      const lo = Math.min(card.x, box.x), hi = Math.max(card.x + card.w, box.x + box.w), low = Math.min(card.y, box.y), top = Math.max(card.y + card.h, box.y + box.h);
+      if (L && x < lo) { w -= lo - x; x = lo; } if (R && x + w > hi) w = hi - x;
+      if (B && bottom < low) { hh -= low - bottom; bottom = low; } if (T && bottom + hh > top) hh = top - bottom;
     }
     Object.assign(ghost.style, { left: pct(x, W), top: pct(H - bottom - hh, H), width: pct(w, W), height: pct(hh, H) });
     tag.textContent = T || B ? `${Math.round(w)} × ${Math.round(hh)} points` : `Width: ${Math.round(w)} points`;
   }, ok => {
     ghost.remove();
     showGuides(0, [], []);
+    setCols(undefined);
     if (!ok) return;
     edit(f => {
       const p = placed(f, sel!);
@@ -2478,6 +2496,36 @@ function track(e: PointerEvent, el: HTMLElement, move: (ev: PointerEvent) => voi
   endDrag = () => stop(false);
 }
 let endDrag: (() => void) | undefined; // ends the drag in progress without applying it
+
+/** The x positions of the column edges a box can snap to on a form placed by hand: the page's 12 columns (the grid sections span: M to W - M, SECTION_GAP between) and, inside `card`, its own 12 (the flowing grid's column width and COLUMN_GAP). */
+export function columnEdges(gap: number, card?: { x: number; w: number }): number[] {
+  const xs: number[] = [], pitch = (W - 2 * M + gap) / 12, cw = card ? (card.w - 2 * PAD - 11 * COLUMN_GAP) / 12 : 0;
+  for (let k = 0; k < 12; k++) {
+    xs.push(M + k * pitch, M + (k + 1) * pitch - gap);
+    if (card) xs.push(card.x + PAD + k * (cw + COLUMN_GAP), card.x + PAD + k * (cw + COLUMN_GAP) + cw);
+  }
+  return xs;
+}
+/** The faint column bands: on every page with "Show columns", and on the page being dragged on (the card's own columns inside the card being worked in). Editor only (never in the PDF). */
+function drawColumns() {
+  document.querySelectorAll(".cv-colg").forEach(el => el.remove());
+  const tool = document.getElementById("cvColsTool");
+  if (tool) tool.hidden = !isFixed(t());
+  if (!laid || preview || !isFixed(t())) return;
+  const band = (x: number, w: number, y: number, hh: number, cls: string) => Object.assign(h("div", { className: `cv-colg ${cls}` }), { style: `left:${pct(x, W)};width:${pct(w, W)};top:${pct(H - (y + hh), H)};height:${pct(hh, H)}` }), gap = styleOf(t()).gap, pitch = (W - 2 * M + gap) / 12;
+  for (const pg of document.querySelectorAll<HTMLElement>(".cv-page")) {
+    const no = +pg.dataset.page!, ov = pg.querySelector(".cv-ov"), drag = colDrag?.page === no ? colDrag : undefined;
+    if (!ov || !(showCols || drag)) continue;
+    for (let k = 0; k < 12; k++) ov.append(band(M + k * pitch, pitch - gap, 0, H, "page"));
+    if (drag?.card) { const c = drag.card, cw = (c.w - 2 * PAD - 11 * COLUMN_GAP) / 12; for (let k = 0; k < 12; k++) ov.append(band(c.x + PAD + k * (cw + COLUMN_GAP), cw, c.y, c.h, "card")); }
+  }
+}
+/** Shows the column bands for a drag or a resize in progress (undefined: back to what "Show columns" says). */
+function setCols(c?: { page: number; card?: Box }) {
+  if (JSON.stringify(c) === JSON.stringify(colDrag)) return;
+  colDrag = c;
+  drawColumns();
+}
 
 /** Alignment lines across a page (replaces the ones showing). */
 function showGuides(pageNo: number, xs: number[], ys: number[]) {
@@ -3770,10 +3818,81 @@ function lockGroup() {
   drawPages();
   refreshPanel();
 }
+export type AlignHow = "left" | "center" | "right" | "top" | "middle" | "bottom" | "distH" | "distV";
+/** How far each box moves (dx right, dy up, points) to line up with the bounding box of all of them, or (distH / distV, 3 or more) to have equal gaps between them across it. A box that is not `free` (locked) stays put. */
+export function alignDeltas(its: { box: Box; free: boolean }[], how: AlignHow): { dx: number; dy: number }[] {
+  const x1 = Math.min(...its.map(i => i.box.x)), x2 = Math.max(...its.map(i => i.box.x + i.box.w)), y1 = Math.min(...its.map(i => i.box.y)), y2 = Math.max(...its.map(i => i.box.y + i.box.h));
+  const out = its.map(() => ({ dx: 0, dy: 0 })), set = (i: number, dx: number, dy: number) => { if (its[i].free) out[i] = { dx, dy }; };
+  if (how === "distH" || how === "distV") {
+    const x = how === "distH", pos = (b: Box) => (x ? b.x : b.y), len = (b: Box) => (x ? b.w : b.h);
+    const order = its.map((_, i) => i).sort((a, b) => pos(its[a].box) - pos(its[b].box));
+    const gap = ((x ? x2 - x1 : y2 - y1) - order.reduce((n, i) => n + len(its[i].box), 0)) / Math.max(1, order.length - 1);
+    let at = x ? x1 : y1;
+    for (const i of order) { const d = at - pos(its[i].box); set(i, x ? d : 0, x ? 0 : d); at += len(its[i].box) + gap; }
+    return out;
+  }
+  its.forEach(({ box: b }, i) => set(i,
+    how === "left" ? x1 - b.x : how === "right" ? x2 - (b.x + b.w) : how === "center" ? (x1 + x2) / 2 - (b.x + b.w / 2) : 0,
+    how === "bottom" ? y1 - b.y : how === "top" ? y2 - (b.y + b.h) : how === "middle" ? (y1 + y2) / 2 - (b.y + b.h / 2) : 0));
+  return out;
+}
+/** What Align / Distribute / Match act on: the selected items on the first one's page, with their boxes (a question inside a selected, unlocked card goes with the card, so it is left out). */
+function alignItems() {
+  const page = boxOf(sel!)?.page, cards = new Set(members().filter(m => isCard(m) && !isLocked(m)).map(m => m.si));
+  return members().filter(m => !m.block && !m.logo && !(m.id && cards.has(m.si))).flatMap(m => { const box = boxOf(m); return box && box.page === page ? [{ m, box, free: !isLocked(m) }] : []; });
+}
+function alignSelected(how: AlignHow) {
+  const its = alignItems(), d = alignDeltas(its, how);
+  if (d.some(v => Math.abs(v.dx) > 0.01 || Math.abs(v.dy) > 0.01)) edit(f => { its.forEach((it, i) => { if (d[i].dx || d[i].dy) moveBy(f, it.m, d[i].dx, d[i].dy, true); }); });
+}
+/** Match width / height: every unlocked item takes the first selected item's size (a one-line question and the QR code section keep their height; a question's width is its box's). One undo step. */
+function matchSelected(dim: "w" | "h") {
+  const its = alignItems(), ref = its.find(i => selKey(i.m) === selKey(sel!)) ?? its[0];
+  if (!ref) return;
+  edit(f => {
+    for (const it of its) {
+      const p = placed(f, it.m), d = ref.box[dim] - it.box[dim];
+      if (it === ref || !it.free || !p || it.m.qr || Math.abs(d) < 0.01) continue;
+      const { o, rel } = p, fld = it.m.id ? locate(f, it.m.id)?.field : undefined;
+      if (dim === "w") {
+        o.w = half(Math.max(it.m.shape ? 1 : 12, rel ? o.w + d : ref.box.w));
+        if (it.m.id) for (const g of boxGroup(f, it.m.id).slice(1)) if (g.at) g.at.w = half(g.at.w + d); // (the lines of its box follow)
+      } else if (!rel) o.h = half(Math.max(it.m.shape ? 1 : 8, ref.box.h));
+      else if (fld?.kind === "long") o.h = half(Math.max(8, (o.h ?? 50) + d));
+      if (it.m.shape) fixShape(f, it.m.shape);
+    }
+  });
+}
+const ICONS: Record<string, string> = {
+  left: '<path d="M2 1v14"/><rect x="4" y="3" width="10" height="4"/><rect x="4" y="9" width="6" height="4"/>',
+  center: '<path d="M8 1v14"/><rect x="2" y="3" width="12" height="4"/><rect x="4" y="9" width="8" height="4"/>',
+  right: '<path d="M14 1v14"/><rect x="2" y="3" width="10" height="4"/><rect x="6" y="9" width="6" height="4"/>',
+  top: '<path d="M1 2h14"/><rect x="3" y="4" width="4" height="10"/><rect x="9" y="4" width="4" height="6"/>',
+  middle: '<path d="M1 8h14"/><rect x="3" y="2" width="4" height="12"/><rect x="9" y="4" width="4" height="8"/>',
+  bottom: '<path d="M1 14h14"/><rect x="3" y="2" width="4" height="10"/><rect x="9" y="6" width="4" height="6"/>',
+  distH: '<path d="M2 1v14M14 1v14"/><rect x="6" y="4" width="4" height="8"/>',
+  distV: '<path d="M1 2h14M1 14h14"/><rect x="4" y="6" width="8" height="4"/>',
+  matchW: '<rect x="2" y="3" width="12" height="4"/><rect x="2" y="9" width="12" height="4"/><path d="M2 1v14M14 1v14" stroke-dasharray="1.5 1.5"/>',
+  matchH: '<rect x="3" y="2" width="4" height="12"/><rect x="9" y="2" width="4" height="12"/><path d="M1 2h14M1 14h14" stroke-dasharray="1.5 1.5"/>',
+};
+/** The Align / Distribute / Match icon buttons of a group on a form placed by hand (icons are fixed strings of ours, no user text). */
+function alignBar(): HTMLElement {
+  const n = alignItems(), free = n.filter(i => i.free).length;
+  const icon = (key: string, label: string, run: () => void, need: number) => {
+    const b = h("button", { type: "button", className: "cv-ico", title: need > 2 ? `${label} (needs 3 or more items)` : label, "aria-label": label, disabled: n.length < need || !free, onclick: run });
+    b.innerHTML = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" aria-hidden="true">${ICONS[key]}</svg>`;
+    return b;
+  };
+  return h("div", { className: "cv-align", role: "group", "aria-label": "Align and distribute" },
+    icon("left", "Align left", () => alignSelected("left"), 2), icon("center", "Align centre", () => alignSelected("center"), 2), icon("right", "Align right", () => alignSelected("right"), 2),
+    icon("top", "Align top", () => alignSelected("top"), 2), icon("middle", "Align middle", () => alignSelected("middle"), 2), icon("bottom", "Align bottom", () => alignSelected("bottom"), 2),
+    icon("distH", "Distribute horizontally", () => alignSelected("distH"), 3), icon("distV", "Distribute vertically", () => alignSelected("distV"), 3),
+    icon("matchW", "Match width", () => matchSelected("w"), 2), icon("matchH", "Match height", () => matchSelected("h"), 2));
+}
 /** The toolbar and the panel of a group selection: only what applies to all of it. */
 function multiBar() {
   const on = !members().every(m => isLocked(m)), btn = (label: string, title: string, onclick: () => void, extra: Record<string, unknown> = {}) => h("button", { type: "button", title, onclick, ...extra }, label);
-  const bar = h("div", { className: "cv-float" }, btn("Duplicate", "Duplicate (Ctrl/Cmd+D)", duplicateGroup), btn(on ? "Lock" : "Unlock", "Lock or unlock them all", lockGroup, { "aria-pressed": String(!on) }), btn("Delete", "Delete (Delete key)", deleteGroup, { className: "danger" }));
+  const bar = h("div", { className: "cv-float" }, ...(isFixed(t()) ? [alignBar()] : []), btn("Duplicate", "Duplicate (Ctrl/Cmd+D)", duplicateGroup), btn(on ? "Lock" : "Unlock", "Lock or unlock them all", lockGroup, { "aria-pressed": String(!on) }), btn("Delete", "Delete (Delete key)", deleteGroup, { className: "danger" }));
   bar.onpointerdown = e => e.stopPropagation();
   return bar;
 }
