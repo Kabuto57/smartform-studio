@@ -1461,10 +1461,10 @@ function palette(): HTMLElement[] {
   const imageTile = () => { // a picture block on a form that flows (Shift: the header logo); on a form placed by hand the tile places the bank logo as a page item (the header logo stays in Properties)
     const b = h("button", { type: "button", className: "cv-kind", id: "cvDesignImage", title: "A picture (PNG or JPG) after the selected question on a form that flows (Shift-click: use it as the header logo). On a form placed by hand: places the bank logo on the page (click, or drag it onto the page)." }, glyph("Image"), h("span", { className: "cv-cl" }, "Image / Logo"));
     let pic: Awaited<ReturnType<typeof bankLogo>> | undefined;
-    if (isFixed(t())) void bankLogo().then(p => { pic = p; });
+    b.onpointerenter = () => { if (isFixed(t()) && !pic) void bankLogo().then(p => { pic = p; }); }; // (ready for a drag; a quick press places it where the page shows)
     const add = () => void bankLogo().then(p => addShape(newLogo(p)));
     b.onpointerdown = e => { if (isFixed(t()) && pic) startDrag(e, b, { kind: "newshape", make: () => newLogo(pic!) }, "Logo", add); };
-    b.onclick = e => { if (!isFixed(t())) chooseImages(false, files => void (e.shiftKey ? setLogo(files[0]) : addPictures(files))); else if (e.detail === 0 || !pic) add(); }; // (a pointer click on a fixed form was handled by startDrag)
+    b.onclick = e => { if (!isFixed(t())) chooseImages(false, files => void (e.shiftKey ? setLogo(files[0]) : addPictures(files))); else if (e.detail === 0 || !pic) add(); }; // (a pointer press on a fixed form with the logo ready was handled by startDrag)
     return h("div", { className: "cv-ct" }, b);
   };
   const group = (id: string, name: string, ...tiles: HTMLElement[]) => [h("div", { className: "cv-gname", id: `${id}Name` }, name), h("div", { className: "cv-kinds", id, role: "group", "aria-labelledby": `${id}Name` }, ...tiles)];
@@ -1555,7 +1555,7 @@ function drawPages() {
     for (const d of laid!.deco.filter(d => d.page === p)) { // page items: click selects, drag moves (a locked one only selects); a hidden one shows as a dashed outline here and nowhere else
       const it = shapeOf(d.id);
       if (!it) continue;
-      const bw = Math.max(d.w, 8), bh = Math.max(d.h, 8), box = hit(`cv-shp ${it.kind}${it.behind ? "" : " front"}${it.hidden ? " gone" : ""}${it.locked ? " locked" : ""}`, d.x - (bw - d.w) / 2, d.y - (bh - d.h) / 2, bw, bh,
+      const bw = Math.max(d.w, 8), bh = Math.max(d.h, 8), box = hit(`cv-shp kind-${it.kind}${it.behind ? "" : " front"}${it.hidden ? " gone" : ""}${it.locked ? " locked" : ""}`, d.x - (bw - d.w) / 2, d.y - (bh - d.h) / 2, bw, bh,
         { "data-shape": d.id, "aria-label": `${shapeName(it)}${it.hidden ? " (hidden)" : ""}${it.locked ? " (locked)" : ""}. Click to select.` });
       box.onpointerdown = e => { if (picking || e.button !== 0) return; startDrag(e, box, { kind: "shape", id: d.id }, shapeName(it), () => select({ si: 0, shape: d.id })); };
       ov.append(box);
