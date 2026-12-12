@@ -613,6 +613,11 @@ export const DESIGNS: { file: string; label: string; form: Template }[] = [
   { file: "design:lc-compact-a", label: `${LC_COMPACT_A_FORM.title} (LC compact, design A: soft cards)`, form: LC_COMPACT_A_FORM },
   { file: "design:validation-test", label: "Validation test form (every rule)", form: VALIDATION_TEST_FORM },
 ];
+/** The bank logo the compact LC carries, put in the picture store (so it has the hash that form's header logo has): what the palette's Image / Logo tile places on a form placed by hand. */
+export async function bankLogo() {
+  const l = LC_COMPACT_A.logo as { src: string; alt: string };
+  return { ...(await putImage(new Blob([Uint8Array.from(atob(l.src), c => c.charCodeAt(0))], { type: "image/jpeg" }))), alt: l.alt };
+}
 /** A Local form carries its pictures inside the file (`src`, base64, on the logo and on image blocks): store each picture and refer to it by its hash, as an uploaded one is.
  *  `kept` (optional) remembers each picture's base64 by hash, so Save as default can write the file's own bytes back. */
 export async function withLogo(t: Template, kept?: Map<string, string>): Promise<Template> {

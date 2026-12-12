@@ -15,7 +15,7 @@ import {
   cloneFields, cloneSections, pruneRepeat, lineRun, joinWith, joinBoxes, setLineCount, lineLoss, leadOf, validLines, LINES_MAX, boxGroup, outsideLines, followerIds, type Field, type Block, type Rule, type Section, type Template, type ButtonName, type Check, type DateOp,
   type HeaderSizes, type Repeat, type Spot, type Kind, type PageShape, type ShapeKind, type Values,
 } from "./model";
-import { imageUrl, putImage, storeStatus, LISTS, CAPTION_MAX, cleanButtons, cleanRule, cleanSizes, readStyle } from "./storage";
+import { imageUrl, putImage, bankLogo, storeStatus, LISTS, CAPTION_MAX, cleanButtons, cleanRule, cleanSizes, readStyle } from "./storage";
 import { groupOf, ROW_STEP } from "./repeat";
 import { convertToFreeform, whyNotConvert, autoTidy } from "./convert";
 import { styleProfile, PRESET_NAMES, PROFILE_RANGE, PROFILE_SCOPE, type RGB as ProfRGB } from "./layout";
@@ -1458,9 +1458,13 @@ function palette(): HTMLElement[] {
       : startDrag(e, b, { kind: "block", make: () => newBlock("divider") }, "Divider", () => addBlock(newBlock("divider")));
     return h("div", { className: "cv-ct" }, b);
   };
-  const imageTile = () => { // a picture block on a form that flows (Shift: the header logo); a form placed by hand has no place for a picture in its pages, so the tile sets the header logo
-    const b = h("button", { type: "button", className: "cv-kind", id: "cvDesignImage", title: "A picture (PNG or JPG) after the selected question on a form that flows (Shift-click: use it as the header logo). A form placed by hand has no place in its pages for a picture: there the tile sets the header logo." }, glyph("Image"), h("span", { className: "cv-cl" }, "Image / Logo"));
-    b.onclick = e => chooseImages(false, files => void (isFixed(t()) || e.shiftKey ? setLogo(files[0]) : addPictures(files)));
+  const imageTile = () => { // a picture block on a form that flows (Shift: the header logo); on a form placed by hand the tile places the bank logo as a page item (the header logo stays in Properties)
+    const b = h("button", { type: "button", className: "cv-kind", id: "cvDesignImage", title: "A picture (PNG or JPG) after the selected question on a form that flows (Shift-click: use it as the header logo). On a form placed by hand: places the bank logo on the page (click, or drag it onto the page)." }, glyph("Image"), h("span", { className: "cv-cl" }, "Image / Logo"));
+    let pic: Awaited<ReturnType<typeof bankLogo>> | undefined;
+    if (isFixed(t())) void bankLogo().then(p => { pic = p; });
+    const add = () => void bankLogo().then(p => addShape(newLogo(p)));
+    b.onpointerdown = e => { if (isFixed(t()) && pic) startDrag(e, b, { kind: "newshape", make: () => newLogo(pic!) }, "Logo", add); };
+    b.onclick = e => { if (!isFixed(t())) chooseImages(false, files => void (e.shiftKey ? setLogo(files[0]) : addPictures(files))); else if (e.detail === 0 || !pic) add(); }; // (a pointer click on a fixed form was handled by startDrag)
     return h("div", { className: "cv-ct" }, b);
   };
   const group = (id: string, name: string, ...tiles: HTMLElement[]) => [h("div", { className: "cv-gname", id: `${id}Name` }, name), h("div", { className: "cv-kinds", id, role: "group", "aria-labelledby": `${id}Name` }, ...tiles)];
@@ -2358,6 +2362,7 @@ function fixedResize(e: PointerEvent, el: HTMLElement, edge: Edge) {
   ov.append(ghost);
   const L = edge.includes("w"), R = edge.includes("e"), T = edge.includes("n"), B = edge.includes("s"), MINW = sel!.shape ? 1 : 12, MINH = sel!.shape ? 1 : oneLine ? box.h - (cur - 9) : 8;
   let x = box.x, w = box.w, bottom = box.y, hh = box.h, lab = 0;
+  const logoShape = !!sel!.shape && shapeOf(sel!.shape)?.kind === "logo";
   const x0 = e.clientX, y0 = e.clientY, card = q ? laid!.sections.find(c => c.si === sel!.si && c.page === box.page) : undefined; // (a question stays inside its card; the card's 12 columns show and snap)
   if (!(edge === "l" && a)) setCols({ page: box.page, card });
   track(e, el, ev => {
@@ -2382,6 +2387,7 @@ function fixedResize(e: PointerEvent, el: HTMLElement, edge: Edge) {
       if (T) hh = Math.max(MINH, hh + r.dy); if (B) { bottom += r.dy; hh = Math.max(MINH, hh - r.dy); }
       showGuides(box.page, r.xs, r.ys);
     }
+    if (logoShape) { const k = box.w / box.h; hh = w / k; x = L ? box.x + box.w - w : box.x; bottom = T ? box.y : box.y + box.h - hh; } // a logo keeps its proportions (the width leads)
     if (q && card) { // a question's edges stay inside its card (unless they were already outside)
       const lo = Math.min(card.x, box.x), hi = Math.max(card.x + card.w, box.x + box.w), low = Math.min(card.y, box.y), top = Math.max(card.y + card.h, box.y + box.h);
       if (L && x < lo) { w -= lo - x; x = lo; } if (R && x + w > hi) w = hi - x;
@@ -3668,10 +3674,11 @@ function reviewPanel(issues: Issue[]): Node[] {
 // ---- page items (Template.shapes): rectangles, rounded rectangles, ellipses, lines and text boxes placed anywhere on a page, in front of or behind the form.
 // One list (the stacking order); drawn from layout.ts (shapeDraw) for the canvas, the Fill preview and the PDF. Every change goes through readShape (the same checks as a file).
 const shapeOf = (id?: string) => (id === undefined ? undefined : t().shapes?.find(x => x.id === id));
-const SHAPE_NAME: Record<ShapeKind, string> = { rect: "Rectangle", round: "Rounded rectangle", ellipse: "Ellipse", line: "Line", text: "Text box" };
+const SHAPE_NAME: Record<ShapeKind, string> = { rect: "Rectangle", round: "Rounded rectangle", ellipse: "Ellipse", line: "Line", text: "Text box", logo: "Logo" };
 const shapeName = (s: PageShape) => (s.kind === "text" && s.text ? `Text: ${s.text.length > 18 ? `${s.text.slice(0, 17)}…` : s.text}` : SHAPE_NAME[s.kind]);
 const newShape = (kind: ShapeKind): PageShape => ({ id: "", kind, frame: kind === "line" ? { page: 0, x: 0, y: 0, w: 120, h: 0 } : kind === "text" ? { page: 0, x: 0, y: 0, w: 160, h: 40 } : { page: 0, x: 0, y: 0, w: kind === "ellipse" ? 100 : 120, h: 60 },
   ...(kind === "text" ? { text: "Text", size: 12, color: "#000000" } : { stroke: "#000000", sw: 1 }) });
+const newLogo = (p: Awaited<ReturnType<typeof bankLogo>>): PageShape => ({ id: "", kind: "logo", frame: { page: 0, x: 0, y: 0, w: 72, h: Math.round((72 * p.ph) / p.pw * 100) / 100 }, img: p.img, mime: p.mime, pw: p.pw, ph: p.ph, alt: p.alt });
 function shapeTile(name: string, kind: ShapeKind, label = name) {
   const click = () => addShape(newShape(kind));
   const b = h("button", { type: "button", className: "cv-kind", id: `cvDesign${name.replace(/ /g, "")}`, title: `Add a ${label.toLowerCase()} to the page${kind === "rect" ? " (Properties: Rectangle, Rounded or Ellipse)" : ""}. Or drag it onto the page.` }, glyph(name), h("span", { className: "cv-cl" }, label));
@@ -3734,9 +3741,11 @@ function shapeHandles(box: Box, ov: HTMLElement) {
     return;
   }
   const mx = box.x + box.w / 2, my = box.y + box.h / 2, r = box.x + box.w, top = box.y + box.h, go = (e: PointerEvent, el: HTMLElement, edge: Edge) => resize(e, el, edge);
+  if (it.kind !== "logo") { // (a logo keeps its proportions: corner handles only)
   at("w", box.x, my, "Drag the left edge to set the width", (e, el) => go(e, el, "w")); at("e", r, my, "Drag the right edge to set the width", (e, el) => go(e, el, "e"));
   at("n", mx, top, "Drag the top edge to set the height", (e, el) => go(e, el, "n")); at("s", mx, box.y, "Drag the bottom edge to set the height", (e, el) => go(e, el, "s"));
-  for (const [edge, x, y] of [["nw", box.x, top], ["ne", r, top], ["sw", box.x, box.y], ["se", r, box.y]] as const) at(edge, x, y, "Drag the corner to set the width and height", (e, el) => go(e, el, edge));
+  }
+  for (const [edge, x, y] of [["nw", box.x, top], ["ne", r, top], ["sw", box.x, box.y], ["se", r, box.y]] as const) at(edge, x, y, it.kind === "logo" ? "Drag the corner to resize (the proportions stay)" : "Drag the corner to set the width and height", (e, el) => go(e, el, edge));
 }
 /** The two end points of a line item's box [start, end]: top-left to bottom-right, or with `flip` bottom-left to top-right (PDF points). */
 const lineEnds = (box: Box, flip: boolean): [[number, number], [number, number]] => (flip ? [[box.x, box.y], [box.x + box.w, box.y + box.h]] : [[box.x, box.y + box.h], [box.x + box.w, box.y]]);
@@ -3783,7 +3792,7 @@ function shapeBar() {
 function shapePanel(id: string): Node[] {
   const it = shapeOf(id);
   if (!it) return [];
-  const free = !it.locked, set = (patch: Record<string, unknown>) => shapeSet(id, patch), box = it.kind !== "line", text = it.kind === "text";
+  const free = !it.locked, set = (patch: Record<string, unknown>) => shapeSet(id, patch), box = it.kind !== "line" && it.kind !== "logo", text = it.kind === "text", pic = it.kind === "logo", ratio = it.frame.h / it.frame.w;
   const pos = (label: string, get: () => number, put: (n: number) => Record<string, unknown>) => h("label", { className: "cv-field" }, h("span", {}, label),
     h("input", { type: "number", step: "0.5", value: String(Math.round(get() * 2) / 2), disabled: !free, "aria-label": label, onchange: (e: Event) => { const n = parseFloat((e.target as HTMLInputElement).value); if (Number.isFinite(n)) set({ frame: put(n) }); } }));
   const colour = (label: string, key: "stroke" | "fill" | "color", now: string | undefined, dflt: string, none: boolean) => {
@@ -3796,14 +3805,14 @@ function shapePanel(id: string): Node[] {
     group("Position and size",
       ...(!free ? [h("p", { className: "cv-locknote" }, "Locked: unlock it to change its place or size.")] : []),
       pos("X (points)", () => it.frame.x, n => ({ x: n })), pos("Y (points, down from the page top)", () => H - it.frame.y, n => ({ y: H - n })),
-      pos("Width (points)", () => it.frame.w, n => ({ w: n })), pos("Height (points)", () => it.frame.h, n => ({ h: n })),
+      pos("Width (points)", () => it.frame.w, n => (pic ? { w: n, h: n * ratio } : { w: n })), pos("Height (points)", () => it.frame.h, n => (pic ? { h: n, w: n / ratio } : { h: n })),
       ...(it.kind === "line" ? [segmented("Direction", [["Down to the right", false], ["Up to the right", true]] as [string, boolean][], !!it.flip, v => set({ flip: v ? true : undefined }), undefined, !free)] : []),
       h("small", {}, "Arrow keys move the selection 1 point (Shift: 8). Dragging snaps to the edges of other items (dotted lines); hold Alt or Cmd to drag freely.")),
-    group(text ? "Box (optional)" : "Outline and fill",
+    ...(pic ? [group("Picture", textBox("Description (alt text)", it.alt ?? "", v => { set({ alt: v }); }, { long: true, id: "cvShapeAlt", hint: "Read aloud by screen readers; say what the logo shows." }), h("small", {}, "Resizing keeps the picture's proportions."))] : [group(text ? "Box (optional)" : "Outline and fill",
       colour("Outline colour", "stroke", it.stroke, "#000000", false),
       numberField("Outline width (points, 0 to 6)", it.sw ?? (text ? 0 : 1), SHAPE_SW.min, SHAPE_SW.max, v => set({ sw: v })),
       ...(it.kind === "line" ? [] : [colour("Fill colour", "fill", it.fill, "#ffffff", true)]),
-      h("small", {}, "A colour near the mandatory red is refused: red keeps its meaning.")),
+      h("small", {}, "A colour near the mandatory red is refused: red keeps its meaning."))]),
     ...(text ? [group("Words",
       textBox("Words", it.text ?? "", v => { it.text = v.slice(0, SHAPE_MAX.text); }, { long: true, max: SHAPE_MAX.text, hint: "Printed on the page; it is not a question and does not appear in the Fill step." }),
       numberField(`Size (points, ${SHAPE_SIZE.min} to ${SHAPE_SIZE.max})`, it.size ?? SHAPE_SIZE.dflt, SHAPE_SIZE.min, SHAPE_SIZE.max, v => set({ size: v })),

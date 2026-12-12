@@ -1251,7 +1251,7 @@ export const tooRed = (v: unknown) => { const c = hexRGB(v); return !!c && Math.
 // ---- Page items (Template.shapes): read from anywhere (the panel, a form file, a changes file), and drawn from ONE place for the canvas, the Fill preview and the PDF.
 /** The most items on one page, the most pages, and the longest words and id. */
 export const SHAPE_MAX = { perPage: 200, pages: MAX_PAGES + 1, text: 500, id: 60, notes: 50 } as const;
-const SHAPE_KINDS = ["rect", "round", "ellipse", "line", "text"] as const;
+const SHAPE_KINDS = ["rect", "round", "ellipse", "line", "text", "logo"] as const;
 export const SHAPE_SIZE = { min: 6, max: 36, dflt: 10 } as const, SHAPE_SW = { min: 0, max: 6 } as const;
 const isRec = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
@@ -1262,7 +1262,7 @@ export function readShape(x: unknown, id = ""): { shape?: PageShape; notes: stri
   const notes: string[] = [];
   if (!isRec(x)) return { notes: ["an item is not an object, so it was ignored"] };
   const kind = SHAPE_KINDS.find(k => k === x.kind), fr = isRec(x.frame) ? x.frame : undefined;
-  if (!kind) return { notes: ["an item has no known kind (rect, round, ellipse, line or text), so it was ignored"] };
+  if (!kind) return { notes: ["an item has no known kind (rect, round, ellipse, line, text or logo), so it was ignored"] };
   const [px, py, pw, ph] = fr ? [num(fr.x), num(fr.y), num(fr.w), num(fr.h)] : [];
   if (px === undefined || py === undefined || pw === undefined || ph === undefined) return { notes: [`a ${kind} item has no usable place (x, y, w, h must be numbers), so it was ignored`] };
   const line = kind === "line", min = line ? 0 : 1, page = pageNo(fr!.page);
@@ -1276,6 +1276,13 @@ export function readShape(x: unknown, id = ""): { shape?: PageShape; notes: stri
     else if (tooRed(v)) notes.push(`a ${kind} item's ${k} ${v} is too close to the red that means mandatory, so it was ignored`);
     else o[k] = (v as string).toLowerCase();
   };
+  if (kind === "logo") { // a picture: its hash, kind and pixel size must be real, else the item is refused; no outline, fill or words
+    const mime = x.mime === "image/png" || x.mime === "image/jpeg" ? x.mime : undefined, ipw = num(x.pw), iph = num(x.ph);
+    if (typeof x.img !== "string" || !/^[0-9a-f]{64}$/.test(x.img) || !mime || !ipw || !iph || ipw <= 0 || iph <= 0) return { notes: ["a logo item has no usable picture (img, mime, pw, ph), so it was ignored"] };
+    Object.assign(o, { img: x.img, mime, pw: ipw, ph: iph, alt: typeof x.alt === "string" ? x.alt.slice(0, SHAPE_MAX.text) : "" });
+    for (const k of ["behind", "locked", "hidden"] as const) if (x[k] === true) o[k] = true;
+    return { shape: o, notes };
+  }
   colour("stroke"); if (kind !== "text" || x.fill !== undefined) colour("fill"); if (kind === "text") colour("color");
   if (kind === "round" && x.r !== undefined) { const v = num(x.r); if (v !== undefined) o.r = round2(Math.min(8, Math.max(0, v))); }
   if (x.sw !== undefined) { const v = num(x.sw); if (v === undefined) notes.push(`a ${kind} item's line width must be a number, so it was ignored`); else o.sw = round2(Math.min(SHAPE_SW.max, Math.max(SHAPE_SW.min, v))); }
@@ -1315,6 +1322,7 @@ export function readShapes(raw: unknown): { shapes: PageShape[]; notes: string[]
 /** What one (read) page item is drawn as: the drawing shapes the canvas, the Fill preview and the PDF all draw. */
 export function shapeDraw(s: PageShape): Shape[] {
   const { x, y, w, h } = s.frame, bottom = y - h, text = s.kind === "text";
+  if (s.kind === "logo") return [{ t: "image", ref: s.img ?? "", x, y: bottom, w, h, alt: s.alt }];
   const sw = s.sw ?? (text ? 0 : 1), stroke = hexRGB(s.stroke) ?? INK, border = sw > 0 ? stroke : undefined, fill = hexRGB(s.fill);
   if (s.kind === "line") {
     if (!border) return [];

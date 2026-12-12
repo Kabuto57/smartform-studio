@@ -138,12 +138,13 @@ export interface TextItem { text: string; frame: Frame & { size?: number; bold?:
 /** A free-placed item on a page of any form: a rectangle, rounded rectangle, ellipse, straight line or a box of words. `frame` is where it sits (page from 0; x from the left; y the TOP edge counted
  *  from the page's bottom; w, h in points). A line runs from the frame's top-left to its bottom-right corner, or with `flip` from the bottom-left to the top-right. Colours are "#RRGGBB" (never the mandatory red);
  *  no stroke / fill key = the defaults (a 1 pt black outline, no fill; a text box: no outline). The list is the stacking order: later items lie over earlier ones; `behind` puts an item under the form's own drawing (else over it). Read by readShape (layout.ts). */
-export type ShapeKind = "rect" | "round" | "ellipse" | "line" | "text";
+export type ShapeKind = "rect" | "round" | "ellipse" | "line" | "text" | "logo";
 export interface PageShape {
   id: string; kind: ShapeKind; frame: Frame;
   r?: number;                                             // a rounded box's corner radius (0..8 pt); absent = as round as the box allows, up to 8
   stroke?: string; sw?: number; fill?: string;            // outline colour and width (0..6 pt; 0 = none), fill colour (none = not filled)
   text?: string; size?: number; color?: string; bold?: boolean; align?: "left" | "center" | "right"; // a text box: its words, size (6..36), colour, weight, alignment
+  img?: string; mime?: "image/png" | "image/jpeg"; pw?: number; ph?: number; alt?: string; // a logo item: the picture (its hash in the picture store, as Logo.img), pixel size and description; drawn contained in the frame
   flip?: boolean; behind?: boolean; locked?: boolean; hidden?: boolean; // locked: no moving or resizing in the studio; hidden: not drawn (in the canvas preview and the PDF), still listed
 }
 
