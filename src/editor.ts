@@ -12,7 +12,7 @@ import {
 } from "./layout";
 import {
   BUTTONS, DATE_OPS, KINDS, TODAY, hasOptions, locate, allFields, rulesOf, dependents, wouldCycle, uniqueId, moveField, renameField, removeField, uniqueBlockId, removeBlock,
-  cloneFields, cloneSections, pruneRepeat, lineRun, boxGroup, outsideLines, followerIds, type Field, type Block, type Rule, type Section, type Template, type ButtonName, type Check, type DateOp,
+  cloneFields, cloneSections, pruneRepeat, lineRun, joinWith, joinBoxes, setLineCount, lineLoss, leadOf, validLines, LINES_MAX, boxGroup, outsideLines, followerIds, type Field, type Block, type Rule, type Section, type Template, type ButtonName, type Check, type DateOp,
   type HeaderSizes, type Repeat, type Spot, type Kind, type PageShape, type ShapeKind, type Values,
 } from "./model";
 import { imageUrl, putImage, storeStatus, LISTS, CAPTION_MAX, cleanButtons, cleanRule, cleanSizes, readStyle } from "./storage";
@@ -1278,7 +1278,22 @@ function linesAct(id: string): { label: string; short: string; combined: boolean
   const fields = t().sections[at.si].fields, lead = fields.find(q => q.lines?.includes(id) || (q.id === id && q.lines?.length));
   if (lead) return { label: "Split into separate questions", short: "Split", combined: true, run: () => edit(() => { delete lead.lines; }) };
   const run = lineRun(fields, at.qi);
+  if (run.length === 1 && joinWith(fields, id, "below")) return undefined; // (one more line: "Join with the box below" does it)
   return run.length ? { label: "Combine into one box with lines", short: "Combine", combined: false, run: () => edit(() => { at.field.lines = run; }) } : undefined;
+}
+/** "Join with the box below / above": the neighbouring box becomes more lines of this one (nothing when it is not next to it, or the lines would be more than 8). */
+function joinActs(id: string): { label: string; short: string; run: () => void }[] {
+  const at = locate(t(), id);
+  if (!at) return [];
+  const fields = t().sections[at.si].fields;
+  return (["below", "above"] as const).flatMap(dir => {
+    return joinWith(fields, id, dir)
+      ? [{ label: `Join with the box ${dir}`, short: `Join ${dir}`, run: () => {
+        const g = t().sections[at.si].fields, k = joinWith(g, id, dir), U = k && g[k.upper], L = k && g[k.lower];
+        if (U && L && U.label.trim() !== L.label.trim() && !confirm(`Join “${U.label}” and “${L.label}” into one box? ${L.label}'s label will be hidden.`)) return;
+        edit(f => { const h = f.sections[at.si].fields, k = joinWith(h, id, dir); if (k) joinBoxes(h, k.upper, k.lower); });
+      } }] : [];
+  });
 }
 /** Copy, Paste, Duplicate, Lock and Delete for a question or a section. */
 function itemsFor(s: NonNullable<Sel>): MenuItem[] {
@@ -1304,6 +1319,7 @@ function itemsFor(s: NonNullable<Sel>): MenuItem[] {
     { label: "Duplicate", kbd: `${MOD}D`, run: duplicate, off: dupWhy(s) },
     ...(s.id ? [{ label: "Add field beside", kbd: "Alt+→", run: () => quickAdd("beside") }, { label: "Add row below", kbd: "Alt+Enter", run: () => quickAdd("below") }] : []),
     ...(s.id && linesAct(s.id) ? [{ label: linesAct(s.id)!.label, run: linesAct(s.id)!.run, off: off("question-lines") ? whyNot() : undefined }] : []),
+    ...(s.id ? joinActs(s.id).map(j => ({ label: j.label, run: j.run, off: off("question-lines") ? whyNot() : undefined })) : []),
     { label: isLocked(s) ? "Unlock" : "Lock", run: () => toggleLock(s) },
     { label: "Delete", kbd: "Del", danger: true, run: deleteSelection, off: !s.id && off("section-delete") ? whyNot() : undefined },
   ];
@@ -2054,6 +2070,7 @@ function toolbar() {
       btn("Required", "Required: always", () => edit(() => { if (f.required) delete f.required; else { f.required = true; delete f.requiredIf; } }), { "aria-pressed": String(!!f.required), className: "req" }),
       btn("Duplicate", "Duplicate (Ctrl/Cmd+D)", duplicate), lockBtn,
       ...(linesAct(f.id) ? [btn(linesAct(f.id)!.short, linesAct(f.id)!.label, linesAct(f.id)!.run, no("question-lines"))] : []),
+      ...joinActs(f.id).map(j => btn(j.short, j.label, j.run, no("question-lines"))),
       btn("Up", "Move earlier (Alt+Up)", () => free && nudge(-1)), btn("Down", "Move later (Alt+Down)", () => free && nudge(1)),
       btn("Delete", "Delete (Delete key)", deleteSelection, { className: "danger" }));
   } else {
@@ -2850,6 +2867,23 @@ const tickBox = (label: string, on: boolean, set: (v: boolean) => void, hint?: s
 const SHUT = new Set(["Advanced", "Colours and borders", "Size and place"]); // (the last two are a question's own headings; other panels' Look / Position and size keep their defaults)
 const groupStates = (): Record<string, boolean> => { try { return JSON.parse(remembered("groups") ?? "{}") ?? {}; } catch { return {}; } };
 const chevron = () => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("width", "16"); s.setAttribute("height", "16"); s.setAttribute("aria-hidden", "true"); s.innerHTML = '<path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'; return s; };
+/** "Lines in one box": how many lines the box has (each its own question: name, name_2, ...), and joining or splitting it. */
+function linesGroup(f: Field) {
+  const fields = t().sections[locate(t(), f.id)!.si].fields, i = leadOf(fields, f.id), n = 1 + validLines(fields, i).length, lead = fields[i];
+  const step = (to: number) => () => {
+    if (to < n) { const lost = lineLoss(t(), lead.id); if (lost.length && !confirm(`The last line has ${lost.join(", ")}. Remove the line anyway?`)) return; }
+    edit(g => { setLineCount(g, lead.id, to, growSection); if (sel?.id && !locate(g, sel.id)) sel = { si: sel.si }; });
+    document.getElementById(to < n && to > 1 ? "cvLinesLess" : "cvLinesMore")?.focus(); // (the panel was redrawn: the keyboard stays on the stepper)
+  };
+  const acts = [linesAct(f.id), ...joinActs(f.id)].filter((a): a is NonNullable<typeof a> => !!a);
+  return group("Lines in one box",
+    h("div", { className: "cv-inline" }, h("span", {}, "Lines:"),
+      h("button", { type: "button", className: "cv-small", id: "cvLinesLess", "aria-label": "One line fewer", ...(n <= 1 || off("question-lines") ? { disabled: true, title: off("question-lines") ? whyNot() : undefined } : {}), onclick: step(n - 1) }, "-"),
+      h("b", { id: "cvLinesN", "aria-live": "polite" }, String(n)),
+      h("button", { type: "button", className: "cv-small", id: "cvLinesMore", "aria-label": "One line more", ...(n >= LINES_MAX || off("question-lines") ? { disabled: true, title: off("question-lines") ? whyNot() : undefined } : {}), onclick: step(n + 1) }, "+")),
+    h("p", { className: "cv-lead" }, "Each line is its own answer in the data (name, name_2, ...)."),
+    ...acts.map((a, k) => h("button", { type: "button", className: "cv-small", id: k === 0 && linesAct(f.id) ? "cvLines" : undefined, ...no("question-lines"), onclick: a.run }, a.label)));
+}
 function group(title: string, ...kids: (Node | string)[]) {
   const name = title.replace(/ \(\d+\)$/, ""); // "Problems (3)" is remembered as "Problems"
   const d = h("details", { className: "cv-group", "data-group": name, open: groupStates()[name] ?? !SHUT.has(name) }, h("summary", {}, h("span", {}, title), chevron()), h("div", { className: "cv-gb" }, ...kids));
@@ -3257,9 +3291,7 @@ function questionPanel(f: Field): Node[] {
         ...Object.keys(LISTS).map(n => h("button", { type: "button", className: "cv-small", onclick: () => edit(() => { f.options = [...LISTS[n as keyof typeof LISTS]]; }) }, LIST_NAMES[n] ?? n))) : "",
       (f.kind === "select" || f.kind === "radio") && f.options?.length ? h("button", { type: "button", className: "cv-small", id: "cvAddChild", onclick: () => addChild(f) }, "+ Add a drop-down that depends on this") : "",
     ),
-    ...(linesAct(f.id) ? [group("Lines in one box",
-      h("p", { className: "cv-lead" }, linesAct(f.id)!.combined ? "These questions are drawn as one box with a line for each answer. Each line is still its own question." : `The next ${lineRun(t().sections[at.si].fields, at.qi).length} questions can be drawn as one box with a line for each answer. Each stays its own question.`),
-      h("button", { type: "button", className: "cv-small", id: "cvLines", ...no("question-lines"), onclick: linesAct(f.id)!.run }, linesAct(f.id)!.label))] : []),
+    ...(f.kind === "text" ? [linesGroup(f)] : []),
     ...(showLabel || labelAt ? [group("Label", showLabel, labelAt)] : []),
     profileGroup({ scope: "question", o: f, s: t().sections.find(x => x.fields.includes(f)) }),
     isFixed(t()) ? placeGroup("Size and place", "Sizes are in points (1 pt ≈ 0.35 mm), counted from the top left. You can also drag it on the page.") : group("Size and place",
