@@ -3953,7 +3953,7 @@
      "id": "Checkbox_Advance_Payment",
      "label": "We authorise you to debit the DC amount in full from our account for advance payment",
      "kind": "check",
-     "ask": "details_one_settlementinstructions_subform_btb",
+     "ask": "We authorise you to debit the DC amount in full from our account for advance payment",
      "at": {
       "x": 6,
       "y": 4.5,
