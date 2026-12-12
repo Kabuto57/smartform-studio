@@ -98,7 +98,7 @@ Every QR code of a JSON-QR form is a complete JSON object that parses on its own
 - At most 16 codes. Long paragraphs are still shortened first (before packing) when the answers are too long for 16 codes, and listed in `truncated`; if packing then needs more than 16 codes, Generate QR Code says so.
 - The packing is applied to the document script (src/smartform/js/document.js) by `src/smartform/qr-objects.ts` and to the Fill step's codes by `generateQr` in `app.ts`. Readers outside this repository (the Trade Ops workbench, lc-form-extras `read_qr.py`) must parse each code on its own and merge by the rule above. Local forms (`pdfbuild/scripts.js`) still make one code with no `part`.
 
-Test: `npm test` (Node's built-in runner, `tests/qr-pack.test.mjs`; no dependency).
+Test: `npm test` (Node's built-in runner, `tests/qr-pack.test.mjs`; no dependency). A change to a validation rule or to `document.js` is proved by `tests/rules.test.mjs` (one test per rule of the Validation test form); a new rule type gets a card in `src/designs/validation-test.json`, its answer in `src/samples.ts` and a test there.
 
 ### Repeating rows (issue #38): "+" and "-" like the old bank forms' repeating subforms
 
@@ -279,8 +279,9 @@ No files are tracked here any more: `local/` is only for your own forms (dev ser
 |---|---:|---|---|
 | `qr-pack.test.mjs` | 3.1 | `npm test`: a payload with a 10,000-character Goods Description is packed into several codes; each parses on its own, is within capacity, and the codes merge back to the answers. | Optional |
 | `golden-layout.test.mjs` | 6 | `npm test`: builds every form (14 SmartForms + 2 designs) and compares hashes of its layout, PDF page content, widgets and scripts/stored form with `tests/golden/<form>.json`. A mismatch names the form and the part. | Optional |
+| `rules.test.mjs` | 25 | `npm test`: runs every card of `src/designs/validation-test.json` (and range / lengths / the date checks against today, tried on its questions) through the Fill engine, i.e. the same `document.js` as the PDF: a wrong or blank answer is reported by Check form under the right question, a right one clears it, and `requiredIf` / `showIf` / `activeIf` / `set` / `optionsBy` / checks across answers hide, lock, clear and fill as described above, also when only the changed box's rules re-run (the PDF's own event path). The stock forms' copies of the SWIFT BIC pattern are compared with the model's. Not covered: the typing refusals, "needs", the shared limit, the alert on leaving a box and the shown decimals (they are the PDF's keystroke / blur scripts), and anything only Acrobat itself does. | Optional |
 | `golden/*.json` | 5 | The committed snapshots. | Optional |
-| **tests: 3 files** | **14** | | |
+| **tests: 4 files** | **39** | | |
 
 
 ## Copy to a laptop by hand

@@ -426,6 +426,22 @@
      "format": "alnum",
      "max": 16,
      "half": true
+    },
+    {
+     "id": "ch_cif",
+     "label": "C.I.F. number (7 digits)",
+     "kind": "text",
+     "format": "cif",
+     "max": 7,
+     "half": true
+    },
+    {
+     "id": "ch_ref12",
+     "label": "Reference number (12 digits)",
+     "kind": "text",
+     "format": "ref12",
+     "max": 12,
+     "half": true
     }
    ]
   },
@@ -574,6 +590,55 @@
      "label": "Maturity date",
      "kind": "date",
      "half": true
+    }
+   ]
+  },
+  {
+   "title": "One date strictly after another",
+   "note": "The close date must be after the open date; the same day is also reported.",
+   "fields": [
+    {
+     "id": "dt_open",
+     "label": "Open date",
+     "kind": "date",
+     "half": true
+    },
+    {
+     "id": "dt_close",
+     "label": "Close date",
+     "kind": "date",
+     "half": true
+    }
+   ]
+  },
+  {
+   "title": "One date on or before another",
+   "note": "The last date must not be after the cut-off date; the same day is fine.",
+   "fields": [
+    {
+     "id": "dt_last",
+     "label": "Last date",
+     "kind": "date",
+     "half": true
+    },
+    {
+     "id": "dt_cutoff",
+     "label": "Cut-off date",
+     "kind": "date",
+     "half": true
+    }
+   ]
+  },
+  {
+   "title": "Fixed decimals",
+   "note": "Type 1234.5 and leave the box: it is shown as 1,234.50 (this setting is not a check; it only tidies the answer).",
+   "fields": [
+    {
+     "id": "fd_rate",
+     "label": "Rate (always 2 decimals)",
+     "kind": "text",
+     "decimals": 2,
+     "max": 12
     }
    ]
   },
@@ -882,6 +947,20 @@
    "b": "dt_mature",
    "op": "lt",
    "m": "Issue date must be before the maturity date."
+  },
+  {
+   "t": "order",
+   "a": "dt_close",
+   "b": "dt_open",
+   "s": 1,
+   "m": "Close date must be after the open date."
+  },
+  {
+   "t": "cmp",
+   "a": "dt_last",
+   "b": "dt_cutoff",
+   "op": "le",
+   "m": "Last date cannot be after the cut-off date."
   }
  ],
  "profile": {

@@ -444,6 +444,7 @@ export function sampleFor(t: Template): Values {
       pf_note: "Courier to the applicant's registered address", pf_ccy: "USD", pf_amt: "12,500.00", ch_ref: "REF-2026-0042", ch_num: "61234567", ch_let: "TANENG", ch_alnum: "CUST2026A1",
       ch_swift: "500 MT hot-rolled steel coils, as per proforma invoice PI-2026-118.", ch_port: "Shanghai Port", ch_port_2: "Yangshan Terminal", nd_bene: "Shanghai Eastern Steel", nd_addr: "88 Pudong Avenue",
       cur_ccy: "USD", cur_amt: "1,250.50", dt_app: day(0), dt_ship: day(30), dt_exp: day(60), dt_deliver: day(7), dt_issue: day(0), dt_mature: day(90),
+      dt_open: day(0), dt_close: day(5), dt_last: day(0), dt_cutoff: day(10), ch_cif: "1234567", ch_ref12: "553010012345", fd_rate: "1,234.50",
       bic: "DEMOSGSG", oo_phone: "+65 6123 4567",
       buyers_rows: "2", buyer_name: "Eastern Steel Co", buyer_addr: "88 Harbour Road", buyer_ccy: "USD", buyer_val: "1,000.00", buyer_name_2: "Northern Metals Ltd", buyer_city_2: "Osaka, Japan", buyer_addr_2: "5 Port Street", buyer_ccy_2: "JPY", buyer_val_2: "250000",
       settle_rows: "1", st_ref: "100200300400", st_loan: "5551234", st_instr: "Full", roll_rows: "1", ro_ref: "100200300401", ro_loan: "5551235",
