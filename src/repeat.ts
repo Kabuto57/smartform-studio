@@ -52,7 +52,7 @@ const swap = (rules: Rule[] | undefined, ids: Set<string>, r: number) => rules?.
 /** Row r's question from column c (`at`: where a hand-placed section draws it, the same for every row: the layout moves row r down by (r - 1) steps). */
 function cell(g: RepeatOf, c: Field, r: number, at: Field["at"]): Field {
   const ids = new Set(g.cols.map(x => x.id)), mine = (id?: string) => (id && ids.has(id) ? rowId(id, r) : id);
-  const q: Field = { ...c, id: rowId(c.id, r), row: r, ask: g.max > 1 ? `${c.label} (row ${r})` : c.label };
+  const q: Field = { ...c, id: rowId(c.id, r), row: r, ask: g.max > 1 && r > 1 ? `${c.label} (row ${r})` : c.label };
   delete q.half; delete q.cols; delete q.at; delete q.box; delete q.lines;
   if (at) q.at = { ...at };
   if (c.needs) q.needs = mine(c.needs);

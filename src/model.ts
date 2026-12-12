@@ -1,4 +1,5 @@
 import { decimalsOf } from "./lists";
+import { rowKeys } from "./repeat"; // (a cycle with repeat.ts, harmless: only used inside functions)
 /** A main-menu form's code goes into field names and JavaScript names in the PDF (scoped()): capital letters and digits only, 2 to 8, starting with a letter (ACCEPT, the terms box, is also refused where it is used). */
 export const MENU_CODE = /^[A-Z][A-Z0-9]{1,7}$/;
 // THE FORM MODEL: the vocabulary of a form (questions, rules, sections, answer formats) and the rules for when a question is mandatory or applies.
@@ -449,7 +450,7 @@ export function wouldCycle(t: Template, id: string, on: string) {
 
 /** A key no other question has: "applicant_name", then "applicant_name_2", ... */
 export function uniqueId(t: Template, base: string, self?: Field) {
-  const taken = new Set(allFields(t).filter(f => f !== self).map(f => f.id));
+  const taken = new Set([...allFields(t).filter(f => f !== self).map(f => f.id), ...t.sections.flatMap(s => (s.repeat ? rowKeys(s.repeat) : []))]); // (a repeating group's row keys are taken too)
   let id = slug(base), n = 2;
   while (taken.has(id)) id = `${slug(base)}_${n++}`;
   return id;
