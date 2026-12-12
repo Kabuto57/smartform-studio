@@ -95,9 +95,9 @@ export function resizer(o: ResizerOptions): HTMLElement {
   const read = () => { try { const v = o.store ? Number(localStorage.getItem(o.store)) : 0; return v > 0 ? v : undefined; } catch { return undefined; } };
   const write = (w: number | undefined) => { if (!o.store) return; try { if (w === undefined) localStorage.removeItem(o.store); else localStorage.setItem(o.store, String(w)); } catch { /* not remembered */ } };
 
-  let chosen = read() ?? o.def; // what the person chose; what is shown may be narrower
+  let chosen = read(); // what the person chose (none: the default, which follows the window); what is shown may be narrower
   const show = () => {
-    const max = Math.max(o.min, o.max()), w = clampWidth(chosen, o.min, max);
+    const max = Math.max(o.min, o.max()), w = clampWidth(chosen ?? o.def, o.min, max);
     o.set(w);
     bar.setAttribute("aria-valuenow", String(w));
     bar.setAttribute("aria-valuemin", String(o.min));
@@ -132,7 +132,7 @@ export function resizer(o: ResizerOptions): HTMLElement {
     e.stopPropagation(); // not a key for the canvas behind it
     choose(w);
   });
-  bar.addEventListener("dblclick", () => { if (!on()) return; chosen = o.def; write(undefined); show(); refitAll(); });
+  bar.addEventListener("dblclick", () => { if (!on()) return; chosen = undefined; write(undefined); show(); refitAll(); });
 
   if (o.refit !== false) {
     refits.add(show);
@@ -865,11 +865,13 @@ function toggleCode(open = !codeOpen) {
 /** The canvas keeps at least this much width, whatever the panels ask for. */
 const STAGE_MIN = 420, CV_PAD = 20;
 /** A divider between a panel and the pages (src/resizer.ts): sets the CSS width `--name` on the canvas, within its own limits and the room the window leaves. */
-function divider(name: string, pane: HTMLElement, label: string, min: number, max: number, def: number, grow: 1 | -1) {
+const fluid = (lo: number, vw: number, hi: number) => Math.min(hi, Math.max(lo, innerWidth * vw)); // CSS clamp(lo, vw, hi): a panel's default width follows the window
+function divider(name: string, pane: HTMLElement, label: string, min: number, max: number | (() => number), def: number | (() => number), grow: 1 | -1) {
+  const num = (v: number | (() => number)) => typeof v === "function" ? v() : v;
   const others = () => [...root.children].filter(c => c !== pane && !c.classList.contains("cv-stage")).reduce((n, c) => n + (c as HTMLElement).offsetWidth, 0); // the other panels and the dividers showing
   return resizer({
-    label, min, def, grow, className: `cv-split ${name}`, store: `${NS}cv-${name}`,
-    max: () => roomFor(max, root.clientWidth - CV_PAD, others(), STAGE_MIN),
+    label, min, get def() { return num(def); }, grow, className: `cv-split ${name}`, store: `${NS}cv-${name}`,
+    max: () => roomFor(num(max), root.clientWidth - CV_PAD, others(), STAGE_MIN),
     get: () => pane.getBoundingClientRect().width,
     set: w => root.style.setProperty(`--${name}`, `${w}px`),
     onChange: sizePages,
@@ -943,7 +945,7 @@ function build() {
   );
   root.replaceChildren(
     left,
-    divider("left-w", left, "Resize the left panel", 200, 420, 260, 1),
+    divider("left-w", left, "Resize the left panel", 160, () => Math.max(420, innerWidth * .3), () => fluid(232, .17, 440), 1),
     code,
     divider("code-w", code, "Resize the form file", 280, 900, 420, 1),
     h("div", { className: "cv-stage" },
@@ -964,7 +966,7 @@ function build() {
         h("label", { className: "cv-tool" }, h("input", { type: "checkbox", id: "cvShowAll", checked: showAllLogic, onchange: (e: Event) => { showAllLogic = (e.target as HTMLInputElement).checked; drawLogic(); } }), "Show all conditions"),
       ),
     ),
-    divider("panel-w", right, "Resize the properties panel", 260, 480, 300, -1),
+    divider("panel-w", right, "Resize the properties panel", 220, () => Math.max(480, innerWidth * .3), () => fluid(260, .19, 540), -1),
     right,
   );
   zoomPill ??= document.querySelector<HTMLElement>(".zg") ?? undefined; // the zoom buttons float top left of the page area (they keep their ids and handlers); kept in a variable, so a rebuilt view gets the same pill back instead of finding it gone
