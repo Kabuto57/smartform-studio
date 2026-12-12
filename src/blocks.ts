@@ -115,7 +115,7 @@ export function makeRow(form: Template, at: Pt, kind: RowKind, o: Opts = {}): Ma
   const lab = s.col === "R" ? Math.min(60, Math.ceil(tw(label) + (o.required ? 14 : 6))) : LAB;
   const f: Field = {
     id: key(form, used, label), label, kind: kind === "date" ? "date" : kind === "select" ? "select" : "text",
-    ...(kind === "text" ? { max: 35 } : kind === "number" ? { max: 12, format: "number" } : kind === "amount" ? { max: 15, format: "amount", decimals: 2 } : kind === "select" ? { options: ["Option 1", "Option 2"] } : {}),
+    ...(kind === "text" ? { max: 35 } : kind === "number" ? { max: 12, format: "number" } : kind === "amount" ? { max: 15, format: "amount", decimals: 2 } : kind === "select" ? { options: o.options?.length ? o.options : ["Option 1", "Option 2"] } : {}),
     ...(o.required ? { required: true } : {}), line: true, at: { x: s.x0, y: s.y, w: s.w, lab },
   };
   return finish(s, ROW, { fields: [f], auto: o.label ? [] : [f] });
@@ -224,6 +224,16 @@ export function apply(form: Template, m: Made) {
   form.sections.push(...m.sections);
   if (m.texts.length) (form.texts ??= []).push(...m.texts);
   if (m.shapes.length) (form.shapes ??= []).push(...m.shapes);
+}
+
+/** A Made on a FLOWING form: the same questions, kinds and rules, without the hand positions (`at`, `spots`, `line`), and without the printed texts and page items that only imitate the card look. A card (or the signature block) becomes a section; anything else, fields to put into a section. */
+export function flowing(m: Made): { section?: Section; fields: Field[] } {
+  const lead = new Set(m.sections.flatMap(s => s.fields.flatMap(q => q.lines ?? [])));
+  const strip = (q: Field): Field => { const { at, spots, line, ...r } = q; if (!r.label && r.ask && !lead.has(q.id)) { r.label = r.ask; delete r.ask; } return r; }; // (a box with no printed label takes its Check-form name as its label)
+  const [s0, s1] = m.sections;
+  if (m.card && s1) return { section: { title: "Authorised Signature(s)", note: m.texts[0]?.text, signoff: true, fields: s0.fields.map(strip) }, fields: [] }; // ponytail: the S.V. circle and stamp line are the signoff section's own
+  if (m.card) return { section: { title: m.texts[0]?.text ?? "", fields: [], width: s0.frame!.w > 400 ? "full" : "half" }, fields: [] };
+  return { fields: (s0?.fields ?? []).map(strip) };
 }
 
 // ---- 1. a blank soft-cards form: the compact design's profile, header, small buttons and QR block, no cards yet

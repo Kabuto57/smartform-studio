@@ -1401,7 +1401,8 @@ let blockText: HTMLInputElement, blockSentence: HTMLInputElement, blockReq: HTML
 const blockOpts = (): blk.Opts => ({ ...blk.parseLabel(blockText.value), sentence: blockSentence.value, required: blockReq.checked });
 /** Adds a block made by `make` at `over` (a drop), else at a place found like a clicked-in question's (see spotFor; a card, or the free room on the page). */
 function addPiece(make: (at: blk.Pt) => blk.Made, over?: blk.Pt) {
-  if (!isFixed(t()) || !laid) return toast("Soft-cards blocks are for forms placed by hand: open Blank soft-cards form (or the compact LC design) to use them.");
+  if (!laid) return;
+  if (!isFixed(t())) return addFlowing(make, over);
   let at = over;
   if (!at) {
     const probe = make({ page: 0, x: 0, y: 0 }), fr = probe.sections[0]?.frame!, row = !probe.card, size = { w: row ? fr.w - 15 : fr.w, h: row ? fr.h - 8 : fr.h }; // (a made-up point only tells the size: a row is wrapped in a card of its own off a card)
@@ -1417,6 +1418,25 @@ function addPiece(make: (at: blk.Pt) => blk.Made, over?: blk.Pt) {
     sel = m.select;
   }, false, true);
   if (m.select.id) { said(m.select.id); focusLabel(); }
+}
+/** A block on a flowing form: made at a made-up point (only its questions and rules count), then the questions go after the selected question (else after the one above the drop point, else at the end of the section under it, the selected one, or the last one); a card is a new section after that section. */
+function addFlowing(make: (at: blk.Pt) => blk.Made, over?: blk.Pt) {
+  const m = make({ page: 0, x: 0, y: 0 }), { section, fields } = blk.flowing(m);
+  const dropSi = over ? sectionAt(over.page, over.y) : undefined;
+  edit(form => {
+    if (!form.sections.length) form.sections.push({ title: "Details", fields: [] });
+    const at = !over && sel?.id ? locate(form, sel.id) : undefined, last = lastSectionOn(currentPage());
+    const si = dropSi ?? at?.si ?? sel?.si ?? (last >= 0 ? last : form.sections.length - 1);
+    if (section) { form.sections.splice(si + 1, 0, section); sel = { si: si + 1 }; return; }
+    const fs = form.sections[si].fields;
+    const above = over ? laid!.questions.filter(x => x.page === over.page && locate(form, x.id)?.si === si && x.y + x.h / 2 > over.y).map(x => locate(form, x.id)!.qi) : [];
+    const qi = at ? at.qi + 1 : above.length ? Math.max(...above) + 1 : fs.length;
+    fs.splice(outsideLines(fs, qi), 0, ...fields);
+    for (const f of m.auto) autoKey.add(fields.find(x => x.id === f.id) ?? f);
+    sel = { si, id: fields[0]?.id };
+  }, false, true);
+  const id = sel?.id;
+  if (id) { said(id); focusLabel(); }
 }
 /** The "Soft-cards blocks" group of the Add panel: the text boxes the blocks read, then one tile per block. */
 function softBlocks(): HTMLElement[] {

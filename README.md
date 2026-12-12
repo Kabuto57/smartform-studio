@@ -509,7 +509,9 @@ A change that intends to alter a form's output must update its golden file in th
 
 ## Soft-cards blocks (Add panel, group "Soft-cards blocks")
 
-Building blocks to make the compact soft-cards LC from a blank page, on a form placed by hand (logic in `src/blocks.ts`; the Add panel and the drop hook are in `src/editor.ts`). Pick **Blank soft-cards form** in the form picker for the starting page (compact design's profile, header, small Check / Reset buttons, Date box, QR block on page 2).
+Building blocks to make the compact soft-cards LC from a blank page. They work on both form types: on a form placed by hand (logic in `src/blocks.ts`; the Add panel and the drop hook are in `src/editor.ts`). Pick **Blank soft-cards form** in the form picker for the starting page (compact design's profile, header, small Check / Reset buttons, Date box, QR block on page 2).
+
+On a **flowing** form (e.g. the Validation test form) the same questions, kinds and rules are made but positions come from the layout (`blocks.flowing` drops `at`, `spots`, the line look and the printed card texts). A card tile adds a new section after the selected one (Half card = 6 of 12 columns, Full card = 12; the title is the section title). Any other tile puts its questions into the selected section, after the selected question (a drop: the section under the pointer, after the question above it), else at the end of the last section on the page in view, and selects the first new question. A box with no printed label (sentence boxes, the document row's tick box) takes its Check-form name as its label; Declaration + signature becomes a Signature section (the declaration as its note).
 
 Each tile works by click (placed where you are, like an added question) and by drag (placed at the drop point; the card under the pointer takes it, else a card is made around it). Type a label in the box above the tiles first if you like ("Mandatory" ticks it as required; for strips and the document row, `Label: option, option` sets the options).
 
