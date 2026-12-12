@@ -194,6 +194,7 @@ export interface Profile {
   boxRadius?: number; boxBorder?: string; boxBorderW?: number; boxFill?: string; boxHeight?: number;  // answer boxes: corner radius, border colour and width, fill, height (0 = by the answer text). A radius above 0 makes the box ONE rounded entity (a hand-placed form: only when it has a `profile`)
   boxRule?: string;      // the light rules inside a rounded box of several lines
   headBold?: boolean; labelColor?: string; labelBeside?: boolean;                                       // typography: heading weight, label colour, label beside its box (else above it)
+  textSize?: number;     // a question's own answer text size (6..36; only a question's `look` sets it)
   tickSize?: number; tickBorder?: string;                                                              // tick boxes and pick-ones: size and border colour
 }
 /** A whole form. */

@@ -208,6 +208,8 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     const l: Look = need(q) && isBlank(answers[q.id]) ? { border: RED, bw: 1.25, bg: pf.boxFill, ...rr } : { border: edge, bw: pf.boxBorderW, bg: pf.boxFill, ...rr }; // a blank mandatory box is red (a copied form too: no wait for Check form)
     return activeRules(q).length ? (isActive(q, answers) || !(["text", "long", "date", "select"].includes(q.kind)) ? { ...l, bg: null } : need(q) && isBlank(answers[q.id]) ? { ...l, bg: OFF_FILL } : { border: OFF_LINE, bw: 0.75, bg: OFF_FILL, ...rr }) : l;
   };
+  /** The answer text size of a question: its own `look.textSize`, else the form's. */
+  const txtOf = (q: Field) => styleProfile(form, secOfQ.get(q), q).textSize ?? TEXT;
   const tickW = (f: PdfField, x: number, y: number, look: Look) => addWidget(f, x - TD, y - TD, TK, TK, look);
 
   /** A rounded answer box is ONE thing made from the question's look: a static rounded page shape (fill, border) with its inner rules, under a transparent field, and the red outline `<id>__ring` over it
@@ -231,17 +233,17 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     if (q.kind === "select") {
       const choices = choicesOf(q, answers); // a cascading drop-down: the list for the parent's answer (its own options when there is none)
       const value = str && choices.includes(str) ? safe(str) : null;
-      addWidget(addField(q.id, "choice", { tooltip: q.label, required: always(q) && !ringed(form, q), options: choices.map(safe), value, size: TEXT }), x, y, w, h, isFixed(form) ? { ...look, arrow: true } : look); // (a copied form's drop-down draws its arrow itself: a viewer that only draws appearances shows a drop-down)
+      addWidget(addField(q.id, "choice", { tooltip: q.label, required: always(q) && !ringed(form, q), options: choices.map(safe), value, size: txtOf(q) }), x, y, w, h, isFixed(form) ? { ...look, arrow: true } : look); // (a copied form's drop-down draws its arrow itself: a viewer that only draws appearances shows a drop-down)
     } else if (q.kind === "date") {
       // a drop-down of real dates ("id__list"), and a calendar box under it shown by Acrobat's JavaScript
-      addWidget(addField(`${q.id}__list`, "choice", { tooltip: safe(q.label), value: str || null, size: TEXT }), x, y, w, h, look);
-      addWidget(addField(q.id, "text", { tooltip: `${safe(q.label)} (DD/MM/YYYY)`, value: str, size: TEXT, format: "date", ...(q.dateShow ? { shown: dateWords(str) } : {}) }), x, y, w, h, { hidden: true, ...(isFixed(form) ? { flags: 34 } : {}), ...look }); // (a copied form: the calendar box is Hidden + NoView until the script shows it)
+      addWidget(addField(`${q.id}__list`, "choice", { tooltip: safe(q.label), value: str || null, size: txtOf(q) }), x, y, w, h, look);
+      addWidget(addField(q.id, "text", { tooltip: `${safe(q.label)} (DD/MM/YYYY)`, value: str, size: txtOf(q), format: "date", ...(q.dateShow ? { shown: dateWords(str) } : {}) }), x, y, w, h, { hidden: true, ...(isFixed(form) ? { flags: 34 } : {}), ...look }); // (a copied form: the calendar box is Hidden + NoView until the script shows it)
     } else {
       const value = str ? safe(str).slice(0, q.max || undefined) : "";
       const room = w - 6, oneLine = q.kind === "text" ? safe(str).replace(/\n/g, " ") : "";
       addWidget(addField(q.id, "text", {
         tooltip: q.label, required: always(q) && !ringed(form, q), multiline: q.kind === "long", max: q.max, value, format: q.format, readOnly: !!q.words?.length,
-        size: Math.min(TEXT, oneLine ? (TEXT * room) / Math.max(room, width(oneLine, TEXT)) : TEXT),
+        size: Math.min(txtOf(q), oneLine ? (txtOf(q) * room) / Math.max(room, width(oneLine, txtOf(q))) : txtOf(q)),
         shrink: q.kind === "text" && room < width("N".repeat(q.max || 35), TEXT),
       }), x, y, w, h, look);
     }
@@ -291,12 +293,12 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
   }
   const itStar = (it: It) => (it.items ?? [it.q]).some(starred);
   const itNeed = (it: It) => (it.items ?? [it.q]).some(need);
-  const boxH = (it: It) => (it.items ? it.items.length * BOX : it.q.kind === "long" ? it.q.height || (it.q.required ? 40 : 32) : BOX);
+  const boxH = (it: It) => (it.items ? it.items.length * BOX : it.q.kind === "long" ? it.q.height || (it.q.required ? 40 : 32) : Math.max(BOX, txtOf(it.q) + 4.5));
   const fullCol = (W - 2 * M - 2 * PAD - 11 * COLUMN_GAP) / 12;
   const capBox = (q: Field, w: number) => (q.box && q.box < 12 && ["text", "long", "date", "select"].includes(q.kind) ? Math.min(w, q.box * fullCol + (q.box - 1) * COLUMN_GAP) : w);
   const cellLines = (it: It, w: number) => labelLines(itLabel(it), itStar(it), w);
   /** The room a cell's one-line label takes when the profile puts labels beside their boxes (0 = above, as always: a long label, a paragraph, a group). */
-  const sideOf = (it: It, w: number) => { const ls = P0.labelBeside && !it.items && ["text", "date", "select"].includes(it.q.kind) ? cellLines(it, w) : []; const lw = ls.length === 1 ? width(ls[0], LABEL) + (itStar(it) ? 7 : 0) + 4 : 0; return lw <= 0.45 * w ? lw : 0; };
+  const sideOf = (it: It, w: number) => { const ls = PF(undefined, it.q).labelBeside && !it.items && ["text", "date", "select"].includes(it.q.kind) ? cellLines(it, w) : []; const lw = ls.length === 1 ? width(ls[0], LABEL) + (itStar(it) ? 7 : 0) + 4 : 0; return lw <= 0.45 * w ? lw : 0; };
   function drawCell(it: It, x: number, y: number, w: number, lines: string[], lh: number, side = 0) {
     const h = boxH(it), by = y - lh - h, lc = PF(undefined, it.q).labelColor;
     if (side) { // the label beside its box (the profile's label placement): one line, level with the box, the box after it
@@ -1028,6 +1030,8 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
       const l = lookOf(q);
       if (boxLook(form, q)) return { bw: 0, bg: null }; // a rounded box: the page draws it (softBox below), the field is transparent
       if (boxLook(form, q, true)) return lookOf(q); // (a row that can be hidden: the field's own rounded box)
+      const own = tidyProfile(q.look); // a question's own fill / border colour / thickness (never over the red of a blank mandatory box or the grey of a locked one)
+      if ((own.boxFill || own.boxBorder || own.boxBorderW !== undefined) && l.border !== RED && l.border !== OFF_LINE && l.bg !== OFF_FILL) return { border: hexRGB(own.boxBorder) ?? INK, bw: own.boxBorderW ?? 0.75, bg: hexRGB(own.boxFill) ?? WHITE };
       if ((form.ring?.r ?? 0) > 0 && q.line) return { bw: 0, bg: null }; // `ring`: the answer boxes are drawn by the page (a rounded white box), so a box has no border of its own, not even an underline, and the red outline is the ring below
       if (ringed(form, q)) return { bw: 0, bg: l.bg === OFF_FILL ? OLD_GREY : TINT_BLUE };
       if (q.line) return l.border === RED ? { ...l, bw: 0.75, bg: null } : { border: INK, bw: 0.5, bg: null, under: true }; // an underlined box: a line to write on (the box's own border, so it hides and moves with it), no tint, locked or not
@@ -1131,7 +1135,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
           if (g && q.row && q.id === rowId(g.cols[0].id, q.row) && g.max > g.min) { if (q.row === g.max) repeatBtn(g, 0, x + g.bx, by - ADD_H, ADD_W, ADD_H - 2); if (q.row > g.min) repeatBtn(g, q.row, x + g.bx, by, REM_W, bh); } // ("+ Add row" under the last row, "-" at the start of each row past the least)
           if (q.kind === "select") { // the chosen words must fit the box (less the arrow): a smaller font for a long list
             const widest = Math.max(1, ...(q.options ?? []).map(o => width(safe(o), 7)));
-            out.fields[out.fields.length - 1].size = Math.max(5, Math.min(TEXT, (7 * (bw - 14)) / widest));
+            out.fields[out.fields.length - 1].size = Math.max(5, Math.min(txtOf(q), (7 * (bw - 14)) / widest));
           }
           bottom = by;
         }
@@ -1335,13 +1339,13 @@ export const PRESETS: Record<PresetName, Profile> = {
   soft: { secRadius: 6, secFill: "#f4f5f7", secBorder: "#d6d9df", secBorderW: 0.5, secShadow: true, boxRadius: 3, boxBorder: "#aeb5c2", boxBorderW: 0.75, boxFill: "#ffffff", boxHeight: 15, tickBorder: "#8791a3", boxRule: "#e3e5e8", secCard: true },
 };
 export const PRESET_NAMES: Record<PresetName, string> = { classic: "Classic grid", soft: "Soft cards" };
-export const PROFILE_RANGE = { secRadius: [0, 16], secBorderW: [0, 3], boxRadius: [0, 8], boxBorderW: [0.25, 3], boxHeight: [0, 40], tickSize: [6, 10] } as const;
+export const PROFILE_RANGE = { secRadius: [0, 16], secBorderW: [0, 3], boxRadius: [0, 8], boxBorderW: [0.25, 3], boxHeight: [0, 40], tickSize: [6, 10], textSize: [6, 36] } as const;
 export const PROFILE_COLORS = ["secFill", "secBorder", "boxBorder", "boxFill", "boxRule", "labelColor", "tickBorder"] as const;
 export const PROFILE_FLAGS = ["secShadow", "secCard", "headBold", "labelBeside"] as const;
-/** The keys a section's `look` and a question's `look` may set (the rest change the layout, so only the form's profile has them). */
+/** The keys a section's `look` and a question's `look` may set (the rest change the layout, so only the form's profile has them; a question's own labelBeside moves only its own label). */
 export const PROFILE_SCOPE = {
   section: ["secRadius", "secFill", "secBorder", "secBorderW", "secShadow", "secCard", "boxRadius", "boxBorder", "boxBorderW", "boxFill", "boxRule", "labelColor", "tickBorder"],
-  question: ["boxRadius", "boxBorder", "boxBorderW", "boxFill", "boxRule", "labelColor", "tickBorder"],
+  question: ["boxRadius", "boxBorder", "boxBorderW", "boxFill", "boxRule", "labelColor", "tickBorder", "textSize", "labelBeside"],
 } as const;
 export const PROFILE_CLASSIC = resolveProfile([]);
 const PROFILE_KEYS = [...Object.keys(PROFILE_RANGE), ...PROFILE_COLORS, ...PROFILE_FLAGS];
@@ -1364,7 +1368,7 @@ function resolveProfile(layers: unknown[]) {
   const card = p.secCard, secRadius = card === false ? 0 : p.secRadius ?? (card ? 8 : 0), secFill = card === false ? undefined : hexRGB(p.secFill) ?? (card ? CARD_FILL : undefined);
   return { secRadius, secFill, secBorder: hexRGB(p.secBorder), secBorderW: p.secBorderW ?? 0.75, secShadow: card === false ? false : p.secShadow ?? false, secCard: secRadius > 0 || !!secFill,
     boxRadius: p.boxRadius ?? 0, boxBorder, boxBorderW: p.boxBorderW ?? 0.75, boxFill: hexRGB(p.boxFill) ?? WHITE, boxHeight: p.boxHeight ?? 0, boxRule: hexRGB(p.boxRule) ?? BOX_RULE,
-    headBold: p.headBold ?? true, labelColor: hexRGB(p.labelColor), labelBeside: p.labelBeside ?? false, tickSize: p.tickSize ?? 8, tickBorder: hexRGB(p.tickBorder) ?? boxBorder };
+    headBold: p.headBold ?? true, labelColor: hexRGB(p.labelColor), labelBeside: p.labelBeside ?? false, textSize: p.textSize, tickSize: p.tickSize ?? 8, tickBorder: hexRGB(p.tickBorder) ?? boxBorder };
 }
 /** The look of a form's sections and questions with the tokens filled in: the preset, the form's own keys, then the section's and the question's overrides. */
 export function styleProfile(form: Template, s?: Section, q?: Field) {

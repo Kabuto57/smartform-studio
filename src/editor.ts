@@ -2589,7 +2589,7 @@ function editLabel(id: string) {
   const lines = first ? shapes.filter(x => x.x === first.x && x.y <= first.y && (first.y - x.y) % 9 === 0 && x.y > q.y).length : 0;
   inlineEdit(ov, { x: first && lines > 1 ? first.x : q.x, top: q.y + q.h, right: q.x + q.w, ...(first && lines > 1 && { fixed: { size: styleOf(t()).label, bold: false, base: H - first.y, lines, lead: 9 } }) }, label, v => setLabel(id, v));
 }
-const labelAtOf = (f: Field) => (f.at?.below ? "below" : f.at?.after ? "right" : f.at?.above ? "above" : f.at?.lab || f.at?.left ? "left" : "auto");
+const labelAtOf = (f: Field) => (!isFixed(t()) ? (styleProfile(t(), locate(t(), f.id) && t().sections[locate(t(), f.id)!.si], f).labelBeside ? "left" : "above") : f.at?.below ? "below" : f.at?.after ? "right" : f.at?.above ? "above" : f.at?.lab || f.at?.left ? "left" : "auto");
 const SPOT_LABEL = ["lab", "after", "below", "above", "left"] as const;
 /** Show label off: the words go (the exact wording and the spot's label flags are kept in `was`; `ask` keeps the name for Check form and the QR code), and the box takes the room. */
 function hideWords(f: Field) {
@@ -3239,7 +3239,7 @@ function styleGroup(si?: number): Node {
 type ProfTarget = { scope: "form"; o: Template } | { scope: "section"; o: Section } | { scope: "question"; o: Field; s?: Section };
 const PROFILE_PARTS: [string, [string, "n" | "c" | "f", string][]][] = [
   ["Section container", [["secFill", "c", "Fill"], ["secBorder", "c", "Border colour"], ["secBorderW", "n", "Border width (pt)"], ["secRadius", "n", "Corner radius (pt)"], ["secShadow", "f", "Soft shadow"], ["secCard", "f", "Card (rounded light container drawn from the section's frame)"]]],
-  ["Answer boxes", [["boxFill", "c", "Fill"], ["boxBorder", "c", "Border colour"], ["boxBorderW", "n", "Border thickness (pt)"], ["boxRadius", "n", "Corner radius (pt)"], ["boxHeight", "n", "Height (pt, 0 = by the text)"], ["boxRule", "c", "Inner rules (lines of one box)"]]],
+  ["Answer boxes", [["boxFill", "c", "Fill"], ["boxBorder", "c", "Border colour"], ["boxBorderW", "n", "Border thickness (pt)"], ["boxRadius", "n", "Corner radius (pt)"], ["boxHeight", "n", "Height (pt, 0 = by the text)"], ["textSize", "n", "Font size of the answer (pt)"], ["boxRule", "c", "Inner rules (lines of one box)"]]],
   ["Typography", [["headBold", "f", "Section heading bold"], ["labelBeside", "f", "Label beside its box (not above)"], ["labelColor", "c", "Label colour"]]],
   ["Tick boxes and pick-ones", [["tickSize", "n", "Size (pt)"], ["tickBorder", "c", "Border colour"]]],
 ];
@@ -3253,7 +3253,7 @@ function setProfile(g: ProfTarget, key: string, value: unknown) {
   const r = readProfile(merged, g.scope);
   profileNote = r.notes.join(" ") || undefined;
   if (JSON.stringify(r.profile ?? {}) === JSON.stringify(cur)) { refreshPanel(); return; }
-  edit(() => { const o = g.o as { profile?: unknown; look?: unknown }, k = g.scope === "form" ? "profile" : "look"; if (r.profile) o[k] = r.profile; else delete o[k]; });
+  edit(() => { const o = g.o as { profile?: unknown; look?: unknown }, k = g.scope === "form" ? "profile" : "look"; if (r.profile) o[k] = r.profile; else delete o[k]; if (g.scope === "question" && key === "boxRadius" && typeof value === "number" && value > 0 && isFixed(t()) && !t().profile) t().profile = { boxRadius: 0 }; }); // (a hand-placed form opts in to rounded boxes by having a profile)
 }
 function profileField(g: ProfTarget, key: string, kind: "n" | "c" | "f", label: string) {
   const own = ownLook(g)?.[key], sec = g.scope === "section" ? g.o : g.scope === "question" ? g.s : undefined, ques = g.scope === "question" ? g.o : undefined;
@@ -3274,7 +3274,7 @@ function profileField(g: ProfTarget, key: string, kind: "n" | "c" | "f", label: 
 function profileGroup(g: ProfTarget): Node {
   const allowed = g.scope === "form" ? undefined : (PROFILE_SCOPE[g.scope] as readonly string[]), lock = off("style"), own = ownLook(g);
   const inColours = (k: string) => g.scope === "section" && cardColours(g.o) && (k === "secFill" || k === "secBorder"); // (a card's fill and border are in the section's Colours: not asked twice)
-  const parts = PROFILE_PARTS.map(([title, keys]) => ({ title, keys: keys.filter(([k]) => (!allowed || allowed.includes(k)) && !inColours(k)) })).filter(p => p.keys.length);
+  const parts = PROFILE_PARTS.map(([title, keys]) => ({ title, keys: keys.filter(([k]) => (!allowed || allowed.includes(k)) && !inColours(k) && !(g.scope === "form" && k === "textSize") /* (the form's is in Style) */ && !(g.scope === "question" && k === "labelBeside") /* (the question's is its Label placement) */) })).filter(p => p.keys.length);
   const preset = (g.scope === "form" ? g.o.profile?.preset : undefined) ?? "classic";
   const boxed = g.scope === "question" && ["text", "long", "date", "select"].includes(g.o.kind), eff = g.scope === "question" ? styleProfile(t(), g.s, g.o) : undefined;
   const rounded = boxed ? tickBox("Rounded box (the box and its field are one thing: they move, resize, copy and delete together)", (eff?.boxRadius ?? 0) > 0, v => { if (v && isFixed(t()) && !t().profile) edit(() => { t().profile = { boxRadius: 0 }; }); /* a hand-placed form opts in to rounded boxes by having a profile */ setProfile(g, "boxRadius", v ? (eff && eff.boxRadius > 0 ? eff.boxRadius : 3) : 0); }, undefined, lock) : undefined;
@@ -3410,23 +3410,90 @@ function sectionPanel(s: Section, si: number): Node[] {
   ];
 }
 
+// ---- Label placement (Left | Top | None) and the text input's Type: one choice each over the settings that were there before (the spot's label flags, `look.labelBeside`, `was`/`ask`; kind, `lines`, `format`, `currency`)
+const placeOf = (f: Field) => { const a = labelAtOf(f); return !f.label.trim() ? "none" : a === "above" ? "top" : a; };
+/** The choices: a hand-placed form's own Auto / Right / Below show too while a question has one (so nothing is lost); a flowing form's paragraph and the pick-ones have no "Left". */
+function labelPlaces(f: Field): [string, string][] {
+  if (f.kind === "radio" || f.kind === "checks") return [["Shown", "top"], ["None", "none"]];
+  const own = placeOf(f), extra = (["auto", "right", "below"] as const).filter(k => k === own).map((k): [string, string] => [k[0].toUpperCase() + k.slice(1), k]);
+  return [...(isFixed(t()) || f.kind !== "long" ? [["Left", "left"] as [string, string]] : []), ["Top", "top"], ...extra, ["None", "none"]];
+}
+function setPlace(f: Field, v: string) {
+  if (v === "none") return hideWords(f);
+  if (!f.label.trim()) showWords(f);
+  if (f.kind === "radio" || f.kind === "checks") return;
+  if (!isFixed(t())) { // flowing: this question's own `look.labelBeside` (dropped when it says what the form's profile does)
+    const sec = t().sections[locate(t(), f.id)!.si], dflt = styleProfile(t(), sec).labelBeside, look = { ...f.look };
+    if ((v === "left") === dflt) delete look.labelBeside; else look.labelBeside = v === "left";
+    if (Object.keys(look).length) f.look = look; else delete f.look;
+    return;
+  }
+  const at = f.at;
+  if (!at) return;
+  delete at.above; delete at.after; delete at.below; // an imported numeric `lab` (the old form's label room) is kept for Left and Right; Auto drops it
+  if (v === "auto" || v === "top" || v === "below") { delete at.lab; delete at.left; }
+  if (v === "top") at.above = true; else if (v === "below") at.below = true;
+  else if (v === "left" || v === "right") { if (!at.lab) at.left = true; if (v === "right") at.after = true; } // the room is worked out when drawn (layout.ts), so it follows the wording and a * for mandatory
+}
+
+type InType = "text" | "stack" | "number" | "amount" | "long";
+const IN_TYPES: [string, InType][] = [["Standard text", "text"], ["Stacked SWIFT lines", "stack"], ["Whole number", "number"], ["Currency amount", "amount"], ["Paragraph", "long"]];
+const STACK_MAX = 4;
+const typeOf = (f: Field): InType => { const fields = t().sections[locate(t(), f.id)!.si].fields; return f.kind === "long" ? "long" : validLines(fields, fields.indexOf(f)).length ? "stack" : f.currency !== undefined || f.format === "amount" ? "amount" : f.format === "number" ? "number" : "text"; };
+/** The form's questions an amount can take its decimals from (a currency drop-down, as in Rules & checks). */
+const currencyQs = (f: Field) => allFields(t()).filter(q => q !== f && (q.kind === "select" || q.kind === "radio" || q.kind === "text") && (/currenc/i.test(`${q.id} ${q.label}`) || (q.options ?? []).includes("USD")));
+/** Changes what a text box takes. The key, wording, required and the rules that still apply stay; what no longer applies is listed and goes only after the person agrees. */
+function changeType(f: Field, to: InType, o: { lines?: number; cur?: string | null } = {}) {
+  const fields = t().sections[locate(t(), f.id)!.si].fields, i = fields.indexOf(f), from = typeOf(f), keep = to === "stack" ? o.lines ?? 2 : 1, have = validLines(fields, i), lost: string[] = [];
+  const mine = from === "number" || from === "amount" ? f.format : undefined; // (the format the old type set itself is not a loss)
+  if (f.format && f.format !== mine && (to === "long" || to === "number" || to === "amount")) lost.push(`the "${f.format}" answer format`);
+  if (to === "long") { if (f.with) lost.push("the shared limit"); if (f.needs) lost.push("\"answer another first\""); }
+  if (keep - 1 < have.length) {
+    const gone = have.slice(keep - 1), typed = gone.filter(id => { const v = host.values()[id]; return v !== undefined && v !== "" && v !== false; });
+    lost.push(`line${gone.length > 1 ? "s" : ""} ${gone.map(id => fields.findIndex(q => q.id === id) - i + 1).join(", ")} (${gone.join(", ")})`);
+    if (typed.length) lost.push(`the answer${typed.length > 1 ? "s" : ""} typed in ${typed.join(", ")}`);
+    lost.push(...lineLoss(t(), f.id));
+  }
+  if (lost.length && !confirm(`Changing to ${IN_TYPES.find(x => x[1] === to)![0]} removes:\n- ${lost.join("\n- ")}\nContinue?`)) { refreshPanel(); return; }
+  edit(g => {
+    if (keep - 1 < have.length) setLineCount(g, f.id, keep, growSection);
+    f.kind = to === "long" ? "long" : "text";
+    if (mine) delete f.format; // number, amount: the type's own settings go; any other format stays unless the new type cannot have it (listed above)
+    delete f.currency; delete f.decimals;
+    if (to === "long") { delete f.format; delete f.with; delete f.total; delete f.needs; }
+    if (to === "number") f.format = "number";
+    if (to === "amount") { f.format = "amount"; const c = o.cur === undefined ? currencyQs(f)[0]?.id : o.cur; if (c) f.currency = c; else f.decimals = 2; }
+    if (to === "stack") { f.swiftSet = true; f.max ??= 35; setLineCount(g, f.id, keep, growSection); }
+    if (sel?.id && !locate(g, sel.id)) sel = { si: sel.si };
+  });
+}
+/** The "Type" of a text box or paragraph: Standard text, Stacked SWIFT lines (2 to 4, each its own answer: name, name_2, ...), Whole number, Currency amount, Paragraph. */
+function typeControl(f: Field): Node | "" {
+  if (f.kind !== "text" && f.kind !== "long") return "";
+  const fields = t().sections[locate(t(), f.id)!.si].fields;
+  if (leadOf(fields, f.id) !== fields.indexOf(f)) return ""; // a later line of a box: its box's first question has the type
+  const cur = typeOf(f), lock = off("question-type", qTarget(f.id)), n = 1 + validLines(fields, fields.indexOf(f)).length;
+  const pick = h("select", { id: "cvType", "aria-label": "Type", disabled: lock, ...(lock ? { title: whyNot() } : {}), onchange: (e: Event) => changeType(f, (e.target as HTMLSelectElement).value as InType) },
+    ...IN_TYPES.map(([name, v]) => h("option", { value: v, selected: v === cur }, name)));
+  const lines = cur === "stack" ? h("label", { className: "cv-field" }, h("span", {}, "Lines"),
+    h("select", { id: "cvTypeLines", "aria-label": "Lines in the box", disabled: lock, onchange: (e: Event) => { const v = Number((e.target as HTMLSelectElement).value); changeType(f, v === 1 ? "text" : "stack", { lines: v }); } },
+      ...Array.from({ length: Math.max(STACK_MAX, n) }, (_, k) => h("option", { value: String(k + 1), selected: k + 1 === n }, k ? `${k + 1} lines` : "1 line (plain text)")))) : "";
+  const cs = cur === "amount" ? currencyQs(f) : [], link = cur === "amount" ? h("label", { className: "cv-field" }, h("span", {}, "Decimals follow"),
+    h("select", { id: "cvTypeCurrency", "aria-label": "Currency question", disabled: lock, onchange: (e: Event) => { const v = (e.target as HTMLSelectElement).value; edit(() => { if (v) { f.currency = v; delete f.decimals; } else { delete f.currency; f.decimals = 2; } }); } },
+      h("option", { value: "", selected: f.currency === undefined }, "Fixed: 2 decimals"), ...cs.map(q => h("option", { value: q.id, selected: f.currency === q.id }, q.label || q.id)),
+      ...(f.currency !== undefined && !cs.some(q => q.id === f.currency) ? [h("option", { value: f.currency, selected: true }, f.currency)] : []))) : "";
+  return h("div", {}, h("label", { className: "cv-field" }, h("span", {}, "Type"), pick), lines, link,
+    h("small", {}, "Stacked lines are separate answers (name, name_2, ...) in one box. A number takes digits only; an amount follows its currency's decimals. The key and wording stay."));
+}
 function questionPanel(f: Field): Node[] {
   const cv = host.country?.();
   const at = locate(t(), f.id)!, g = gridOf(f), row = laid?.rows.find(r => r.ids.includes(g.id));
   const autoCols = row?.cols[row.ids.indexOf(g.id)], of = row?.of ?? 12, n = autoCols ?? of;
   const page = laid?.questions.find(q => q.id === f.id)?.page;
   const free = !isLocked({ si: at.si, id: f.id });
-  const showLabel = f.kind === "check" ? "" : h("div", { id: "cvShowLabel" }, tickBox("Show label", !!f.label.trim(), on => edit(() => { if (on) showWords(f); else hideWords(f); }),
-    "Untick to hide the words on the form. The question is still checked."));
-  const LABEL_AT: [string, string][] = [["Auto", "auto"], ["Above", "above"], ["Left", "left"], ["Right", "right"], ["Below", "below"]];
-  const labelAt = !isFixed(t()) || !["text", "date", "select", "long"].includes(f.kind) ? "" : h("div", { id: "cvLabelAt", hidden: !f.label.trim() }, segmented("Label position", LABEL_AT, labelAtOf(f), v => edit(() => {
-    const at = f.at;
-    if (!at) return;
-    delete at.above; delete at.after; delete at.below; // an imported numeric `lab` (the old form's label room) is kept for Left and Right; Auto drops it
-    if (v === "auto" || v === "above" || v === "below") { delete at.lab; delete at.left; }
-    if (v === "above") at.above = true; else if (v === "below") at.below = true;
-    else if (v === "left" || v === "right") { if (!at.lab) at.left = true; if (v === "right") at.after = true; } // the room is worked out when drawn (layout.ts), so it follows the wording and a * for mandatory
-  }), "Auto puts the words beside the box if they fit, otherwise above it. Left and Right force the side; Below puts them under the box.", off("beside")));
+  const places = labelPlaces(f), place = () => placeOf(f);
+  const labelPlace = f.kind === "check" || !places.length ? "" : h("div", { id: "cvLabelPlace" }, segmented("Label placement", places, place(), v => edit(() => setPlace(f, v)),
+    "Left puts the words beside the box, Top above it. None hides the words on the form; the question keeps its name for Check form, Fill and the QR code.", v => (v === "none" ? false : off("beside"))));
   const kids = hasOptions(f.kind) ? allFields(t()).filter(q => q.optionsBy?.field === f.id) : [];
   const opts = kids.length ? parentOptions(f, kids) : hasOptions(f.kind) ? textBox("Options, one per line", (f.options ?? []).join("\n"), v => { f.options = v.split("\n").map(o => o.trim()).filter(Boolean); }, { long: true }) : "";
   const answerType = h("label", { className: "cv-field" }, h("span", {}, "Answer type"),
@@ -3443,14 +3510,10 @@ function questionPanel(f: Field): Node[] {
     group("Basics",
       keyBox(f),
       textBox("Wording", f.label, v => {
-        const flip = !v !== !f.label.trim(); // emptied, or typed again: the tick and the position control change with it
+        const flip = !v !== !f.label.trim(); // emptied, or typed again: the placement control changes with it
         if (!v) hideWords(f); else if (f.was) showWords(f, v);
         f.label = v;
-        if (flip) { // the tick and the position control follow in place (no redraw: the typing, undo step and caret stay)
-          const tick = document.querySelector<HTMLInputElement>("#cvShowLabel input"), pos = document.getElementById("cvLabelAt");
-          if (tick) tick.checked = !!v.trim();
-          if (pos) { pos.hidden = !v.trim(); pos.querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-checked", String(LABEL_AT[i][1] === labelAtOf(f)))); }
-        }
+        if (flip) document.querySelectorAll("#cvLabelPlace button").forEach((b, i) => b.setAttribute("aria-checked", String(places[i]?.[1] === place()))); // (in place: no redraw, so the typing, undo step and caret stay)
         const name = document.querySelector(".cv-ih .cv-it"); // the header card follows the typing
         if (name) name.textContent = v || "(no wording)";
         if (!autoKey.has(f)) return;
@@ -3460,13 +3523,14 @@ function questionPanel(f: Field): Node[] {
         if (key) key.value = f.id;
       }, { long: f.label.length > 60, id: "cvLabel" }),
       answerType,
+      typeControl(f),
       opts,
       f.kind === "select" ? h("div", { className: "cv-inline" }, h("small", {}, "Fill with:"),
         ...Object.keys(LISTS).map(n => h("button", { type: "button", className: "cv-small", onclick: () => edit(() => { f.options = [...LISTS[n as keyof typeof LISTS]]; }) }, LIST_NAMES[n] ?? n))) : "",
       (f.kind === "select" || f.kind === "radio") && f.options?.length ? h("button", { type: "button", className: "cv-small", id: "cvAddChild", onclick: () => addChild(f) }, "+ Add a drop-down that depends on this") : "",
     ),
     ...(f.kind === "text" ? [linesGroup(f)] : []),
-    ...(showLabel || labelAt ? [group("Label", showLabel, labelAt)] : []),
+    ...(labelPlace ? [group("Label", labelPlace)] : []),
     profileGroup({ scope: "question", o: f, s: t().sections.find(x => x.fields.includes(f)) }),
     isFixed(t()) ? placeGroup("Size and place", "Sizes are in points (1 pt ≈ 0.35 mm), counted from the top left. You can also drag it on the page.") : group("Size and place",
       h("p", { className: "cv-lead" }, "You can also drag it on the page. Sizes are in points (1 pt ≈ 0.35 mm)."),
