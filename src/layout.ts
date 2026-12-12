@@ -285,7 +285,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     return { h: HEAD_H + g.max * ROW_H + ADD_H, sep: "light", paint: (x, y) => {
       g.cols.forEach((c, i) => drawLabel(labelLines(c.label, !!(c.required || c.requiredIf?.length), cw).slice(0, 1), x + xs[i], y - 1, !!(c.required || c.requiredIf?.length), PF(s, c).labelColor));
       cells.forEach((q, k) => { const r = Math.floor(k / nc), by = y - HEAD_H - r * ROW_H - BOX; placeBox(q, x + xs[k % nc], by, cw, BOX, { ...lookOf(q), ...hideFlags(q) }); });
-      g.cols.forEach((c, i) => reg(c.id, x + xs[i], y - HEAD_H - ROW_H + 2, cw, HEAD_H + ROW_H - 2)); // the editor's hit box: the column's header and its row 1 (id = the column's id); rows 2.. are generated copies and stay unregistered
+      g.cols.forEach((c, i) => reg(c.id, x + xs[i], y - HEAD_H - BOX - 2, cw, HEAD_H + BOX + 2)); // the editor's hit box: the column's header and its row 1 (id = the column's id); rows 2.. are generated copies and stay unregistered
       repeatBits(g, x, y, w, BOX);
     } };
   }
@@ -1204,7 +1204,7 @@ export function noteLines(f: FixedFrame, note: string): string[] {
 }
 export const isFixed = (form: Template) => form.sections.length > 0 && form.sections.every(s => !!s.frame);
 /** A mandatory text, long, date or drop-down question of a fixed copy that has `ring`: its red outline is the rounded read-only box "<id>__ring" (drawFixed; the script shows and hides it), not the box's own red border. */
-export const ringed = (form: Template, q: Field) => !(q.row && q.showIf?.length) && (!!boxLook(form, q) || ((form.ring?.r ?? 0) > 0 && isFixed(form))) && !!(q.required || q.requiredIf?.length) && ["text", "long", "date", "select"].includes(q.kind);
+export const ringed = (form: Template, q: Field) => !q.row && (!!boxLook(form, q) || ((form.ring?.r ?? 0) > 0 && isFixed(form))) && !!(q.required || q.requiredIf?.length) && ["text", "long", "date", "select"].includes(q.kind);
 
 /** The points a hand-placed form's rounded box grows out of its field on each side (so the field sits inside the box and Acrobat's own highlight of it stays inside the rounded shape). */
 export const BOX_PAD_X = 3, BOX_PAD_Y = 0.75;
@@ -1212,7 +1212,7 @@ export const BOX_PAD_X = 3, BOX_PAD_Y = 0.75;
  *  when it has a `profile` (it opts in; every other form draws as before). Only text, paragraph, date and drop-down boxes. */
 export function boxLook(form: Template, q: Field, rows = false) {
   if (!["text", "long", "date", "select"].includes(q.kind) || (isFixed(form) && !form.profile)) return undefined;
-  if (!rows && q.row && q.showIf?.length) return undefined; // a row of a repeating line that can be hidden has no static page shape (that would stay when the row is hidden): its field draws the rounded box itself
+  if (!rows && q.row) return undefined; // a row of a repeating line has no static page shape (that would stay when a row past the first is hidden): its field draws the rounded box itself, and row 1 does the same so the rows are identical
   const pf = styleProfile(form, form.sections.find(s => s.fields.includes(q)), q);
   return pf.boxRadius > 0 ? pf : undefined;
 }

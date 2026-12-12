@@ -8,7 +8,7 @@
 // (the room is made when the rule is saved, rules-ui.ts / editor.ts). A form with no repeating group is returned as it is (same object), so every other form lays out and builds exactly as before.
 import { REPEAT_KINDS, followerIds, type Field, type Repeat, type RepeatOf, type Rule, type Section, type Template, type Values } from "./model";
 
-export const ROW_H = 16, HEAD_H = 13, REM_W = 16, ADD_W = 56, ADD_H = 14, BTN_GAP = 4, ROW_STEP = 14; // geometry shared by the flowed and the hand-placed layout (points); ROW_STEP: a hand-placed row under the one above (a box 10 high and 4 between)
+export const ROW_H = 19, HEAD_H = 13, REM_W = 16, REM_GAP = 6, ADD_W = 56, ADD_H = 14, BTN_GAP = 4, ROW_STEP = 16; // geometry shared by the flowed and the hand-placed layout (points); ROW_STEP: a hand-placed row under the one above (a box 10 high and 6 between)
 export const rowId = (col: string, r: number) => (r === 1 ? col : `${col}_${r}`);
 export const rowsId = (g: Pick<Repeat, "id">) => `${g.id}_rows`;
 export const addName = (g: Pick<Repeat, "id">) => `__add_${g.id}`;
@@ -44,7 +44,7 @@ export function removeRow(g: RepeatOf, values: Values, r: number): boolean {
 
 /** Where the columns sit in a table `w` points wide: x offset and width of each, after the room kept at the left for each row's "-" button (which sits at `bx`; "+ Add row" is under the table at the same edge). */
 export function repeatCols(g: { cols: unknown[] }, w: number) {
-  const lead = REM_W + BTN_GAP, n = g.cols.length, cw = (w - lead - (n - 1) * BTN_GAP) / n;
+  const lead = REM_W + REM_GAP, n = g.cols.length, cw = (w - lead - (n - 1) * BTN_GAP) / n;
   return { xs: g.cols.map((_, i) => lead + i * (cw + BTN_GAP)), cw, bx: 0 };
 }
 
@@ -80,7 +80,7 @@ export function expandRepeat(form: Template): Template {
     const own = s.fields.filter(f => !cols.includes(f));
     let bx = 0, ats = cols.map(c => c.at);
     if (s.frame && cols.every(c => c.at)) { // hand-placed: the "-" buttons sit left of the columns; they all move right if the card has no room there, and the widest right edge gives up what then runs over
-      const inner = s.frame.w - 2, need = REM_W + BTN_GAP, left = Math.min(...cols.map(c => c.at!.x)), move = Math.max(0, need - left);
+      const inner = s.frame.w - 2, need = REM_W + REM_GAP, left = Math.min(...cols.map(c => c.at!.x)), move = Math.max(0, need - left);
       const right = Math.max(...cols.map(c => c.at!.x + c.at!.w)) + move, over = right - inner;
       ats = cols.map(c => ({ ...c.at!, x: c.at!.x + move, w: over > 0 && c.at!.x + move + c.at!.w > right - 0.5 ? Math.max(30, c.at!.w - over) : c.at!.w }));
       bx = left + move - need;
