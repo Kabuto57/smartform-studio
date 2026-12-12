@@ -2057,7 +2057,7 @@ function drawHandles() {
   };
   if (isFixed(t())) { // placed by hand: every side and corner of a paragraph box, a text item or a section; the sides of a one-line question (its height is fixed); the label / box split of a question with its label beside its box
     if (free) {
-      const tall = !f || f.kind === "long", at = (edge: Edge, x: number, y: number, say: string) => { const el = hit(`cv-handle ${edge}`, x, y, 0, 0, { title: say, "aria-label": say }); el.onpointerdown = e => resize(e, el, edge); ov.append(el); };
+      const tall = !f || f.kind === "long" || hasBox(f), at = (edge: Edge, x: number, y: number, say: string) => { const el = hit(`cv-handle ${edge}`, x, y, 0, 0, { title: say, "aria-label": say }); el.onpointerdown = e => resize(e, el, edge); ov.append(el); };
       const mx = box.x + box.w / 2, my = box.y + box.h / 2, r = box.x + box.w, top = box.y + box.h;
       at("w", box.x, my, "Drag the left edge to set the width"); at("e", r, my, "Drag the right edge to set the width");
       if (tall) {
@@ -2347,12 +2347,12 @@ function placed(f: Template, s: NonNullable<Sel>): { o: { x: number; y: number; 
 /** The right / left / top / bottom edge, a corner, or the label's split from the answer box, dragged on a form placed by hand. Writes the frame (points, half-point steps). */
 function fixedResize(e: PointerEvent, el: HTMLElement, edge: Edge) {
   const { box, ov } = selectionBox()!, page = ov.parentElement!, scale = () => page.getBoundingClientRect().width / W;
-  const q = sel!.id ? locate(t(), sel!.id)?.field : undefined, tall = !q || q.kind === "long";
+  const q = sel!.id ? locate(t(), sel!.id)?.field : undefined, sized = !q || hasBox(q), oneLine = !!q && q.kind !== "long" && hasBox(q), cur = q?.at?.h ?? (q?.kind === "long" ? 50 : 10); // sized: has a height of its own; a one-line box is 10 pt unless set, 9 at least (7 pt text + 2)
   const a = edge === "l" && q ? answerRect(q.id, box.page) : undefined; // the answer box beside its label
   const first = a ?? box, ghost = hit("cv-ghostbox", first.x, first.y, first.w, first.h, {}), tag = h("span", { className: "cv-tag" });
   ghost.append(tag);
   ov.append(ghost);
-  const L = edge.includes("w"), R = edge.includes("e"), T = edge.includes("n"), B = edge.includes("s"), MINW = sel!.shape ? 1 : 12, MINH = sel!.shape ? 1 : 8;
+  const L = edge.includes("w"), R = edge.includes("e"), T = edge.includes("n"), B = edge.includes("s"), MINW = sel!.shape ? 1 : 12, MINH = sel!.shape ? 1 : oneLine ? box.h - (cur - 9) : 8;
   let x = box.x, w = box.w, bottom = box.y, hh = box.h, lab = 0;
   const x0 = e.clientX, y0 = e.clientY, card = q ? laid!.sections.find(c => c.si === sel!.si && c.page === box.page) : undefined; // (a question stays inside its card; the card's 12 columns show and snap)
   if (!(edge === "l" && a)) setCols({ page: box.page, card });
@@ -2399,7 +2399,7 @@ function fixedResize(e: PointerEvent, el: HTMLElement, edge: Edge) {
       if (L || R) { o.x = half(o.x + (x - box.x)); o.w = half(rel ? o.w + (w - box.w) : w); }
       if (T || B) {
         const dTop = bottom + hh - (box.y + box.h);
-        if (rel) { o.y = half(o.y - dTop); if (tall) o.h = half((o.h ?? 50) + (hh - box.h)); } else { o.y = half(o.y + dTop); o.h = half(hh); }
+        if (rel) { o.y = half(o.y - dTop); if (sized) o.h = half((o.h ?? cur) + (hh - box.h)); } else { o.y = half(o.y + dTop); o.h = half(hh); }
       }
       if (sel!.shape) fixShape(f, sel!.shape);
     });
@@ -2427,7 +2427,7 @@ function placeGroup(title = "Position and size", dragHint = ""): Node {
     num("X (points)", "x", p.o.x, `Across, ${where}. Arrow keys move the selection 1 point (Shift: 8). Dragging snaps to the edges of other items (dotted lines); hold Alt or Cmd to drag freely.`),
     num("Y (points)", "y", p.rel ? p.o.y : H - p.o.y, `Down, ${where}.`),
     ...(s.qr ? [] : [num("Width (points)", "w", p.o.w)]), // (the QR code section has the standard size)
-    ...(!s.qr && (!q || q.kind === "long") ? [num("Height (points)", "h", p.o.h && p.o.h > 0 ? p.o.h : box?.h)] : []));
+    ...(!s.qr && (!q || hasBox(q)) ? [num("Height (points)", "h", p.o.h && p.o.h > 0 ? p.o.h : q && q.kind !== "long" ? 10 : box?.h)] : []));
 }
 
 /** Pointer down on bare page of a form placed by hand: a plain click selects nothing; a drag draws a rectangle and selects what it touches (Shift: adds to the selection). A card is picked

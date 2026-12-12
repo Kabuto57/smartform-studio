@@ -41,3 +41,14 @@ test("columns: 12 on the page, 12 inside a card, edges inside their box", () => 
   assert.ok(Math.abs(inner[1] - inner[0] - cw) < 1e-9, "a column is as wide as the flowing grid's");
   assert.ok(Math.abs(inner[2] - inner[0] - cw - COLUMN_GAP) < 1e-9, "with COLUMN_GAP between");
 });
+
+test("a one-line question's height: at.h is the PDF box's height (10 pt without it); a taller box grows the canvas box", async () => {
+  const { DESIGNS } = await server.ssrLoadModule("/src/storage.ts");
+  const { layout } = await server.ssrLoadModule("/src/layout.ts");
+  const f = structuredClone(DESIGNS.find(d => d.file === "design:lc-compact-a").form), id = "Applicant_Postal_Code";
+  const rect = form => layout(form, {}).fields.find(x => x.name === id).widgets[0].rect, hOf = r => r[3] - r[1];
+  const q = f.sections.flatMap(s => s.fields).find(x => x.id === id), base = hOf(rect(f));
+  assert.ok(base > 8 && base <= 10 && q.at.h === undefined, `no at.h: the standard box (${base})`);
+  q.at.h = 22;
+  assert.ok(Math.abs(hOf(rect(f)) - 22) < 1.6, `at.h 22 gives a box about 22 pt tall (${hOf(rect(f))})`);
+});

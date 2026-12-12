@@ -652,7 +652,7 @@ function fillButton(name: string): HTMLElement | undefined {
   if (name === "__reset_form") return mk("Reset form", "Reset form: clear every answer", () => { if (confirm("Clear every answer on this form?")) clearAnswers(); });
   if (name === "__generate_qr") return mk("Generate QR Code", "Generate QR Code", () => void makeQr());
   for (const r of tf().sections.flatMap(s => (s.repeatOf ? [s.repeatOf] : []))) {
-    if (name === addName(r)) return mk(r.add ?? "+", `Add a row to ${r.label}`, () => repeatMove(() => addRow(r, values)), { rep: r.id, row: "0" });
+    if (name === addName(r)) return mk(r.add ?? "+ Add row", `Add a row to ${r.label}`, () => repeatMove(() => addRow(r, values)), { rep: r.id, row: "0" });
     const row = /_(\d+)$/.exec(name)?.[1];
     if (row && name === removeName(r, Number(row))) return mk(r.remove ?? "-", `Remove row ${row}`, () => repeatMove(() => removeRow(r, values, Number(row))), { rep: r.id, row });
   }
