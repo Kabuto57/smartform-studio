@@ -3474,7 +3474,7 @@ function typeControl(f: Field): Node | "" {
   if (leadOf(fields, f.id) !== fields.indexOf(f)) return ""; // a later line of a box: its box's first question has the type
   const cur = typeOf(f), lock = off("question-type", qTarget(f.id)), n = 1 + validLines(fields, fields.indexOf(f)).length;
   const pick = h("select", { id: "cvType", "aria-label": "Type", disabled: lock, ...(lock ? { title: whyNot() } : {}), onchange: (e: Event) => changeType(f, (e.target as HTMLSelectElement).value as InType) },
-    ...IN_TYPES.map(([name, v]) => h("option", { value: v, selected: v === cur }, name)));
+    ...IN_TYPES.map(([name, v]) => h("option", { value: v, selected: v === cur, ...((v === "stack" || v === "long") && cur !== v && groupOf(t(), f.id) ? { disabled: true, title: "A repeating row is one line" } : {}) }, name)));
   const lines = cur === "stack" ? h("label", { className: "cv-field" }, h("span", {}, "Lines"),
     h("select", { id: "cvTypeLines", "aria-label": "Lines in the box", disabled: lock, onchange: (e: Event) => { const v = Number((e.target as HTMLSelectElement).value); changeType(f, v === 1 ? "text" : "stack", { lines: v }); } },
       ...Array.from({ length: Math.max(STACK_MAX, n) }, (_, k) => h("option", { value: String(k + 1), selected: k + 1 === n }, k ? `${k + 1} lines` : "1 line (plain text)")))) : "";
