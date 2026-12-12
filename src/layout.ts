@@ -285,6 +285,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     return { h: HEAD_H + g.max * ROW_H, sep: "light", paint: (x, y) => {
       g.cols.forEach((c, i) => drawLabel(labelLines(c.label, !!(c.required || c.requiredIf?.length), cw).slice(0, 1), x + xs[i], y - 1, !!(c.required || c.requiredIf?.length), PF(s, c).labelColor));
       cells.forEach((q, k) => { const r = Math.floor(k / nc), by = y - HEAD_H - r * ROW_H - BOX; placeBox(q, x + xs[k % nc], by, cw, BOX, { ...lookOf(q), ...hideFlags(q) }); });
+      g.cols.forEach((c, i) => reg(c.id, x + xs[i], y - HEAD_H - ROW_H + 2, cw, HEAD_H + ROW_H - 2)); // the editor's hit box: the column's header and its row 1 (id = the column's id); rows 2.. are generated copies and stay unregistered
       repeatBits(g, x, y, w, BOX);
     } };
   }
