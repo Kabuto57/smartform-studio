@@ -152,6 +152,8 @@ export async function generateQr(t: Template, values: Values): Promise<Result> {
 }
 
 /** One filled rectangle per run of dark squares of a code, in the slot's PDF units (origin bottom left; 4 squares quiet zone). */
+/** Text Helvetica can draw (the QR page's own words use it: Chinese would stop pdf-lib). */
+const latin = (s: string) => safe(s).replace(/[^\n\x20-\x7e\xa0-\xff€]/g, "?");
 export function squares(rows: string[], [x, y, size]: number[]) {
   const m = size / 185, out: [number, number, number, number][] = [];
   rows.forEach((row, r) => { for (const run of row.matchAll(/n+/g)) out.push([x + (run.index! + 4) * m, y + size - (r + 5) * m, run[0].length * m, m]); });
@@ -172,12 +174,12 @@ export async function addQr(pdf: Uint8Array, qr: Qr, keepText = true): Promise<U
       if (e % 2 === 0) {
         page = doc.insertPage(qr.page + 1 + (e >> 1), [W, H]);
         page.drawText("APPLICATION QR CODE (CONTINUED)", { x: 40, y: H - 56, size: 11, font: bold });
-        page.drawText(qr.heading, { x: 40, y: 24, size: 7, font, color: grey });
+        page.drawText(latin(qr.heading), { x: 40, y: 24, size: 7, font, color: grey });
       } else page = doc.getPage(qr.page + 1 + (e >> 1));
     }
     page.drawRectangle({ x: slot[0], y: slot[1], width: slot[2], height: slot[2], borderColor: grey, borderWidth: 0.5 });
     for (const [x, y, w, h] of squares(code.rows, slot)) page.drawRectangle({ x, y, width: w, height: h, color: rgb(0, 0, 0) });
-    if (code.label) page.drawText(safe(code.label), { x: slot[0], y: slot[1] + slot[2] + 2, size: 8, font });
+    if (code.label) page.drawText(latin(code.label), { x: slot[0], y: slot[1] + slot[2] + 2, size: 8, font });
   });
   if (keepText) {
     const form = doc.getForm(), have = form.getFieldMaybe("__qr"); // (a form written by the smart forms' writer already has it)
