@@ -67,7 +67,7 @@ Inside the middle row of the diagram the order is: `storage` first, then `pdf`, 
 Notes on the diagram, checked against the code:
 
 - `app.ts` chooses the PDF writer. A smart form is written by the smart-form writer in `src/pdf.ts` (`buildFormPdf`). An uploaded PDF template is written by the design writer in the same file (`buildPdf`). Every other form on the canvas (a placed-by-hand form, a Blank form, the sample) is written by the smart-form writer, so every download has Check form, Reset form, Generate QR Code and Print Form. `app.ts` reaches `pdf.ts`, `fill.ts` and `pdf-read.ts` only through `import()`, so none of them is in the first script. `editor.ts` never imports them.
-- The Fill step uses `src/model.ts` for "required" and "applies now". `src/fill.ts` is used by the Generate QR Code step in `app.ts` to run the form's own scripts.
+- The Fill step is typed on the form itself: `placeFill` in `app.ts` puts a real input over each answer box of the PDF drawn in the preview (box places from pdf.js, `renderWithWidgets` in `pdf-read.ts`). It uses `src/model.ts` for "required" and "applies now". `src/fill.ts` is used by the Generate QR Code step in `app.ts` to run the form's own scripts.
 - `src/countries.ts` holds the country-version logic and the Versions tab (the panel and Compare). The editor and `app.ts` use it.
 - No file imports a file above it, so there is no import cycle. Check: a script that lists the static `import` lines of `src/*.ts` and looks for a loop found none (the earlier layout had one loop of six files).
 - Every merged file starts with a table of contents and keeps each source file's own top comment as a section header (`// ===== from <old file> =====`), so the old file names in the comments point to a section.
