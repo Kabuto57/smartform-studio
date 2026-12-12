@@ -28,6 +28,7 @@ import { CURRENCY_DECIMALS } from "./lists";
 import { tickSpec, withPayloadKeys } from "./smartform/payload-keys";
 import { withQrObjects } from "./smartform/qr-objects";
 import { withRing } from "./smartform/ring";
+import { withOwnLook } from "./smartform/own-look";
 import { show, stSong, embedCjk, needsCjk, type Cjk } from "./cjk";
 import { AFTER_RESET, repeatLibrary, withRowCounts } from "./smartform/repeat";
 import { expandRepeat, groupsOf, rowsId } from "./repeat";
@@ -377,6 +378,7 @@ interface Model {
   hasRule?: 1;                     // has a mandatory rule
   always?: 1;                      // always mandatory
   underlined?: 1;                  // drawn as a bottom line (original look): no outline once filled
+  own?: [number[], number, number[]]; // a square box with colours of its own: [border, thickness, fill], put back when the script repaints it (smartform/own-look.ts)
   options?: string[];              // "tick any" options
   requiredIf?: [string, string[], 0 | 1][];  // [field, values, not]
   activeIf?: [string, string[], 0 | 1][];
@@ -1395,6 +1397,7 @@ export function rulesTable(form: Template): RulesTable {
     const item = table[q.id];
     if (item && ((form.ring && isFixed(form) && q.line) || lay.boxLook(form, q))) { delete item.underlined; item.tint = 2; }
     if (item && lay.ringed(form, q)) item.ring = 1;
+    const own = item && lay.boxOwn(form, q); if (own) item.own = [[...own[0]], own[1], [...own[2]]];
   }
   // a fixed copy: Check form lists the problems top to bottom as the boxes sit on the pages (a section's own list order is not the page order)
   const spot = new Map<string, number[]>(form.sections.flatMap(sec => sec.fields.map(q => [q.id, [sec.frame?.page ?? 0, -((sec.frame?.y ?? 0) - (q.at?.y ?? 0)), (sec.frame?.x ?? 0) + (q.at?.x ?? 0)]] as [string, number[]])));
@@ -1457,7 +1460,8 @@ export function documentScript(form: Template, table: RulesTable, rewrite: (s: s
   // every QR code a complete JSON object (smartform/qr-objects.ts); a pipe-format form's codes hold pipe records, so its script is left as lc-form has it
   const groups = groupsOf(expandRepeat(form));
   const base0 = form.qrFormat === "pipe" ? DOCUMENT_JS : withQrObjects(DOCUMENT_JS), base = groups.length && form.qrFormat !== "pipe" ? withRowCounts(base0, groups) : base0; // (a form with a repeating group: its row counts are numbers in the payload)
-  let text = fill(rewrite(Object.values(table).some(q => q.ring) ? withRing(base) : base), {
+  const ringed = Object.values(table).some(q => q.ring) ? withRing(base) : base;
+  let text = fill(rewrite(Object.values(table).some(q => q.own) ? withOwnLook(ringed) : ringed), {
     MODEL: jsJson(d.model), DEPS: jsJson(d.deps), DATES: jsJson(d.dates), GROUPS: tickAny, LONG: jsJson(d.long), CURDEC: jsJson(CURRENCY_DECIMALS),
     FORM: jsJson(d.form), VERSION: jsJson(d.version), CHECKS: jsJson(d.checks),
   });

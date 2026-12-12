@@ -187,6 +187,8 @@ export interface Style {
  *  a key given beside it wins over the preset. Absent = Classic grid (the look before profiles). Drawn by profileOf (layout.ts); read by readProfile (storage.ts).
  *  Colours are "#RRGGBB" (never near the mandatory red); sizes in points. A section's or question's `look` is the same shape and overrides only what it names. */
 export type PresetName = "classic" | "soft";
+/** A form's THEME (`Template.theme`): the whole look in one word, over the form's preset (THEMES in layout.ts). Absent = the form's own profile / preset as before. */
+export type ThemeName = "soft-compact" | "classic";
 export interface Profile {
   preset?: PresetName;
   secRadius?: number; secFill?: string; secBorder?: string; secBorderW?: number; secShadow?: boolean; // section container: corner radius, fill, border colour and width, a soft drop shadow
@@ -194,6 +196,7 @@ export interface Profile {
   boxRadius?: number; boxBorder?: string; boxBorderW?: number; boxFill?: string; boxHeight?: number;  // answer boxes: corner radius, border colour and width, fill, height (0 = by the answer text). A radius above 0 makes the box ONE rounded entity (a hand-placed form: only when it has a `profile`)
   boxRule?: string;      // the light rules inside a rounded box of several lines
   headBold?: boolean; labelColor?: string; labelBeside?: boolean;                                       // typography: heading weight, label colour, label beside its box (else above it)
+  labelSize?: number;    // the question labels' size (6..36 pt; the form's only: it changes the layout; the form's Style labelSize wins)
   textSize?: number;     // a question's own answer text size (6..36; only a question's `look` sets it)
   tickSize?: number; tickBorder?: string;                                                              // tick boxes and pick-ones: size and border colour
 }
@@ -244,6 +247,7 @@ export interface Template {
   rule?: RuleEdit;       // the rule under the header row, when edited
   sizes?: HeaderSizes;   // the page-1 header texts' font sizes, when edited
   style?: Style;         // sizes, spacing and colours of the whole form, when edited
+  theme?: ThemeName;     // the form's theme: "soft-compact" (rounded cards, pill boxes, labels beside) or "classic" (boxed); absent = no theme (the look the form had before themes)
   profile?: Profile;     // the form's style profile (design tokens); absent = the Classic grid preset
   qrBlock?: Frame;       // a fixed copy: the QR codes and their two buttons sit in this block of a page (where the old form has its paper barcodes) instead of a page of their own
   ring?: { r: number; x?: number; y?: number }; // a fixed copy: a blank or wrong mandatory text, long, date or drop-down box is outlined in red by a rounded read-only box "<id>__ring" (corner radius r, sticking out x / y points beyond the answer boxes; one outline around the whole box of a combined-lines group) instead of a red border; absent = the red border

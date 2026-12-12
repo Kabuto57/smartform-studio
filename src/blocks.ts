@@ -265,7 +265,7 @@ export function blankSoftForm(): Template {
   const title = "Untitled form", issuer = "Demo Bank · Trade Services", mand = (page: number): TextItem => ({ text: "* Mandatory", frame: { page, x: 22, y: 819.19, w: 40.35, h: 9, size: 6 } });
   const tw1 = Math.ceil(width(title, 11, true) + 4);
   return structuredClone({
-    title, note: "", issuer, pages: 2, quiet: true, profile: D.profile, ring: D.ring, buttons: D.buttons, qrBlock: D.qrBlock,
+    title, note: "", issuer, pages: 2, quiet: true, theme: "soft-compact", ring: D.ring, buttons: D.buttons, qrBlock: D.qrBlock,
     sections: [D.sections[0]],
     texts: [mand(0), { text: issuer, frame: { page: 0, x: 22, y: 811.49, w: Math.ceil(width(issuer, 6) + 2), h: 9, size: 6 } }, { text: title, frame: { page: 0, x: r2((W - tw1) / 2), y: 820.09, w: tw1, h: 16.5, size: 11, bold: true } }, mand(1)],
     shapes: D.shapes!.filter(x => x.id === "card25" || x.id === "box80").map(x => ({ ...x, id: x.id === "card25" ? "qr_card" : "qr_box", locked: undefined })),

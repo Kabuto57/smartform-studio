@@ -685,4 +685,5 @@ export function cleanLooks(f: Template, raw: Obj) {
   const set = (o: { look?: Profile }, v: unknown, scope: "section" | "question") => { const p = cleanProfile(v, scope); if (p) o.look = p; else delete o.look; };
   for (const s of f.sections) { set(s, (s as unknown as Obj).look, "section"); for (const q of s.fields) set(q, (q as unknown as Obj).look, "question"); }
   const p = cleanProfile(raw.profile); if (p) f.profile = p; else delete f.profile;
+  const th = oneOf(raw.theme, ["soft-compact", "classic"] as const); if (th) f.theme = th; else delete f.theme; // the form's theme (anything else is dropped)
 }

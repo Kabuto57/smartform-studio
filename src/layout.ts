@@ -6,7 +6,7 @@
 // drawn (`sections`, `questions`), for the canvas to select and drag.
 import METRICS from "./metrics.json";
 import { expandRepeat, rowCount, rowsId, rowId, addName, removeName, repeatCols, ADD_TIP, REMOVE_TIP, HEAD_H, ROW_H, ROW_STEP, REM_W, ADD_W, ADD_H } from "./repeat";
-import { BUTTONS, LINES_MAX, choicesOf, allChoicesOf, validLines, activeRules, isActive, isRequired, type Block, type Field, type Frame, type HeaderButtons, type HeaderSizes, type Logo, type MoveRule, type PageShape, type Rule, type RuleEdit, type Section, type Style, type Template, type Values, type PresetName, type Profile, type RepeatOf } from "./model";
+import { BUTTONS, LINES_MAX, choicesOf, allChoicesOf, validLines, activeRules, isActive, isRequired, type Block, type Field, type Frame, type HeaderButtons, type HeaderSizes, type Logo, type MoveRule, type PageShape, type Rule, type RuleEdit, type Section, type Style, type Template, type Values, type PresetName, type Profile, type RepeatOf, type ThemeName } from "./model";
 
 // ---- 1. Settings (layout.py section 1)
 export const W = 595.28, H = 841.89, M = 42;
@@ -1065,7 +1065,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
       if (!(h > 0)) h = Math.max(20, ...s.fields.map(q => (q.at?.y ?? 0) + (q.at?.h ?? BOXH))) + 4;
       out.sections.push({ si, page, x, y: top - h, w: f.w, h });
       if (s.bankOnly) rc(x, top - h, f.w, h, { fill: BANK_SHADE });
-      if (form.profile) { // a card section (a hand-placed form with a profile): a rounded light container drawn from the section's own frame, so it moves and resizes with it
+      if (softOpted(form)) { // a card section (a hand-placed form with a profile): a rounded light container drawn from the section's own frame, so it moves and resizes with it
         const sp = styleProfile(form, s), r = Math.min(sp.secRadius, f.w / 2, h / 2);
         if (sp.secCard && !s.bankOnly && !s.ellipse && (sp.secFill || (sp.secBorderW > 0 && sp.secBorder))) {
           const under = (cardUnder[page] ??= []); // (under everything else on the page, the page items behind the form included)
@@ -1075,7 +1075,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
       }
       const strip = strips.find(t => t.s === s);
       if (strip?.band) { // the heading band: across the top of the frame, its top corners as round as the card's, behind the heading words
-        const sp = form.profile ? styleProfile(form, s) : undefined, under = (cardUnder[page] ??= []), bh = Math.min(STRIP, h), r = sp?.secCard && !s.bankOnly && !s.ellipse ? Math.min(sp.secRadius, f.w / 2, bh / 2) : 0;
+        const sp = softOpted(form) ? styleProfile(form, s) : undefined, under = (cardUnder[page] ??= []), bh = Math.min(STRIP, h), r = sp?.secCard && !s.bankOnly && !s.ellipse ? Math.min(sp.secRadius, f.w / 2, bh / 2) : 0;
         under.push({ t: "rect", x, y: top - bh, w: f.w, h: bh, fill: strip.band!, ...(r > 0 && { r }) }); if (r > 0) under.push({ t: "rect", x, y: top - bh, w: f.w, h: bh / 2, fill: strip.band! }); // (the square lower half: only the top corners round)
       }
       if (s.ellipse) for (let k = 0; k < 40; k++) { // the frame is an ellipse (as many short lines)
@@ -1215,10 +1215,20 @@ export const BOX_PAD_X = 3, BOX_PAD_Y = 0.75;
 /** A question drawn as ONE rounded box (the style profile's box tokens, resolved for it) or undefined. Needs a radius above 0 from the form's profile, its section's `look` or its own `look`; a hand-placed form only has it
  *  when it has a `profile` (it opts in; every other form draws as before). Only text, paragraph, date and drop-down boxes. */
 export function boxLook(form: Template, q: Field, rows = false) {
-  if (!["text", "long", "date", "select"].includes(q.kind) || (isFixed(form) && !form.profile)) return undefined;
+  if (!["text", "long", "date", "select"].includes(q.kind) || (isFixed(form) && !softOpted(form))) return undefined;
   if (!rows && q.row) return undefined; // a row of a repeating line has no static page shape (that would stay when a row past the first is hidden): its field draws the rounded box itself, and row 1 does the same so the rows are identical
   const pf = styleProfile(form, form.sections.find(s => s.fields.includes(q)), q);
   return pf.boxRadius > 0 ? pf : undefined;
+}
+
+/** A square (not rounded) answer box with colours of its own, as [border, thickness, fill]: the profile's or the question's `look`. The document script puts them back when it repaints the box (smartform/own-look.ts). Undefined: black on white, as ever. */
+export function boxOwn(form: Template, q: Field): [RGB, number, RGB] | undefined {
+  if (!["text", "long", "date", "select"].includes(q.kind) || boxLook(form, q, true)) return undefined; // (a row of a repeating line draws its own rounded box)
+  const sec = form.sections.find(s => s.fields.includes(q)), own = tidyProfile(q.look);
+  const o: [RGB, number, RGB] | undefined = isFixed(form)
+    ? (own.boxFill || own.boxBorder || own.boxBorderW !== undefined ? [hexRGB(own.boxBorder) ?? INK, own.boxBorderW ?? 0.75, hexRGB(own.boxFill) ?? WHITE] : undefined)
+    : (pf => [pf.boxBorder, pf.boxBorderW, pf.boxFill] as [RGB, number, RGB])(styleProfile(form, sec, q));
+  return o && JSON.stringify(o) !== JSON.stringify([INK, 0.75, WHITE]) ? o : undefined;
 }
 
 /** The form laid out in the compact design (every smart form; see compact-design-spec.md). */
@@ -1328,7 +1338,7 @@ export function styleOf(form: Template, s?: Section) {
   const f: Style = form.style ?? {}, o: Style = s?.style ?? {}, n = (k: keyof typeof STYLE_RANGE, v: unknown) => clamp(v, STYLE_RANGE[k][0], STYLE_RANGE[k][1], STYLE_DEFAULT[k]);
   const col = (v: unknown, red = false) => (red && tooRed(v) ? undefined : hexRGB(v));
   const band = col(o.bandColor ?? f.bandColor, true), bandText = col(o.bandText ?? f.bandText, true);
-  return { section: n("sectionSize", f.sectionSize), label: n("labelSize", f.labelSize), text: n("textSize", f.textSize), gap: n("sectionGap", f.sectionGap),
+  return { section: n("sectionSize", f.sectionSize), label: n("labelSize", f.labelSize ?? (isFixed(form) ? undefined : styleProfile(form).labelSize)), text: n("textSize", f.textSize), gap: n("sectionGap", f.sectionGap),
     question: n("questionGap", o.questionGap ?? f.questionGap), pad: n("sectionPad", o.sectionPad ?? f.sectionPad),
     color: col(f.textColor, true), border: col(f.borderColor, true), band, bandText: bandText ?? (band ? (lum(band) < 0.55 ? WHITE : INK) : undefined) };
 }
@@ -1338,8 +1348,18 @@ export const PRESETS: Record<PresetName, Profile> = {
   classic: {},
   soft: { secRadius: 6, secFill: "#f4f5f7", secBorder: "#d6d9df", secBorderW: 0.5, secShadow: true, boxRadius: 3, boxBorder: "#aeb5c2", boxBorderW: 0.75, boxFill: "#ffffff", boxHeight: 15, tickBorder: "#8791a3", boxRule: "#e3e5e8", secCard: true },
 };
+/** THEMES: a form's `theme` names one (it replaces the form's preset; the form's own profile keys, a section's and a question's `look` still layer over it). The px of the design spec are x 0.75 in points:
+ *  Soft Compact = cards #f4f5f7 radius 8 px (6 pt) with no border; inputs #ffffff, 1 px (0.75 pt) solid #d1d5db, pill-soft (8 pt on a 19 pt box), box height 25 px (19 pt), label 11 px (8.25 pt) beside its box. */
+export const THEMES: Record<ThemeName, Profile> = {
+  classic: PRESETS.classic,
+  "soft-compact": { secCard: true, secRadius: 6, secFill: "#f4f5f7", secBorderW: 0, secShadow: false, boxRadius: 8, boxBorder: "#d1d5db", boxBorderW: 0.75, boxFill: "#ffffff", boxHeight: 19, boxRule: "#e3e5e8", tickBorder: "#9ca3af", labelBeside: true, labelSize: 8.25 },
+};
+/** The form's theme, when it names a known one. */
+export const themeOf = (form: Template): ThemeName | undefined => (form.theme && Object.hasOwn(THEMES, form.theme) ? form.theme : undefined);
+/** A hand-placed form draws rounded cards and boxes from the profile only when it opted in: it has a `profile`, or the soft-compact theme. */
+export const softOpted = (form: Template) => !!form.profile || themeOf(form) === "soft-compact";
 export const PRESET_NAMES: Record<PresetName, string> = { classic: "Classic grid", soft: "Soft cards" };
-export const PROFILE_RANGE = { secRadius: [0, 16], secBorderW: [0, 3], boxRadius: [0, 8], boxBorderW: [0.25, 3], boxHeight: [0, 40], tickSize: [6, 10], textSize: [6, 36] } as const;
+export const PROFILE_RANGE = { secRadius: [0, 16], secBorderW: [0, 3], boxRadius: [0, 8], boxBorderW: [0.25, 3], boxHeight: [0, 40], labelSize: [6, 36], tickSize: [6, 10], textSize: [6, 36] } as const;
 export const PROFILE_COLORS = ["secFill", "secBorder", "boxBorder", "boxFill", "boxRule", "labelColor", "tickBorder"] as const;
 export const PROFILE_FLAGS = ["secShadow", "secCard", "headBold", "labelBeside"] as const;
 /** The keys a section's `look` and a question's `look` may set (the rest change the layout, so only the form's profile has them; a question's own labelBeside moves only its own label). */
@@ -1368,12 +1388,12 @@ function resolveProfile(layers: unknown[]) {
   const card = p.secCard, secRadius = card === false ? 0 : p.secRadius ?? (card ? 8 : 0), secFill = card === false ? undefined : hexRGB(p.secFill) ?? (card ? CARD_FILL : undefined);
   return { secRadius, secFill, secBorder: hexRGB(p.secBorder), secBorderW: p.secBorderW ?? 0.75, secShadow: card === false ? false : p.secShadow ?? false, secCard: secRadius > 0 || !!secFill,
     boxRadius: p.boxRadius ?? 0, boxBorder, boxBorderW: p.boxBorderW ?? 0.75, boxFill: hexRGB(p.boxFill) ?? WHITE, boxHeight: p.boxHeight ?? 0, boxRule: hexRGB(p.boxRule) ?? BOX_RULE,
-    headBold: p.headBold ?? true, labelColor: hexRGB(p.labelColor), labelBeside: p.labelBeside ?? false, textSize: p.textSize, tickSize: p.tickSize ?? 8, tickBorder: hexRGB(p.tickBorder) ?? boxBorder };
+    headBold: p.headBold ?? true, labelColor: hexRGB(p.labelColor), labelBeside: p.labelBeside ?? false, labelSize: p.labelSize, textSize: p.textSize, tickSize: p.tickSize ?? 8, tickBorder: hexRGB(p.tickBorder) ?? boxBorder };
 }
 /** The look of a form's sections and questions with the tokens filled in: the preset, the form's own keys, then the section's and the question's overrides. */
 export function styleProfile(form: Template, s?: Section, q?: Field) {
-  const f = form.profile, preset = f?.preset && Object.hasOwn(PRESETS, f.preset) ? f.preset : "classic";
-  return resolveProfile([PRESETS[preset], f, pick(s?.look, PROFILE_SCOPE.section), pick(q?.look, PROFILE_SCOPE.question)]);
+  const f = form.profile, preset = f?.preset && Object.hasOwn(PRESETS, f.preset) ? f.preset : "classic", th = themeOf(form);
+  return resolveProfile([th ? THEMES[th] : PRESETS[preset], f, pick(s?.look, PROFILE_SCOPE.section), pick(q?.look, PROFILE_SCOPE.question)]);
 }
 const pick = (x: unknown, keys: readonly string[]) => (x && typeof x === "object" ? Object.fromEntries(keys.filter(k => k in x).map(k => [k, (x as Record<string, unknown>)[k]])) : undefined);
 /** Line height of a wrapped title (17 at 14pt), and how far a title bigger than 14pt moves down to clear the rule. */

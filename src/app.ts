@@ -259,7 +259,7 @@ const text = () => import("./pdf-read"); // pdf.js is big: load it only when a P
 type View = "design" | "fill";
 const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 /** The Blank form option's form (also what New blank form writes into local/). */
-const BLANK_FORM: Template = { title: "Untitled form", note: "", issuer: "Demo Bank · Trade Services", sections: [{ title: "Details", fields: [{ id: "name", label: "Name", kind: "text", half: true, max: 35, required: true }] }] };
+const BLANK_FORM: Template = { title: "Untitled form", theme: "soft-compact", note: "", issuer: "Demo Bank · Trade Services", sections: [{ title: "Details", fields: [{ id: "name", label: "Name", kind: "text", half: true, max: 35, required: true }] }] };
 const $ = <T extends HTMLElement>(s: string) => document.querySelector(s) as T;
 
 /** True while a form copied into local/ is open (set where the form picker opens one): every download then says it holds bank content. */

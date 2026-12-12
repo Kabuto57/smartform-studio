@@ -3225,6 +3225,8 @@ function styleGroup(si?: number): Node {
       });
     } }, `Reset ${title.toLowerCase()} to default`));
   return group("Style",
+    ...(own ? [] : [segmented<string | undefined>("Theme", [["Soft Compact", "soft-compact"], ["Classic boxed", "classic"]], t().theme, v => edit(f => { f.theme = v as "soft-compact" | "classic"; delete f.profile; }), // (one undo step; the form's own profile tokens go, a section's or question's own look stays and wins)
+      "Soft Compact: rounded light cards, pill answer boxes, labels beside their boxes. Classic boxed: sharp black-bordered cells. A question's own look (Colours and borders) still wins.", lock)]),
     ...(own ? [] : [h("p", { className: "cv-lead" }, "Sizes, spacing and colours for the whole form. Arial throughout. Blank = the design's own value. A text, border or heading band colour near the mandatory red is refused: red keeps its meaning."),
       part("Sizes", ["sectionSize", "labelSize", "textSize"], false),
       h("label", { className: "cv-field" }, h("span", {}, `Form title size (${HEADER_SIZE.title.min} to ${HEADER_SIZE.title.max} pt)`), h("input", { type: "number", id: "cvStyleTitle", min: String(HEADER_SIZE.title.min), max: String(HEADER_SIZE.title.max), step: "0.5", value: t().sizes?.title ?? "", placeholder: String(HEADER_SIZE.title.dflt), disabled: off("form-header"), "aria-label": "Form title size",
@@ -3283,7 +3285,7 @@ function profileGroup(g: ProfTarget): Node {
     h("p", { className: "cv-lead" }, g.scope === "form"
       ? "The design tokens every section and question of this form follows, so a new question, drop-down, tick group or section looks like the rest. Pick a preset, then change any token. Blank = the preset's value."
       : g.scope === "question" ? "Only for this question. Leave a box blank to use the form's look." : `Overrides for this ${g.scope} only; blank = the form's profile.`),
-    ...(g.scope === "form" ? [segmented("Preset", (Object.keys(PRESET_NAMES) as (keyof typeof PRESET_NAMES)[]).map(k => [PRESET_NAMES[k], k] as [string, string]), preset, v => setProfile(g, "preset", v), "Classic grid: sharp black-bordered cells (the look before profiles). Soft cards: rounded light cards, soft boxes.", lock)] : []),
+    ...(g.scope === "form" ? [segmented("Preset", (Object.keys(PRESET_NAMES) as (keyof typeof PRESET_NAMES)[]).map(k => [PRESET_NAMES[k], k] as [string, string]), preset, v => setProfile(g, "preset", v), "Classic grid: sharp black-bordered cells (the look before profiles). Soft cards: rounded light cards, soft boxes." + (t().theme ? " The form's Theme (Style) replaces the preset." : ""), lock)] : []),
     ...parts.map(p => h("div", { className: "cv-sub", "data-profile": p.title }, h("p", { className: "cv-lead" }, p.title), ...p.keys.map(([k, kind, label]) => profileField(g, k, kind, label)))),
     ...(profileNote ? [h("p", { className: "cv-lead cv-warn", role: "alert", id: "cvProfileNote" }, profileNote)] : []),
     h("button", { type: "button", className: "cv-small", id: "cvProfileReset", disabled: lock || !own || !Object.keys(own).length,
