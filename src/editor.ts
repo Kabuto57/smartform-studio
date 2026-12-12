@@ -298,6 +298,7 @@ export function minHeightFor(wanted: number, content: number): number | undefine
 // The layout keeps to the smart forms' grid: a question's width is a share of 12 columns, a section is auto, full
 // or half width, and may start a new page. That is all that can be changed, so every form stays in the house style.
 // Keys: Delete removes, Esc deselects, Alt+Up/Down moves, Alt+Right adds a question beside the selected one and Alt+Enter one below it, Ctrl/Cmd+C copies, Ctrl/Cmd+V pastes, Ctrl/Cmd+D duplicates, Ctrl/Cmd+Z undoes (Shift: redoes).
+//   Forms placed by hand: Shift+click adds to / removes from the selection, a drag on bare page selects what it touches; then drag, arrows (1 pt, Shift: 8), Delete, Duplicate and Lock act on all of it.
 //   Right-click (or Shift+F10 / the menu key) opens a menu: Copy, Paste, Duplicate, Lock, Delete; on empty page space, Paste here.
 //   The Pages tab: each thumbnail has a "..." menu (duplicate the page, move it, delete it).
 // Page items: the Design group also adds a Rectangle, Ellipse, Line or Text box (page items, Template.shapes): drag or click to add, 8 handles (2 end points for a line), arrow keys, Lock, Hide, in front of / behind the form,
@@ -348,6 +349,19 @@ type HeadPart = "issuer" | "title" | "code" | "note" | "check" | "reset" | "rule
 const isMovable = (p: HeadPart): p is "check" | "reset" | "rule" => p === "check" || p === "reset" || p === "rule";
 let headSel: HeadPart | undefined; // a part of the page header is selected (the issuer, title, form code, note, or the Check form / Reset form buttons); no question or section then
 let part: "label" | "box" | undefined; // a part of the selected question is selected (its label, or its answer box): the handles are that part's
+let more: NonNullable<Sel>[] = [], moreFor: Sel; // a group selection (Shift+click, marquee; forms placed by hand): `sel` is the first member, `more` the rest. They count only while `sel` is the very object `moreFor` was set with, so any code that picks something else drops them
+const extra = () => (sel && moreFor === sel ? more : []);
+const members = (): NonNullable<Sel>[] => (sel ? [sel, ...extra()] : []);
+const selKey = (s: NonNullable<Sel>) => (s.shape ? `p:${s.shape}` : s.qr ? "qr" : s.text !== undefined ? `t:${s.text}` : s.block ? `b:${s.block}` : s.logo ? "logo" : s.id ? `q:${s.id}` : `s:${s.si}`);
+const isCard = (s: NonNullable<Sel>) => !s.id && !s.shape && !s.qr && s.text === undefined && !s.block && !s.logo;
+/** Does this member still exist (after an undo)? A question comes back with its section's current number. */
+function alive(s: NonNullable<Sel>): NonNullable<Sel> | undefined {
+  if (s.shape) return shapeOf(s.shape) ? s : undefined;
+  if (s.qr) return t().qrBlock ? s : undefined;
+  if (s.text !== undefined) return t().texts?.[s.text] ? s : undefined;
+  if (s.id) { const at = locate(t(), s.id); return at ? { si: at.si, id: s.id } : undefined; }
+  return t().sections[s.si] ? s : undefined;
+}
 let hoverId: string | undefined; // the question the pointer is over: its links show (drawLogic only, never a full render)
 let inline: (() => void) | undefined; // sizes the open in-place editor again (the page was zoomed)
 const undo: string[] = [], redo: string[] = [];
@@ -830,6 +844,7 @@ export function render(keepPanel = false) {
   if (sel?.shape && !shapeOf(sel.shape)) sel = undefined; // a page item that is gone (undone, or deleted)
   if (sel?.text !== undefined && !t().texts?.[sel.text]) sel = undefined; // words that are gone (undone, or deleted)
   if (sel?.qr && !t().qrBlock) sel = undefined; // a QR code section that is gone (undone, or deleted)
+  if (extra().length) more = more.flatMap(m => alive(m) ?? []);
   laid = layout(t(), answersShown);
   const issues = review(t(), laid);
   if (!root.firstChild) build();
@@ -977,7 +992,7 @@ function build() {
           ondragover: (e: DragEvent) => { if (!e.dataTransfer?.types.includes("Files")) return; e.preventDefault(); (e.currentTarget as HTMLElement).classList.add("dropping"); },
           ondragleave: (e: DragEvent) => (e.currentTarget as HTMLElement).classList.remove("dropping"),
           ondrop: (e: DragEvent) => { (e.currentTarget as HTMLElement).classList.remove("dropping"); if (!e.dataTransfer?.files.length) return; e.preventDefault(); e.stopPropagation(); dropPictures(e); },
-          onpointerleave: () => { if (hoverId) { hoverId = undefined; drawLogic(); } }, onpointerdown: (e: PointerEvent) => { if ((e.target as HTMLElement).closest(".cv-hit, .cv-pop, .cv-float, .cv-inline-edit")) return; if (picking) return stopPick(); select(undefined); } }),
+          onpointerleave: () => { if (hoverId) { hoverId = undefined; drawLogic(); } }, onpointerdown: (e: PointerEvent) => { if ((e.target as HTMLElement).closest(".cv-hit, .cv-pop, .cv-float, .cv-inline-edit")) return; if (picking) return stopPick(); if (isFixed(t()) && e.button === 0 && !spaceDown) return marquee(e); select(undefined); } }),
         // floats over the pages' top right corner: showing it moves nothing
         h("div", { className: "cv-toast", id: "cvToast", role: "status", "aria-live": "polite" }),
         h("label", { className: "cv-tool" }, h("input", { type: "checkbox", id: "cvShowAll", checked: showAllLogic, onchange: (e: Event) => { showAllLogic = (e.target as HTMLInputElement).checked; drawLogic(); } }), "Show all conditions"),
@@ -1183,6 +1198,7 @@ const pasteWhy = () => !clip ? "Nothing copied yet." : clip.kind === "section" &
 const dupWhy = (s: NonNullable<Sel>) => (!s.id && !s.block && !s.logo && !s.shape && s.text === undefined && !s.qr && off("section-new") ? whyNot() : undefined);
 function copySel() {
   if (!sel) return toast("Select a question or a section to copy.");
+  if (extra().length) return toast("Copy works on one item at a time: select one.");
   if (sel.logo) return toast("The logo can't be copied: there is one logo.");
   if (sel.qr) return toast("There is one QR code section: it can't be copied.");
   if (sel.text !== undefined) return toast("Printed text can't be copied.");
@@ -1765,6 +1781,25 @@ const setZoom = (z: number) => { zoom = Math.min(2, Math.max(0.5, Math.round(z *
 /** Selecting changes no layout: only the highlights, the outline and the panel. */
 function select(s: Sel, p?: typeof part) {
   sel = s;
+  more = [];
+  selected(p);
+}
+/** Shift+click: adds the item to the selection, or takes it out. (Only forms placed by hand select several; on a block or the logo it just selects.) */
+function toggleSel(s: NonNullable<Sel>) {
+  if (!sel || sel.block || sel.logo) return select(s);
+  const k = selKey(s), all = members(), rest = all.filter(m => selKey(m) !== k);
+  if (rest.length === all.length) rest.push(s);
+  setGroup(rest);
+}
+/** Makes these the selection (the first is `sel`). */
+function setGroup(all: NonNullable<Sel>[]) {
+  sel = all[0];
+  more = all.slice(1);
+  moreFor = sel;
+  selected();
+}
+function selected(p?: typeof part) {
+  const s = sel;
   headSel = undefined;
   part = s?.id ? p : undefined;
   ruleNote = undefined;
@@ -1779,18 +1814,20 @@ function paintSelection() {
   document.querySelectorAll(".cv-hit.sel, .cv-hit.parted, .cv-part.on").forEach(el => el.classList.remove("sel", "parted", "on"));
   if (!sel?.id) part = undefined;
   if (headSel) document.querySelectorAll(`.cv-head[data-part="${headSel}"]`).forEach(el => el.classList.add("sel"));
-  if (sel?.block) document.querySelectorAll(`.cv-blk[data-id="${CSS.escape(sel.block)}"]`).forEach(el => el.classList.add("sel"));
-  else if (sel?.logo) document.querySelectorAll(".cv-logo").forEach(el => el.classList.add("sel"));
-  else if (sel?.shape) document.querySelectorAll(`.cv-shp[data-shape="${CSS.escape(sel.shape)}"]`).forEach(el => el.classList.add("sel"));
-  else if (sel?.qr) document.querySelectorAll(".cv-qr").forEach(el => el.classList.add("sel"));
-  else if (sel?.text !== undefined) document.querySelectorAll(`.cv-text[data-ti="${sel.text}"]`).forEach(el => el.classList.add("sel"));
-  else if (sel?.id) {
-    document.querySelectorAll(`.cv-q[data-id="${CSS.escape(sel.id)}"]`).forEach(el => {
-      el.classList.add("sel");
-      const p = part && el.querySelector(`.cv-part[data-part="${part}"]`);
-      if (p) { el.classList.add("parted"); p.classList.add("on"); } else part = undefined;
-    });
-  } else if (sel) document.querySelectorAll(`.cv-sec[data-si="${sel.si}"]`).forEach(el => el.classList.add("sel"));
+  for (const m of members()) {
+    if (m.block) document.querySelectorAll(`.cv-blk[data-id="${CSS.escape(m.block)}"]`).forEach(el => el.classList.add("sel"));
+    else if (m.logo) document.querySelectorAll(".cv-logo").forEach(el => el.classList.add("sel"));
+    else if (m.shape) document.querySelectorAll(`.cv-shp[data-shape="${CSS.escape(m.shape)}"]`).forEach(el => el.classList.add("sel"));
+    else if (m.qr) document.querySelectorAll(".cv-qr").forEach(el => el.classList.add("sel"));
+    else if (m.text !== undefined) document.querySelectorAll(`.cv-text[data-ti="${m.text}"]`).forEach(el => el.classList.add("sel"));
+    else if (m.id) {
+      document.querySelectorAll(`.cv-q[data-id="${CSS.escape(m.id)}"]`).forEach(el => {
+        el.classList.add("sel");
+        const p = m === sel && part && el.querySelector(`.cv-part[data-part="${part}"]`);
+        if (p) { el.classList.add("parted"); p.classList.add("on"); } else if (m === sel) part = undefined;
+      });
+    } else document.querySelectorAll(`.cv-sec[data-si="${m.si}"]`).forEach(el => el.classList.add("sel"));
+  }
   drawLogic();
   drawHandles();
 }
@@ -1921,10 +1958,12 @@ function drawArrows(links: Set<string>, ifChip: Map<string, DOMRect>) {
 }
 
 // ---- the selection's handles and toolbar
+/** The box (PDF points) of a selected item, on the first page it is on. */
+const boxOf = (s: NonNullable<Sel>): Box | undefined => s.shape ? laid?.deco.find(x => x.id === s.shape) : s.block ? laid?.blocks.find(b => b.id === s.block) : s.logo ? laid?.logo : s.qr ? laid?.qrBox : s.text !== undefined ? laid?.texts.find(x => x.ti === s.text) : s.id ? laid?.questions.find(q => q.id === s.id) : laid?.sections.find(x => x.si === s.si);
 /** The page overlay and box (PDF points) of the selection, on the first page it is on. */
 function selectionBox() {
   if (!laid || !sel) return undefined;
-  const box: Box | undefined = sel.shape ? laid.deco.find(x => x.id === sel!.shape) : sel.block ? laid.blocks.find(b => b.id === sel!.block) : sel.logo ? laid.logo : sel.qr ? laid.qrBox : sel.text !== undefined ? laid.texts.find(x => x.ti === sel!.text) : sel.id ? laid.questions.find(q => q.id === sel!.id) : laid.sections.find(s => s.si === sel!.si);
+  const box = boxOf(sel);
   const ov = box && document.querySelector<HTMLElement>(`.cv-page[data-page="${box.page}"] .cv-ov`);
   return box && ov ? { box, ov } : undefined;
 }
@@ -1998,6 +2037,7 @@ function drawHandles() {
   const at = selectionBox();
   if (!at || picking || preview) return;
   const { box, ov } = at;
+  if (extra().length) { document.getElementById("cvStat")!.textContent = `${members().length} items selected`; dock.replaceChildren(multiBar()); over.hidden = false; return; } // a group: no handles, one toolbar
   if (sel!.block || sel!.logo) { dock.replaceChildren(designBar()); over.hidden = false; return; } // a block or the logo has a toolbar, no handles
   if (sel!.qr) { dock.replaceChildren(toolbar()); over.hidden = false; return; } // the QR code section: no handles, it is not resized
   if (sel!.shape) { shapeHandles(box, ov); dock.replaceChildren(shapeBar()); over.hidden = false; return; } // a page item: 8 handles (2 end points for a line) unless locked
@@ -2211,16 +2251,32 @@ function resize(e: PointerEvent, el: HTMLElement, edge: Edge) {
 const half = (v: number) => Math.round(v * 2) / 2;
 /** What a moved or resized item on `page` can line up with (any form): every other question, printed text, page item and section on the page, the QR code section, and the page margins and middle. `skip`: the item itself
  *  (a section: its own questions too, which move with it). */
-function pageTargets(page: number, skip: { id?: string; si?: number; ti?: number; shape?: string; qr?: boolean }) {
-  const L = laid!;
-  const boxes: Box[] = [...L.questions.filter(q => q.page === page && q.id !== skip.id && (skip.si === undefined || q.si !== skip.si)), ...L.texts.filter(x => x.page === page && x.ti !== skip.ti),
-    ...L.deco.filter(d => d.page === page && !d.hidden && d.id !== skip.shape), ...(L.qrBox && L.qrBox.page === page && !skip.qr ? [L.qrBox] : [])];
-  const g = targets(boxes, L.sections.filter(x => x.page === page && x.si !== skip.si));
+function pageTargets(page: number, skip: { id?: string; si?: number; ti?: number; shape?: string; qr?: boolean }, group: NonNullable<Sel>[] = []) {
+  const L = laid!, ids = new Set([skip.id, ...group.map(m => m.id)]), sis = new Set([skip.si, ...group.filter(isCard).map(m => m.si)]), tis = new Set([skip.ti, ...group.map(m => m.text)]), shapes = new Set([skip.shape, ...group.map(m => m.shape)]), qr = skip.qr || group.some(m => m.qr);
+  const boxes: Box[] = [...L.questions.filter(q => q.page === page && !ids.has(q.id) && !sis.has(q.si)), ...L.texts.filter(x => x.page === page && !tis.has(x.ti)),
+    ...L.deco.filter(d => d.page === page && !d.hidden && !shapes.has(d.id)), ...(L.qrBox && L.qrBox.page === page && !qr ? [L.qrBox] : [])];
+  const g = targets(boxes, L.sections.filter(x => x.page === page && !sis.has(x.si)));
   g.xs.push(M, W / 2, W - M); g.ys.push(M, H / 2, H - M);
   return g;
 }
 const skipOf = (w: { kind: string; id?: string; si?: number; ti?: number }) => (w.kind === "field" ? { id: w.id } : w.kind === "section" ? { si: w.si } : w.kind === "text" ? { ti: w.ti } : w.kind === "shape" ? { shape: w.id } : { qr: true });
-/** Moves a question inside its section, or a section on the page (also onto another page). A click without a drag only selects. */
+const selOf = (w: Dragged): NonNullable<Sel> => (w.kind === "field" ? { si: locate(t(), w.id)?.si ?? 0, id: w.id } : w.kind === "section" ? { si: w.si } : w.kind === "text" ? { si: 0, text: w.ti } : w.kind === "shape" ? { si: 0, shape: w.id } : { si: 0, qr: true });
+/** What a group move or nudge moves: the placeable members that are not locked. A question whose card is moving too is left out (it goes with the card). */
+function movers() {
+  const cards = new Set(members().filter(m => isCard(m) && !isLocked(m)).map(m => m.si));
+  return members().filter(m => !m.block && !m.logo && !isLocked(m) && !(m.id && cards.has(m.si)));
+}
+/** Moves one member by dx points right and dyUp points up (a question: its `at`, y down; the others: their frame, y up), with the lines of its box. `keepOn`: a page item or the QR code section stays on the page. */
+function moveBy(f: Template, m: NonNullable<Sel>, dx: number, dyUp: number, keepOn = false) {
+  const p = placed(f, m);
+  if (!p) return;
+  const { o, rel } = p, ox = o.x, oy = o.y;
+  o.x = half(o.x + dx); o.y = half(rel ? o.y - dyUp : o.y + dyUp);
+  if (keepOn && (m.shape || m.qr)) { const w = m.qr ? QR_BLOCK.w : o.w, hh = m.qr ? QR_BLOCK.h : o.h ?? 0; o.x = half(Math.max(0, Math.min(W - w, o.x))); o.y = half(Math.max(hh, Math.min(H, o.y))); }
+  if (m.id) for (const g of boxGroup(f, m.id).slice(1)) if (g.at) { g.at.x += o.x - ox; g.at.y += o.y - oy; } // (the lines of its box move with it)
+  if (m.shape) fixShape(f, m.shape);
+}
+/** Moves a question inside its section, or a section on the page (also onto another page). A click without a drag only selects. When it is one of a group selection, the whole group moves by the same amount (on the page it was dragged on). */
 function fixedDrag(e: PointerEvent, el: HTMLElement, what: { kind: "field"; id: string } | { kind: "section"; si: number } | { kind: "text"; ti: number } | { kind: "shape"; id: string } | { kind: "qr" }, click: () => void) {
   e.preventDefault();
   e.stopPropagation();
@@ -2229,21 +2285,25 @@ function fixedDrag(e: PointerEvent, el: HTMLElement, what: { kind: "field"; id: 
   const ov = box && document.querySelector<HTMLElement>(`.cv-page[data-page="${box.page}"] .cv-ov`);
   if (!box || !ov) return click();
   const stuck = what.kind === "qr" ? locked.has("qr") : what.kind === "shape" ? !!shapeOf(what.id)?.locked : what.kind === "field" ? locked.has(qLock(what.id)) : what.kind === "text" ? locked.has(`t:${what.ti}`) : locked.has(sLock(si));
-  const start = pointAt(e) ?? { page: box.page, x: box.x, y: box.y + box.h }, gx = start.x - box.x, gy = box.y + box.h - start.y; // where inside the box it was grabbed
+  const grp = extra().length && members().some(m => selKey(m) === selKey(selOf(what))) ? movers() : undefined; // a group is dragged by any one of its members
+  const here = (grp ?? []).flatMap(m => boxOf(m) ?? []).filter(b => b.page === box.page), x1 = Math.min(box.x, ...here.map(b => b.x)), y1 = Math.min(box.y, ...here.map(b => b.y));
+  const gb: Box = grp ? { ...box, x: x1, y: y1, w: Math.max(box.x + box.w, ...here.map(b => b.x + b.w)) - x1, h: Math.max(box.y + box.h, ...here.map(b => b.y + b.h)) - y1 } : box; // (the box the snapping and the ghost use: the group's)
+  const start = pointAt(e) ?? { page: box.page, x: box.x, y: box.y + box.h }, gx = start.x - gb.x, gy = gb.y + gb.h - start.y; // where inside the box it was grabbed
   let ghost: HTMLElement | undefined, end = start, moved = false;
   track(e, el, ev => {
     if (stuck) return;
     if (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 5) return;
     moved = true;
-    end = pointAt(ev) ?? end;
+    const at = pointAt(ev);
+    if (at && (!grp || at.page === box.page)) end = at;
     if (ev.altKey || ev.metaKey) showGuides(0, [], []); // Alt or Cmd held: no snapping
     else { // pulled onto the edges and centres of the other items on the page; dotted lines show what it lines up with
-      const r = snapBox({ x: end.x - gx, y: end.y + gy - box.h, w: box.w, h: box.h }, pageTargets(end.page, skipOf(what)));
+      const r = snapBox({ x: end.x - gx, y: end.y + gy - gb.h, w: gb.w, h: gb.h }, pageTargets(end.page, skipOf(what), grp));
       end = { ...end, x: end.x + r.dx, y: end.y + r.dy };
       showGuides(end.page, r.xs, r.ys);
     }
     const there = document.querySelector<HTMLElement>(`.cv-page[data-page="${end.page}"] .cv-ov`) ?? ov;
-    if (ghost?.parentElement !== there) { ghost?.remove(); ghost = there.appendChild(hit("cv-ghostbox", 0, 0, box.w, box.h, {})); }
+    if (ghost?.parentElement !== there) { ghost?.remove(); ghost = there.appendChild(hit("cv-ghostbox", 0, 0, gb.w, gb.h, {})); }
     Object.assign(ghost.style, { left: pct(end.x - gx, W), top: pct(H - (end.y + gy), H) });
     autoScroll(ev);
   }, ok => {
@@ -2252,6 +2312,7 @@ function fixedDrag(e: PointerEvent, el: HTMLElement, what: { kind: "field"; id: 
     if (!ok) return;
     if (!moved) return click();
     if (stuck) return;
+    if (grp) { const dx = end.x - gx - gb.x, dyUp = end.y + gy - (gb.y + gb.h); return edit(f => { for (const m of grp) moveBy(f, m, dx, dyUp, true); }); }
     edit(f => {
       if (what.kind === "shape") { const it = f.shapes!.find(x => x.id === what.id)!; Object.assign(it.frame, { page: end.page, x: half(Math.max(0, Math.min(W - it.frame.w, end.x - gx))), y: half(Math.max(it.frame.h, Math.min(H, end.y + gy))) }); fixShape(f, it.id); return; }
       if (what.kind === "qr") { const fr = f.qrBlock!, to = { page: end.page, x: half(Math.max(0, Math.min(W - QR_BLOCK.w, end.x - gx))), y: half(Math.max(QR_BLOCK.h, Math.min(H, end.y + gy))) }; warnQrOver(to); Object.assign(fr, { ...QR_BLOCK, ...to }); return; }
@@ -2326,16 +2387,10 @@ function fixedResize(e: PointerEvent, el: HTMLElement, edge: Edge) {
     });
   });
 }
-/** Arrow keys on a form placed by hand: the selected question, text item or section moves 1 point (Shift: 10). */
+/** Arrow keys on a form placed by hand: every selected question, text item, section or page item moves 1 point (Shift: 8). */
 function fixedNudge(e: KeyboardEvent) {
-  const by = e.shiftKey ? 10 : 1, dx = e.key === "ArrowRight" ? by : e.key === "ArrowLeft" ? -by : 0, down = e.key === "ArrowDown" ? by : e.key === "ArrowUp" ? -by : 0;
-  if (!placed(t(), sel!)) return;
-  edit(f => {
-    const { o, rel } = placed(f, sel!)!, ox = o.x, oy = o.y;
-    o.x = half(o.x + dx); o.y = half(rel ? o.y + down : o.y - down);
-    if (sel!.id) for (const g of boxGroup(f, sel!.id).slice(1)) if (g.at) { g.at.x += o.x - ox; g.at.y += o.y - oy; } // (the lines of its box move with it)
-    if (sel!.shape) fixShape(f, sel!.shape);
-  });
+  const by = e.shiftKey ? 8 : 1, dx = e.key === "ArrowRight" ? by : e.key === "ArrowLeft" ? -by : 0, up = e.key === "ArrowUp" ? by : e.key === "ArrowDown" ? -by : 0, ms = movers();
+  if (ms.length) edit(f => { for (const m of ms) moveBy(f, m, dx, up); });
 }
 /** Position and size of the selection on a form placed by hand, in points: X and Y (a question: from its section's top left; the others: from the page's top left), Width, Height. */
 function placeGroup(title = "Position and size", dragHint = ""): Node {
@@ -2351,10 +2406,46 @@ function placeGroup(title = "Position and size", dragHint = ""): Node {
   return group(title,
     ...(dragHint ? [h("p", { className: "cv-lead" }, dragHint)] : []),
     ...(!free ? [h("p", { className: "cv-locknote" }, "Locked: unlock it (outline or toolbar) to change its width, height or place.")] : []),
-    num("X (points)", "x", p.o.x, `Across, ${where}. Arrow keys move the selection 1 point (Shift: 10). Dragging snaps to the edges of other items (dotted lines); hold Alt or Cmd to drag freely.`),
+    num("X (points)", "x", p.o.x, `Across, ${where}. Arrow keys move the selection 1 point (Shift: 8). Dragging snaps to the edges of other items (dotted lines); hold Alt or Cmd to drag freely.`),
     num("Y (points)", "y", p.rel ? p.o.y : H - p.o.y, `Down, ${where}.`),
     ...(s.qr ? [] : [num("Width (points)", "w", p.o.w)]), // (the QR code section has the standard size)
     ...(!s.qr && (!q || q.kind === "long") ? [num("Height (points)", "h", p.o.h && p.o.h > 0 ? p.o.h : box?.h)] : []));
+}
+
+/** Pointer down on bare page of a form placed by hand: a plain click selects nothing; a drag draws a rectangle and selects what it touches (Shift: adds to the selection). A card is picked
+ *  only when the rectangle holds all of it; one it only crosses gives its questions that the rectangle touches. Nothing outside the page it started on. */
+function marquee(e: PointerEvent) {
+  const pg = (e.target as HTMLElement).closest<HTMLElement>(".cv-page"), ov = pg?.querySelector<HTMLElement>(".cv-ov"), page = pg ? +pg.dataset.page! : -1;
+  const keep = e.shiftKey ? members() : [];
+  if (!keep.length) select(undefined);
+  if (!pg || !ov || !laid) return;
+  const at = (ev: { clientX: number; clientY: number }) => { const r = pg.getBoundingClientRect(); return { x: Math.max(0, Math.min(W, ((ev.clientX - r.left) / r.width) * W)), y: Math.max(0, Math.min(H, H - ((ev.clientY - r.top) / r.height) * H)) }; };
+  const a = at(e);
+  let b = a, ghost: HTMLElement | undefined;
+  const rect = () => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) });
+  track(e, e.currentTarget as HTMLElement, ev => {
+    b = at(ev);
+    getSelection()?.removeAllRanges(); // (no blue text highlight while dragging over the page)
+    if (!ghost && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 4) return;
+    const r = rect();
+    ghost ??= ov.appendChild(hit("cv-ghostbox", 0, 0, 0, 0, {}));
+    Object.assign(ghost.style, { left: pct(r.x, W), top: pct(H - r.y - r.h, H), width: pct(r.w, W), height: pct(r.h, H) });
+    autoScroll(ev);
+  }, ok => {
+    ghost?.remove();
+    if (!ok || !ghost) return;
+    const r = rect(), L = laid!, touches = (x: Box) => x.page === page && x.x <= r.x + r.w && x.x + x.w >= r.x && x.y <= r.y + r.h && x.y + x.h >= r.y, holds = (x: Box) => x.page === page && x.x >= r.x && x.x + x.w <= r.x + r.w && x.y >= r.y && x.y + x.h <= r.y + r.h;
+    const whole = new Set(L.sections.filter(holds).map(x => x.si));
+    const hit_: NonNullable<Sel>[] = [
+      ...L.sections.filter(x => whole.has(x.si)).map(x => ({ si: x.si })),
+      ...L.questions.filter(q => touches(q) && !whole.has(q.si)).map(q => ({ si: q.si, id: q.id })),
+      ...L.texts.filter(touches).map(x => ({ si: 0, text: x.ti })),
+      ...L.deco.filter(d => !d.hidden && touches(d)).map(d => ({ si: 0, shape: d.id })),
+      ...(L.qrBox && touches(L.qrBox) ? [{ si: 0, qr: true as const }] : []),
+    ];
+    const seen = new Set(keep.map(selKey)), all = [...keep, ...hit_.filter(m => !seen.has(selKey(m)))];
+    setGroup(all);
+  });
 }
 
 /** One drag, from its pointerdown to exactly one end. It ends on a release anywhere (the window listens, not the element: a re-render can replace the element),
@@ -2539,6 +2630,7 @@ function pickTrigger(triggerId: string) {
 // ---- dragging (questions, sections, and new things from the palette)
 function startDrag(e: PointerEvent, el: HTMLElement, what: Dragged, name: string, click: () => void) {
   if (e.button !== 0) return;
+  if (e.shiftKey && isFixed(t()) && (what.kind === "field" || what.kind === "section" || what.kind === "text" || what.kind === "shape" || what.kind === "qr")) { e.preventDefault(); e.stopPropagation(); return toggleSel(selOf(what)); } // Shift+click: add to, or take out of, the selection
   if (what.kind === "shape" || (isFixed(t()) && (what.kind === "field" || what.kind === "section" || what.kind === "text" || what.kind === "qr"))) return fixedDrag(e, el, what, click);
   e.preventDefault();
   e.stopPropagation();
@@ -2859,7 +2951,7 @@ function drawPanel(issues: Issue[]) {
   const scrollTop = panel.scrollTop;
   const f = sel?.id ? locate(t(), sel.id)?.field : undefined;
   const blk = sel?.block ? blockAt(sel.block) : undefined;
-  panel.replaceChildren(...(tab === "review" ? reviewPanel(issues) : sel?.logo ? logoPanel() : sel?.shape ? shapePanel(sel.shape) : sel?.qr ? qrPanel() : sel?.text !== undefined ? textPanel(sel.text) : blk ? blockPanel(blk.block, blk.si) : f ? questionPanel(f) : sel ? sectionPanel(t().sections[sel.si], sel.si) : headSel ? headPanel(headSel) : formPanel()));
+  panel.replaceChildren(...(tab === "review" ? reviewPanel(issues) : extra().length ? multiPanel() : sel?.logo ? logoPanel() : sel?.shape ? shapePanel(sel.shape) : sel?.qr ? qrPanel() : sel?.text !== undefined ? textPanel(sel.text) : blk ? blockPanel(blk.block, blk.si) : f ? questionPanel(f) : sel ? sectionPanel(t().sections[sel.si], sel.si) : headSel ? headPanel(headSel) : formPanel()));
   panel.scrollTop = scrollTop;
 }
 
@@ -3437,15 +3529,19 @@ function shapeTile(name: string, kind: ShapeKind) {
   b.onpointerdown = e => startDrag(e, b, { kind: "newshape", make: () => newShape(kind) }, name, click);
   return h("div", { className: "cv-ct" }, b);
 }
+/** A key no other page item has: "rectangle", "rectangle_2", ... */
+function freeShapeId(shapes: PageShape[], kind: PageShape["kind"]) {
+  const taken = new Set(shapes.map(x => x.id)), base = SHAPE_NAME[kind].toLowerCase().replace(/ /g, "_");
+  let id = base, n = 2;
+  while (taken.has(id)) id = `${base}_${n++}`;
+  return id;
+}
 /** Adds a page item: its centre at `at` (a drop), else on the page showing, a little lower for each one already there. A key no other item has. */
 function addShape(it: PageShape, at?: { page: number; x: number; y: number }) {
   const page = at?.page ?? currentPage(), here = (t().shapes ?? []).filter(x => x.frame.page === page).length;
   if (here >= SHAPE_MAX.perPage) return toast(`A page holds at most ${SHAPE_MAX.perPage} items.`);
   const { w, h: hh } = it.frame, cx = at?.x ?? W / 2 - w / 2 + 12 * (here % 10) + w / 2, cy = at?.y ?? H - 200 - 12 * (here % 10) - hh / 2;
-  const taken = new Set((t().shapes ?? []).map(x => x.id));
-  let id = SHAPE_NAME[it.kind].toLowerCase().replace(/ /g, "_"), n = 2;
-  const base = id;
-  while (taken.has(id)) id = `${base}_${n++}`;
+  const id = freeShapeId(t().shapes ?? [], it.kind);
   const r = readShape({ ...it, id, frame: { page, x: Math.max(0, Math.min(W - w, Math.round(cx - w / 2))), y: Math.max(hh, Math.min(H, Math.round(cy + hh / 2))), w, h: hh } });
   if (!r.shape) return toast(r.notes[0]);
   edit(f => { (f.shapes ??= []).push(r.shape!); sel = { si: 0, shape: id }; });
@@ -3553,7 +3649,7 @@ function shapePanel(id: string): Node[] {
       pos("X (points)", () => it.frame.x, n => ({ x: n })), pos("Y (points, down from the page top)", () => H - it.frame.y, n => ({ y: H - n })),
       pos("Width (points)", () => it.frame.w, n => ({ w: n })), pos("Height (points)", () => it.frame.h, n => ({ h: n })),
       ...(it.kind === "line" ? [segmented("Direction", [["Down to the right", false], ["Up to the right", true]] as [string, boolean][], !!it.flip, v => set({ flip: v ? true : undefined }), undefined, !free)] : []),
-      h("small", {}, "Arrow keys move the selection 1 point (Shift: 10). Dragging snaps to the edges of other items (dotted lines); hold Alt or Cmd to drag freely.")),
+      h("small", {}, "Arrow keys move the selection 1 point (Shift: 8). Dragging snaps to the edges of other items (dotted lines); hold Alt or Cmd to drag freely.")),
     group(text ? "Box (optional)" : "Outline and fill",
       colour("Outline colour", "stroke", it.stroke, "#000000", false),
       numberField("Outline width (points, 0 to 6)", it.sw ?? (text ? 0 : 1), SHAPE_SW.min, SHAPE_SW.max, v => set({ sw: v })),
@@ -3624,7 +3720,70 @@ function designCountry(part: string, what: string): Node[] {
 }
 const backButton = (id: string, label = host.country?.()?.base ? "Back to lc-form" : "Back to All") => h("button", { type: "button", className: "cv-small", onclick: () => backToBase(id) }, label);
 
+/** Delete on a group: everything selected goes in one undo step (a card takes its questions; the QR code section falls back to the form's own page). */
+function deleteGroup() {
+  const ms = members(), ids = ms.filter(m => m.id).map(m => m.id!), shapes = new Set(ms.flatMap(m => m.shape ?? [])), texts = ms.flatMap(m => m.text ?? []).sort((a, b) => b - a), cards = off("section-delete") ? [] : ms.filter(isCard).map(m => m.si).sort((a, b) => b - a);
+  edit(f => {
+    for (const id of ids) if (locate(f, id)) for (const g of boxGroup(f, id)) removeField(f, g.id); // (a box with lines: its lines go with it)
+    if (shapes.size) { f.shapes = f.shapes!.filter(x => !shapes.has(x.id)); if (!f.shapes.length) delete f.shapes; }
+    if (ms.some(m => m.qr)) delete f.qrBlock;
+    for (const i of texts) f.texts!.splice(i, 1); // (highest first, so the numbers still match)
+    if (f.texts && !f.texts.length) delete f.texts;
+    for (const si of cards) f.sections.splice(si, 1);
+    sel = undefined;
+  });
+}
+/** Duplicate on a group: copies of its questions, cards and page items, selected afterwards, in one undo step. Printed text and the QR code section are not copied. */
+function duplicateGroup() {
+  const ms = members(), cards = new Set(ms.filter(isCard).map(m => m.si)), made: NonNullable<Sel>[] = [];
+  const skipped = ms.some(m => m.qr || m.text !== undefined);
+  edit(f => {
+    for (const m of ms) if (m.id && !cards.has(m.si)) { // (a question in a copied card is copied with it)
+      const at = locate(f, m.id);
+      if (!at) continue;
+      const group = boxGroup(f, m.id), [copy, ...rest] = cloneFields(f, group).fields;
+      f.sections[at.si].fields.splice(at.qi + group.length, 0, copy, ...rest);
+      setBelow(f, f.sections[at.si], [copy, ...rest]);
+      made.push({ si: at.si, id: copy.id });
+    }
+    for (const m of ms) if (m.shape) {
+      const it = f.shapes?.find(x => x.id === m.shape);
+      if (!it || f.shapes!.filter(x => x.frame.page === it.frame.page).length >= SHAPE_MAX.perPage) continue;
+      const id = freeShapeId(f.shapes!, it.kind), r = readShape({ ...structuredClone(it), id, frame: { ...it.frame, x: Math.min(W - it.frame.w, it.frame.x + 10), y: Math.max(it.frame.h, it.frame.y - 10) } });
+      if (r.shape) { f.shapes!.push(r.shape); made.push({ si: 0, shape: id }); }
+    }
+    const from = [...cards].sort((a, b) => a - b);
+    for (const si of [...from].reverse()) f.sections.splice(si + 1, 0, cloneSections(f, [f.sections[si]])[0]); // (highest first, so the numbers still match)
+    from.forEach((si, k) => made.push({ si: si + 1 + k })); // (each copy sits after its card, and after the copies made before it)
+    sel = undefined;
+  }, false, true);
+  if (made.length) setGroup(made.map(m => (m.id ? { si: locate(t(), m.id)?.si ?? m.si, id: m.id } : m)));
+  if (skipped) toast("Printed text and the QR code section can't be duplicated: the rest was.");
+}
+/** Lock / Unlock on a group: all locked unless they all are already. (A page item's lock is saved in the form, in one step.) */
+function lockGroup() {
+  const ms = members(), on = !ms.every(m => isLocked(m));
+  for (const m of ms) if (!m.shape) { if (on) locked.add(lockKey(m)); else locked.delete(lockKey(m)); }
+  const ids = ms.flatMap(m => (m.shape && !!shapeOf(m.shape)?.locked !== on ? m.shape : []));
+  if (ids.length) edit(f => { for (const it of f.shapes!) if (ids.includes(it.id)) { if (on) it.locked = true; else delete it.locked; } }, true);
+  drawOutline();
+  drawPages();
+  refreshPanel();
+}
+/** The toolbar and the panel of a group selection: only what applies to all of it. */
+function multiBar() {
+  const on = !members().every(m => isLocked(m)), btn = (label: string, title: string, onclick: () => void, extra: Record<string, unknown> = {}) => h("button", { type: "button", title, onclick, ...extra }, label);
+  const bar = h("div", { className: "cv-float" }, btn("Duplicate", "Duplicate (Ctrl/Cmd+D)", duplicateGroup), btn(on ? "Lock" : "Unlock", "Lock or unlock them all", lockGroup, { "aria-pressed": String(!on) }), btn("Delete", "Delete (Delete key)", deleteGroup, { className: "danger" }));
+  bar.onpointerdown = e => e.stopPropagation();
+  return bar;
+}
+function multiPanel(): Node[] {
+  const on = !members().every(m => isLocked(m)), b = (label: string, run: () => void, cls = "cv-small") => h("button", { type: "button", className: cls, onclick: run }, label);
+  return [group(`${members().length} items selected`, h("p", { className: "cv-lead" }, "Drag one of them, or press the arrow keys (Shift: 8 points), to move them all. Shift+click adds or removes one; Esc selects nothing."),
+    h("div", { className: "cv-inline" }, b("Duplicate", duplicateGroup), b(on ? "Lock" : "Unlock", lockGroup), b("Delete", deleteGroup, "cv-small danger")))];
+}
 function deleteSelection() {
+  if (extra().length) return deleteGroup();
   if (sel?.logo) return deleteLogo();
   if (sel?.shape) { const id = sel.shape; return edit(f => { f.shapes = f.shapes!.filter(x => x.id !== id); if (!f.shapes.length) delete f.shapes; sel = undefined; }); }
   if (sel?.qr) return edit(f => { delete f.qrBlock; sel = undefined; }); // the form falls back to its own QR code page
@@ -3643,6 +3802,7 @@ function deleteSelection() {
 }
 function duplicate() {
   if (!sel) return;
+  if (extra().length) return duplicateGroup();
   const why = dupWhy(sel);
   if (why) return toast(why);
   const s = sel;
@@ -3679,6 +3839,7 @@ function moveGroup(f: Template, id: string, si: number, qi: number) {
 }
 /** Moves the selection one place up or down (a question can move into the next section). */
 function nudge(by: 1 | -1) {
+  if (extra().length) return; // (a group has no one place to move to)
   if (sel?.shape) return shapeOrder(sel.shape, by > 0 ? "back" : "forward"); // Alt+Up brings it forward, Alt+Down sends it back (order is not a move, so a lock does not stop it)
   if (!sel || isLocked(sel) || sel.logo || sel.qr || sel.text !== undefined) return;
   if (sel.block) { // one place earlier or later among the section's questions and blocks; past the end, into the next (or previous) section
@@ -3720,8 +3881,10 @@ function focusLabel() {
 
 /** Arrow keys on the selection: Left / Right one column narrower / wider (Shift: its answer box; a section: half / full), Up / Down one place earlier / later. A locked one stays. */
 function arrow(e: KeyboardEvent) {
-  if (!sel || isLocked(sel)) return;
-  if (sel.shape || (isFixed(t()) && !sel.block && !sel.logo)) return fixedNudge(e); // placed by hand: a nudge of 1 point (Shift: 10)
+  if (!sel) return;
+  if (extra().length) return fixedNudge(e); // a group: all of it moves
+  if (isLocked(sel)) return;
+  if (sel.shape || (isFixed(t()) && !sel.block && !sel.logo)) return fixedNudge(e); // placed by hand: a nudge of 1 point (Shift: 8)
   if (e.key === "ArrowUp" || e.key === "ArrowDown") return nudge(e.key === "ArrowUp" ? -1 : 1);
   if (sel.block || sel.logo || sel.qr || sel.text !== undefined) return;
   const by = e.key === "ArrowRight" ? 1 : -1;
