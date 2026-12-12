@@ -467,7 +467,7 @@ function setLineCountPlain(t: Template, id: string, n: number) {
   }
   if (have.length) lead.lines = have; else delete lead.lines;
 }
-/** setLineCountPlain, and on a form placed by hand it makes room: what lies under the box (questions, printed words and shapes of its section) moves down (or back up) by the lines added (or dropped), and the card
+/** setLineCountPlain, and on a form placed by hand it makes room: what lies under the box (questions, printed words and shapes of its section) moves down (or back up) by the lines added (or taken back), and the card
  *  grows (`grow`, which may warn about a neighbour) or shrinks with it. */
 export function setLineCount(f: Template, id: string, to: number, grow: (f: Template, s: Section, bottom: number) => void = () => {}) {
   const at = locate(f, id), s = at && f.sections[at.si];
@@ -476,7 +476,8 @@ export function setLineCount(f: Template, id: string, to: number, grow: (f: Temp
   if (!a || !lead?.at || lead.kind !== "text") return setLineCountPlain(f, id, to);
   const run = [lead.id, ...validLines(s.fields, i)], last = Math.max(...run.map(x => s.fields.find(q => q.id === x)?.at?.y ?? 0)), pitch = pitchOf(s.fields, i);
   const below = s.fields.filter(q => q.at && !run.includes(q.id) && q.at.y > last + 1);
-  const words = [...(f.texts ?? []), ...(f.shapes ?? [])].filter(x => x.frame.page === a.page && x.frame.x >= a.x - 1 && x.frame.x < a.x + a.w && x.frame.y > a.y - a.h - 6 && a.y - x.frame.y > last + 1);
+  const theirs = (x: { frame: Frame }) => f.sections.some(o => o !== s && o.frame && o.frame.page === x.frame.page && x.frame.x >= o.frame.x - 1 && x.frame.x < o.frame.x + o.frame.w && x.frame.y <= o.frame.y && x.frame.y > o.frame.y - o.frame.h); // a header or badge inside another card is that card's, even once this one has grown over it
+  const words = [...(f.texts ?? []), ...(f.shapes ?? [])].filter(x => x.frame.page === a.page && x.frame.x >= a.x - 1 && x.frame.x < a.x + a.w && x.frame.y > a.y - a.h && !theirs(x) && a.y - x.frame.y > last + 1);
   setLineCountPlain(f, id, to);
   const dy = (validLines(s.fields, leadOf(s.fields, id)).length + 1 - run.length) * pitch;
   for (const q of below) q.at!.y = Math.round((q.at!.y + dy) * 2) / 2;
