@@ -3159,7 +3159,7 @@ function sectionPanel(s: Section, si: number): Node[] {
   const kind = s.signoff ? "sign" : s.bankOnly ? "bank" : "plain";
   const onPage = laid?.sections.find(x => x.si === si)?.page;
   return [
-    headCard(glyph("Section"), `Section ${si + 1}: ${s.title}`, `${onPage === undefined ? "" : `page ${onPage + 1} · `}${s.fields.length} question${s.fields.length === 1 ? "" : "s"}`),
+    headCard(glyph("Section"), secName(si), `${onPage === undefined ? "" : `page ${onPage + 1} · `}${s.fields.length} question${s.fields.length === 1 ? "" : "s"}`),
     ...designCountry(`sec:${si}`, "section title and note"),
     group("Section",
       textBox("Title", s.title, v => { const had = locked.delete(sLock(si)); s.title = v; if (had) locked.add(sLock(si)); }, { off: off("section-title"), max: SECTION_MAX.title }),
