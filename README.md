@@ -267,10 +267,11 @@ No files are tracked here any more: `local/` is only for your own forms (dev ser
 | `payload-keys.ts` | 1.5 | Applies a form's `payloadKeys` table (the payload's own key names, e.g. the LC original design's master-list key for every answer: a one-box row renames an answer, a several-box row joins them) to the QR payload script. The payload carries no question wording (`labels`) for any form. | Yes |
 | `payload-rename.js` | 1.1 | Plain JavaScript (`lcPayloadKeys`): applies the `payloadKeys` table to the payload's `data`. Written into the PDF's payload script and called by the Fill step. | Yes |
 | `payload-rename.d.ts` | 0.2 | Types for payload-rename.js. | Build only |
+| `payload-checks.js` | 0.6 | Plain JavaScript (`lcPayloadChecks`): applies the form-level `checkValue` setting, `[ticked, not ticked]` (e.g. `["checked", "unchecked"]`), to the payload's `data`: every single tick box is the first word when ticked and the second when not (a value already the first word stays). Default (no `checkValue`): a ticked box is `true` and an unticked one is left out of the payload. Written into the PDF's payload script. | Yes |
 | `qr-objects.ts` | 1.9 | Swaps lc-form's byte-slicing of the QR text for `lcPackQr` in the document script of every JSON-QR form (not the pipe form). | Yes |
 | `qr-pack.js` | 4.1 | Plain JavaScript (`lcPackQr`): packs the payload into one complete JSON object per QR code (see "The QR payload"). Written into the PDF script, called by the Fill step, run by the unit test. | Yes |
 | `qr-pack.d.ts` | 0.1 | Types for qr-pack.js. | Build only |
-| **src/smartform: 8 files** | **122.8** | | |
+| **src/smartform: 9 files** | **123.4** | | |
 
 ### tests/
 
