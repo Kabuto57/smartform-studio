@@ -688,7 +688,7 @@
   },
   {
    "title": "Buyers (up to 10)",
-   "note": "Press + Add row (under the table) to add a buyer (up to 10). The Remove button at the start of a row removes that buyer and the rows below move up. One buyer always stays. Buyer name and Address are mandatory only in the rows that are shown. The QR code carries buyer_name, buyer_name_2 .. buyer_name_n (and the other columns) of the shown rows, and buyers_rows.",
+   "note": "Press + Add row (under the table) to add a buyer (up to 10). The - button at the start of a row removes that buyer and the rows below move up. One buyer always stays. Buyer name and Address are mandatory only in the rows that are shown. The QR code carries buyer_name, buyer_name_2 .. buyer_name_n (and the other columns) of the shown rows, and buyers_rows.",
    "fields": [
     {
      "id": "buyer_name",

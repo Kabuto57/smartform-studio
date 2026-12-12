@@ -269,9 +269,9 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
   const repeatBtn = (g: RepeatOf, r: number, x: number, y: number, w: number, h: number) => { // "+" is row 1's (r = 0), "-" row r's: shown while the row is (the script shows and hides them)
     const on = { border: ACCENT, bg: ACCENT, bw: 0, flags: r === 0 || r <= rowCount(g, answers) ? 0 : 2 };
     if (r === 0) addWidget(addField(addName(g), "button", { size: 9, tooltip: ADD_TIP, script: "add-row" }), x, y, w, h, { caption: g.add ?? "+ Add row", ...on });
-    else addWidget(addField(removeName(g, r), "button", { size: 9, tooltip: REMOVE_TIP, script: "remove-row" }), x, y, w, h, { caption: g.remove ?? "Remove", ...on });
+    else addWidget(addField(removeName(g, r), "button", { size: 9, tooltip: REMOVE_TIP, script: "remove-row" }), x, y, w, h, { caption: g.remove ?? "-", ...on });
   };
-  /** A repeating group drawn as a table: the counter, the "+ Add row" under the table and the "Remove" of each row (at its left; `bh` is a box's height there). */
+  /** A repeating group drawn as a table: the counter, the "+ Add row" under the table and the "-" of each row (at its left; `bh` is a box's height there). */
   function repeatBits(g: RepeatOf, x: number, top: number, w: number, bh: number) {
     const { bx } = repeatCols(g, w);
     repeatCounter(g, x, top);
@@ -1128,7 +1128,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
           else if (lab0) { if (lab) drawLab(ax, ay - 6.2); by = ay - 8 - full; }
           placeBox(q, bx, by, bw, bh, { ...fieldLook(q), ...hideFlags(q) });
           const g = s.repeatOf;
-          if (g && q.row && q.id === rowId(g.cols[0].id, q.row) && g.max > g.min) { if (q.row === g.max) repeatBtn(g, 0, x + g.bx, by - ADD_H, ADD_W, ADD_H - 2); if (q.row > g.min) repeatBtn(g, q.row, x + g.bx, by, REM_W, bh); } // ("+ Add row" under the last row, "Remove" at the start of each row past the least)
+          if (g && q.row && q.id === rowId(g.cols[0].id, q.row) && g.max > g.min) { if (q.row === g.max) repeatBtn(g, 0, x + g.bx, by - ADD_H, ADD_W, ADD_H - 2); if (q.row > g.min) repeatBtn(g, q.row, x + g.bx, by, REM_W, bh); } // ("+ Add row" under the last row, "-" at the start of each row past the least)
           if (q.kind === "select") { // the chosen words must fit the box (less the arrow): a smaller font for a long list
             const widest = Math.max(1, ...(q.options ?? []).map(o => width(safe(o), 7)));
             out.fields[out.fields.length - 1].size = Math.max(5, Math.min(TEXT, (7 * (bw - 14)) / widest));

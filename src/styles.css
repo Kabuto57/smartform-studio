@@ -327,5 +327,5 @@ input:invalid, select:invalid { box-shadow: none; }
 .rep-row { display: flex; gap: 8px; align-items: flex-end; border-top: 1px solid var(--line, #ddd); padding-top: 8px; }
 .rep-row .grid { flex: 1; }
 .rep-btn { min-width: 32px; align-self: flex-start; }
-.rep-row .rep-btn { align-self: flex-end; width: 72px; flex: none; } /* "Remove" at the row's start; row 1's empty span keeps the columns in line */
+.rep-row .rep-btn { align-self: flex-end; width: 28px; flex: none; } /* "-" at the row's start; row 1's empty span keeps the columns in line */
 span.rep-btn { visibility: hidden; }

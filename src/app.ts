@@ -702,7 +702,7 @@ function repeatBlock(s: Section): HTMLElement {
   return h("div", { className: "rep", "data-rep": g.id },
     ...Array.from({ length: n }, (_, i) => i + 1).map(r =>
       h("div", { className: "rep-row", "data-row": String(r) },
-        r > g.min ? h("button", { type: "button", className: "rep-btn", title: "Remove this row", "aria-label": `Remove row ${r}`, onclick: () => change(() => removeRow(g, values, r)) }, g.remove ?? "Remove") : h("span", { className: "rep-btn", "aria-hidden": "true" }), // (row 1 has no button: an empty space keeps the columns in line)
+        r > g.min ? h("button", { type: "button", className: "rep-btn", title: "Remove this row", "aria-label": `Remove row ${r}`, onclick: () => change(() => removeRow(g, values, r)) }, g.remove ?? "-") : h("span", { className: "rep-btn", "aria-hidden": "true" }), // (row 1 has no button: an empty space keeps the columns in line)
         h("div", { className: "grid" }, ...s.fields.filter(f => f.row === r).map(f => h(hasOptions(f.kind) ? "div" : "label", { className: "q", "data-q": f.id, ...(hasOptions(f.kind) ? {} : { for: f.id }) }, h("span", { className: "q-label" }, f.label, star(f)), input(f), badMsg()))),
       )),
     n < g.max ? h("button", { type: "button", className: "rep-btn", title: "Add a row", "aria-label": `Add a row to ${g.label}`, onclick: () => change(() => addRow(g, values)) }, g.add ?? "+ Add row") : null,
