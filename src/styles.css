@@ -343,7 +343,6 @@ input:invalid, select:invalid { box-shadow: none; }
 
 .fl .w.missing :is(input:not([type=checkbox], [type=radio]), select, textarea) { box-shadow: none; border-color: transparent; background: var(--accent-wash); } /* (the PDF's own red frame follows when it is drawn again) */
 .fl .w.inactive { opacity: 1; }
-.fl .cov { position: absolute; z-index: 1; pointer-events: none; } .fl .cov[hidden] { display: none; }
 .fl .w.gone > * { visibility: hidden; }
 .fl .w .bad-msg { position: absolute; right: 0; bottom: 100%; z-index: 3; margin: 0; padding: 1px 4px; width: max-content; max-width: 300px; font-size: max(11px, calc(8px * var(--s))); background: #fff; border: 1px solid var(--bad); box-shadow: var(--shadow-sm); pointer-events: none; }
 .fl .w.narrow .bad-msg { right: auto; left: 0; }

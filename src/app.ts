@@ -377,12 +377,12 @@ function save(edit = true) {
 let dirty = false;
 addEventListener("pagehide", () => { if (dirty && !held) flushDraft(JSON.stringify(t)); });
 keepStorage();
-function refresh(now = false) {
+function refresh(now = false, soon = now) { // soon: redraw at once (an answer that hides or shows a question: the page itself must lose or gain it, there is nothing laid over the old drawing)
   if (!now) held = false; // (refresh(true) is a redraw; the others follow an edit)
   save(!now);
   clearTimeout(timer);
   if (onCanvas()) return renderCanvas();
-  timer = window.setTimeout(async () => showPdf(await (view === "fill" ? withQr(pdfOf(t, values)) : pdfOf(t))), now ? 0 : 450);
+  timer = window.setTimeout(async () => showPdf(await (view === "fill" ? withQr(pdfOf(t, values)) : pdfOf(t))), soon ? 0 : 450);
 }
 
 // ---- 1. Design ----
@@ -419,12 +419,13 @@ const fromIso = (d: string) => (d ? d.split("-").reverse().join("/") : "");
 function input(f: Field): HTMLElement {
   const v = values[f.id];
   const set = (x: Value) => {
+    const was = hiddenKeys();
     values[f.id] = x;
     cascade(f.id); // drop-downs whose choices depend on this answer: new list, a pick that no longer fits is cleared
     if (ruled() && applyCopy()) syncInputs(); // a copied form: fill in with, hidden / locked answers cleared, an answer that needs another one
     dropQr();
     paint();
-    refresh();
+    refresh(false, hiddenKeys() !== was);
   };
   const val = (e: Event) => (e.target as HTMLInputElement).value;
   switch (f.kind) {
@@ -612,29 +613,13 @@ function placeFill(pages: Painted[], width: number) {
   box.removeAttribute("role"); box.setAttribute("aria-label", "The form: click a box and type your answer");
   let pgs = [...box.querySelectorAll<HTMLElement>(":scope > .pg")];
   if (pgs.length !== pages.length) { pgs = pages.map(() => h("div", { className: "pg" }, h("div", { className: "fl" }))); box.replaceChildren(...pgs); }
-  const laid = layout(t, values), hideable = new Set(allFields().filter(f => f.showIf?.length).map(f => f.id));
   const seen = new Set<string>(), radios = new Map<string, number>(); // (the n-th box of a pick-one question is its n-th option)
   pages.forEach((pg, pi) => {
     const page = pgs[pi], layer = page.querySelector<HTMLElement>(".fl")!, old = page.querySelector("canvas");
     page.style.width = `${width}px`;
     if (old) old.replaceWith(pg.canvas); else page.prepend(pg.canvas);
     layer.style.setProperty("--s", String(sc));
-    layer.querySelectorAll(".cov").forEach(c => c.remove());
-    const g2 = pg.canvas.getContext("2d"), cr = pg.canvas.width / width, pageH = (pg.canvas.height / pg.canvas.width) * width;
-    for (const q of laid.questions) { // a question the answers hide: its whole laid rect (label and box) covered in the card's own colour, the red frame included
-      if (q.page !== pi || !hideable.has(q.id)) continue;
-      const x = q.x, y = H - q.y - q.h, m = 3; // (points, top down; 3 wider on every side hides the frame)
-      const seen2 = new Map<string, number>(); // the commonest non-white colour in a few spots just outside the rect: the card's own (a white input or the page itself is not the card; lines and frames are few)
-      for (const e of [5, 9, 13]) for (const [dx, dy] of [[-e, q.h / 2], [q.w + e, q.h / 2], [q.w / 2, -e], [q.w / 2, q.h + e]]) try {
-        const d = g2?.getImageData(Math.max(0, Math.round((x + dx) * sc * cr)), Math.max(0, Math.round((y + dy) * sc * cr)), 1, 1).data;
-        if (d && d[0] + d[1] + d[2] < 762) { const k = `rgb(${d[0]},${d[1]},${d[2]})`; seen2.set(k, (seen2.get(k) ?? 0) + 1); }
-      } catch { /* an empty canvas */ }
-      const bg = [...seen2].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "#fff";
-      const c = h("div", { className: "cov", inert: true, hidden: true });
-      c.dataset.cq = q.id; c.style.background = bg;
-      Object.assign(c.style, { left: `${(x - m) * sc}px`, top: `${(y - m) * sc}px`, width: `${(q.w + 2 * m) * sc}px`, height: `${(q.h + 2 * m) * sc}px` });
-      layer.append(c);
-    }
+    const pageH = (pg.canvas.height / pg.canvas.width) * width;
     const boxes = pg.widgets.map((w, i) => ({ w, i, n: names.get(w.name) })).sort((a, b) => (order.get(a.n?.f.id ?? "") ?? 1e6) - (order.get(b.n?.f.id ?? "") ?? 1e6) || a.i - b.i); // Tab follows the question order
     for (const { w, n } of boxes) {
       let k = n?.k ?? 0;
@@ -756,6 +741,7 @@ function withDecimals(text: string, decimals: number): string {
 }
 
 const blank = (f: Field) => (f.kind === "check" ? values[f.id] !== true : !show(values[f.id] ?? ""));
+const hiddenKeys = () => allFields().filter(f => !shownQ(f)).map(f => f.id).join(); // (which questions the answers hide)
 const shownQ = (f: Field) => !f.showIf?.length || isActive({ ...f, activeIf: f.showIf }, values); // (a question the answers hide is not mandatory)
 const missing = () => allFields().filter(f => isRequired(f, values) && shownQ(f) && blank(f));
 const rule = (f: Field) =>
@@ -823,7 +809,6 @@ function paint() {
       if (f.requiredIf) el.setAttribute("title", req ? `Required because ${rule(f)}` : `Required when ${rule(f)}`);
     });
   }
-  document.querySelectorAll<HTMLElement>("#preview .cov").forEach(c => (c.hidden = !(ruled() && allFields().some(f => f.id === c.dataset.cq && !shownQ(f)))));
   document.querySelectorAll<HTMLElement>("#preview .fb[data-rep]").forEach(b => { // "+" while there is room, "-" on the rows past the least
     const g = groupsOf(t).find(r => r.id === b.dataset.rep), row = Number(b.dataset.row);
     if (g) b.parentElement!.hidden = row ? row > rowCount(g, values) || row <= g.min : rowCount(g, values) >= g.max;
