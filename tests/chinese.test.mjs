@@ -77,7 +77,7 @@ test("typed Chinese reaches the QR payload as UTF-8, and the SWIFT box refuses i
 });
 
 test("every Chinese character of the packed fonts has an outline (a broken font draws blanks)", async () => {
-  const { default: fontkit } = await import("@pdf-lib/fontkit");
+  const fkmod = await import("@pdf-lib/fontkit"), fontkit = fkmod.default ?? fkmod; // 1.x default export, 2.x named
   const bytes = await buildFormPdf(structuredClone(form), sampleFor(form));
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
   let checked = 0;
