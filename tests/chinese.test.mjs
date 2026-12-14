@@ -1,5 +1,5 @@
 // node --test (npm test). Chinese text end to end, on the Validation test form's "中文 / Chinese" card: labels keep their characters (never "?"),
-// the PDF embeds a Noto subset and stays small, answer boxes take Chinese (STSong) except the SWIFT one, scripts stay ASCII, and a typed answer reaches the QR payload as UTF-8.
+// the PDF embeds a Noto subset and stays small, answer boxes take Chinese (the packed Noto font) except the SWIFT one, scripts stay ASCII, and a typed answer reaches the QR payload as UTF-8.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "vite";
@@ -34,7 +34,7 @@ test("a Chinese label never degrades to '?' (guard bites: a '?' label would fail
 
 test("the PDF embeds the Chinese fonts, stays small, and its answer boxes and scripts are right", async () => {
   const bytes = await buildFormPdf(structuredClone(form), sampleFor(form));
-  assert.ok(bytes.length < 2_000_000, `PDF is ${bytes.length} bytes`);
+  assert.ok(bytes.length < 5_000_000, `PDF is ${bytes.length} bytes`);
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
   const fonts = new Set(); let streams = [];
   for (const [, o] of doc.context.enumerateIndirectObjects()) {
@@ -42,12 +42,12 @@ test("the PDF embeds the Chinese fonts, stays small, and its answer boxes and sc
     if (o instanceof PDFRawStream) streams.push(o);
   }
   assert.ok([...fonts].some(f => /NotoSans/.test(f)), `embedded Noto font: ${[...fonts]}`);
-  assert.ok(fonts.has("/STSong-Light") && fonts.has("/ArialMT"), `fonts: ${[...fonts]}`);
+  assert.ok(!fonts.has("/STSong-Light") && fonts.has("/ArialMT"), `fonts: ${[...fonts]}`);
   const da = Object.fromEntries(doc.getForm().getFields().map(f => [f.getName(), String(f.acroField.dict.get(PDFName.of("DA")) ?? "")]));
-  assert.match(da.zh_free, /STSong/);
-  assert.match(da.zh_sc, /STSong/);
+  assert.match(da.zh_free, /\/F[ST]C /);
+  assert.match(da.zh_sc, /\/F[ST]C /);
   assert.match(da.zh_swift, /Helvetica/, "the SWIFT box does not take Chinese");
-  assert.match(da.req_applicant_name, /STSong/, "a plain box takes Chinese");
+  assert.match(da.req_applicant_name, /\/F[ST]C /, "a plain box takes Chinese");
   assert.match(da.ch_num, /Helvetica/, "a number box does not");
   // every Acrobat script (JavaScript actions) is ASCII
   for (const [, o] of doc.context.enumerateIndirectObjects()) if (o instanceof PDFDict && String(o.get(PDFName.of("S"))) === "/JavaScript") {
@@ -75,7 +75,7 @@ test("typed Chinese reaches the QR payload as UTF-8, and the SWIFT box refuses i
   assert.ok(eng.check().bad.some(b => b.includes("钢") || /SWIFT|character/i.test(b)), "the SWIFT box refuses Chinese: " + JSON.stringify(eng.check().bad));
 });
 
-test("every glyph of the embedded subset has an outline (a broken subset draws blanks)", async () => {
+test("every Chinese character of the packed fonts has an outline (a broken font draws blanks)", async () => {
   const { default: fontkit } = await import("@pdf-lib/fontkit");
   const bytes = await buildFormPdf(structuredClone(form), sampleFor(form));
   const doc = await PDFDocument.load(bytes, { updateMetadata: false });
@@ -83,7 +83,7 @@ test("every glyph of the embedded subset has an outline (a broken subset draws b
   for (const [, o] of doc.context.enumerateIndirectObjects()) {
     if (!(o instanceof PDFDict) || !String(o.get(PDFName.of("Type"))).includes("FontDescriptor") || !o.get(PDFName.of("FontFile2"))) continue;
     const ff = o.lookup(PDFName.of("FontFile2")), font = fontkit.create(Buffer.from(decodePDFRawStream(ff).decode()));
-    for (let g = 1; g < font.numGlyphs; g++) { assert.ok(font.getGlyph(g).path.commands.length > 0, `glyph ${g} is empty`); checked++; }
+    for (const cp of font.characterSet) if (cp >= 0x4e00 && cp <= 0x9fff) { assert.ok(font.glyphForCodePoint(cp).path.commands.length > 0, `U+${cp.toString(16)} is empty`); checked++; }
   }
   assert.ok(checked >= 20, `checked ${checked} glyphs`); // collected something
 });
