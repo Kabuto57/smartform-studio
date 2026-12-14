@@ -192,7 +192,7 @@ Folders that are tracked but not listed: none. `public/standard_fonts/`, `node_m
 | `countries.json` | 0.3 | The country versions of the forms: one entry per country (`BASE`, `SG`, `CN`, `HK`, `ID`, `TW`); each lists only what differs. Save as default writes one entry. | Optional |
 | `index.html` | 11.9 | The page: toolbar, steps, panels, help text. Loads src/app.ts. | Yes |
 | `package-lock.json` | 51.5 | Exact dependency versions. Recommended. `npm install` recreates it if missing (CI uses `npm ci`, which needs it). | Optional |
-| `package.json` | 0.8 | Scripts (dev, laptop, build, test, preview) and the 6 dependencies (pdf-lib, @pdf-lib/fontkit, pdfjs-dist, @types/node, typescript, vite). | Yes |
+| `package.json` | 0.8 | Scripts (dev, laptop, build, test, preview) and the 6 dependencies (pdf-lib, @pdf-lib/fontkit, pdfjs-dist, @types/node, typescript, vite). `@pdf-lib/fontkit` is an alias, `npm:fontkit@2.0.4`: the company npm mirror has no `@pdf-lib/fontkit@1.1.1`, and fontkit 2.0.4 gives byte-identical PDFs (checked). `src/cjk.ts` imports it so both 1.x and 2.x work. | Yes |
 | `README.md` | 18.7 | This file. | Optional |
 | `tsconfig.json` | 0.5 | TypeScript settings. `npm run build` type-checks with it first. | Build only |
 | `vite.config.ts` | 1.1 | Vite settings: relative base, build input, and the Content-Security-Policy added to the built page. | Yes |

@@ -4,9 +4,9 @@
 // one box takes English, Chinese and a mix, one line, centred. It draws Chinese labels, every Chinese-capable answer box (/DA `/ANC 0 Tf 0 g`) and its appearance.
 // (Subset would save about 2 MB, but tests/chinese.test.mjs checks the whole fonts' outlines through their cmap; a subset has none.)
 import { PDFArray, PDFDict, PDFDocument, PDFFont, PDFName, PDFNumber, PDFRef, PDFString } from "pdf-lib";
-import * as fk from "@pdf-lib/fontkit";
+import * as fkmod from "@pdf-lib/fontkit";
 // fontkit 1.x has a default export, 2.x only named ones (the work mirror installs 2.0.4 under this name): take whichever exists.
-const fontkit: any = (fk as any).default ?? fk;
+const fontkit: any = (fkmod as any).default ?? fkmod;
 import { CJK, CJK_CLASS } from "./layout";
 
 export type CjkName = "ANC" | "ANT"; // Simplified, Traditional
