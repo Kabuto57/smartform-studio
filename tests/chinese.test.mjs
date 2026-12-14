@@ -41,13 +41,14 @@ test("the PDF embeds the Chinese fonts, stays small, and its answer boxes and sc
     if (o instanceof PDFDict && o.get(PDFName.of("BaseFont"))) fonts.add(String(o.get(PDFName.of("BaseFont"))));
     if (o instanceof PDFRawStream) streams.push(o);
   }
-  assert.ok([...fonts].some(f => /NotoSans/.test(f)), `embedded Noto font: ${[...fonts]}`);
+  assert.ok([...fonts].some(f => /ArimoNoto/.test(f)), `embedded packed Arimo + Noto font: ${[...fonts]}`);
   assert.ok(!fonts.has("/STSong-Light") && fonts.has("/ArialMT"), `fonts: ${[...fonts]}`);
   const da = Object.fromEntries(doc.getForm().getFields().map(f => [f.getName(), String(f.acroField.dict.get(PDFName.of("DA")) ?? "")]));
-  assert.match(da.zh_free, /Helvetica 0 Tf/, "Chinese-capable box: Arial, no Noto in /DA");
-  assert.match(da.zh_sc, /Helvetica 0 Tf/);
+  assert.match(da.zh_free, /^\(\/ANC 0 Tf 0 g\)$/, "Chinese-capable box: the packed Arimo + Noto font in /DA");
+  assert.match(da.zh_sc, /^\(\/ANC 0 Tf 0 g\)$/);
+  assert.match(da.zh_tc, /^\(\/ANT 0 Tf 0 g\)$/, "a box whose own question is Traditional uses the Traditional packed font");
   assert.match(da.zh_swift, /Helvetica/, "the SWIFT box does not take Chinese");
-  assert.match(da.req_applicant_name, /Helvetica 0 Tf/, "a plain box takes Chinese, in Arial");
+  assert.match(da.req_applicant_name, /^\(\/ANC 0 Tf 0 g\)$/, "a plain box takes Chinese, in the packed font");
   assert.match(da.ch_num, /Helvetica/, "a number box does not");
   // every Acrobat script (JavaScript actions) is ASCII
   for (const [, o] of doc.context.enumerateIndirectObjects()) if (o instanceof PDFDict && String(o.get(PDFName.of("S"))) === "/JavaScript") {
@@ -60,7 +61,7 @@ test("the PDF embeds the Chinese fonts, stays small, and its answer boxes and sc
 test("a design without Chinese embeds no Noto font", async () => {
   const other = DESIGNS.find(d => d.form.title !== "Validation test form").form;
   const bytes = await buildFormPdf(structuredClone(other), {});
-  assert.ok(!Buffer.from(bytes).includes("NotoSans"));
+  assert.ok(!Buffer.from(bytes).includes("NotoSans") && !Buffer.from(bytes).includes("ArimoNoto"));
   assert.ok(Buffer.from(bytes).includes("ArialMT"));
 });
 

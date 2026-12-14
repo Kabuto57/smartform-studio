@@ -29,7 +29,7 @@ import { tickSpec, withPayloadKeys } from "./smartform/payload-keys";
 import { withQrObjects } from "./smartform/qr-objects";
 import { withRing } from "./smartform/ring";
 import { withOwnLook } from "./smartform/own-look";
-import { show, embedCjk, needsCjk, type Cjk } from "./cjk";
+import { show, embedCjk, needsCjk, pick, code, ASC, DESC, LINE, type Cjk } from "./cjk";
 import { AFTER_RESET, repeatLibrary, withRowCounts } from "./smartform/repeat";
 import { expandRepeat, groupsOf, rowsId } from "./repeat";
 import { MAX_PIXELS, claimedSize, imageBytes } from "./storage";
@@ -1737,11 +1737,12 @@ export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: 
   const { fields, docScript } = addScripts(form, answers, laid, js, opt.attach ? form.attach : undefined, opt.embedded, opt.attach === "added");
   const helv = fieldFont(doc); fieldBold(doc); // (the second object is unused; kept so object numbers stay as they were)
   const zapf = ctx.register(ctx.obj({ Type: "Font", Subtype: "Type1", BaseFont: "ZapfDingbats" }));
-  // Every answer box has a Helvetica /DA (Arial, also boxes that take Chinese: Acrobat draws typed Chinese with the viewer's own font); the packed Noto (src/cjk.ts) only draws Chinese runs of an appearance
+  // Every answer box has a Helvetica /DA (Arial), except a box that takes Chinese on a form with Chinese: its /DA is the packed Arimo + Noto font (src/cjk.ts), which Acrobat uses for typed text too
   const fontDict = ctx.obj({ Helvetica: helv, Helv: helv, ZaDb: zapf, ...opt.cjk?.refs });
   const apFonts = fontDict;
   const askable = new Map(form.sections.flatMap(x => x.fields).map(q => [q.id, q] as const));
   const takesChinese = (name: string) => { const q = askable.get(name); return !!opt.cjk && !!q && (q.kind === "text" || q.kind === "long") && !q.swiftSet && !q.format; }; // (a SWIFT or formatted box keeps refusing it)
+  const chineseFont = (f: BField) => pick(opt.cjk!, JSON.stringify([askable.get(f.name), f.value])); // Traditional only when the box's own question or answer holds a character only it has
 
   // 1. The pages (the extra QR code page last: widgets refer to it as the page after the last)
   const page = (kind: "page" | "template", shapes: Shape[]): FormPage => ({ ...opt.makePage(kind), ops: opsOf(shapes, opt.image, opt.cjk), annots: [] });
@@ -1791,7 +1792,11 @@ export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: 
       const shownValue = f.name.endsWith("__list") && w.under && value === "Pick a date" ? "" : value; // a copied form's empty date line draws nothing (the old form's blank line), the list's own words only in a viewer that draws the field itself
       let body = "";
       const draw = textAt; // (Latin in Helv, Chinese runs in the packed Noto)
-      if (shownValue && !f.comb) {
+      if (shownValue && !f.comb && f.type === "text" && takesChinese(f.name)) { // the packed font draws the whole answer, centred as Arial's line (the /DA font, so Acrobat redraws it the same)
+        const fn = chineseFont(f), at = Math.min(12, (ht - 2) / LINE), put = (t: string, y: number) => `BT /${fn} ${fmt(at)} Tf 0 g 2 ${fmt(y)} Td ${code(t)} Tj ET `;
+        if (f.multiline) lay.wrap(shownValue, at, wd - 4).forEach((line, i) => (body += put(line, ht - 2 - ASC * at - i * LINE * at)));
+        else body = put(shownValue, (ht - LINE * at) / 2 + DESC * at);
+      } else if (shownValue && !f.comb) {
         if (f.multiline) {
           let y = ht - 2 - size;
           for (const line of lay.wrap(shownValue, size, wd - 4)) { body += draw(line, size, 2, y); y -= size * 1.2; }
@@ -1832,7 +1837,7 @@ export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: 
       if (f.readOnly) flags |= READ_ONLY;
       if (f.max) d.MaxLen = f.max;
       if (typeof f.value === "string" && f.value) d.V = lit(f.value);
-      d.DA = lit(f.appearance || `0 0 0 rg\n/Helvetica ${f.shrink || takesChinese(f.name) ? "0" : fmt(f.size ?? lay.TEXT)} Tf`); // (a box that takes Chinese is auto size: Acrobat redraws it with its own Chinese font, which a fixed 8.5 pt clips in a 13 pt box)
+      d.DA = lit(f.appearance || (takesChinese(f.name) ? `/${chineseFont(f)} 0 Tf 0 g` : `0 0 0 rg\n/Helvetica ${f.shrink ? "0" : fmt(f.size ?? lay.TEXT)} Tf`)); // (a box that takes Chinese: the packed font, auto size)
     } else if (f.type === "choice") { // a drop-down list
       d.FT = "Ch";
       flags |= DROP_DOWN;
