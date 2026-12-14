@@ -2784,9 +2784,9 @@ function fieldSlot(at: { page: number; x: number; y: number }): Drop {
   }
   const where = locate(t(), near.id)!;
   const after = inRow.length ? at.x > near.x + near.w / 2 : at.y < near.y + near.h / 2;
-  return inRow.length
-    ? { si: where.si, qi: where.qi + (after ? 1 : 0), page: at.page, x: after ? near.x + near.w + 1 : near.x - 2, y: near.y, h: near.h, vertical: true }
-    : { si: where.si, qi: where.qi + (after ? 1 : 0), page: at.page, x: near.x, y: after ? near.y - 2 : near.y + near.h + 1, h: near.w, vertical: false };
+  if (inRow.length) return { si: where.si, qi: where.qi + (after ? 1 : 0), page: at.page, x: after ? near.x + near.w + 1 : near.x - 2, y: near.y, h: near.h, vertical: true };
+  const row = laid.rows.find(r => r.ids.includes(gridOf(where.field).id)), edge = row && locate(t(), row.ids[after ? row.ids.length - 1 : 0]); // a line between rows: the place is the row's edge, so the question lands under or over the whole row
+  return { si: where.si, qi: (edge && edge.si === where.si ? edge.qi : where.qi) + (after ? 1 : 0), page: at.page, x: near.x, y: after ? near.y - 2 : near.y + near.h + 1, h: near.w, vertical: false };
 }
 
 /** Where a section would land: before or after the section under the pointer. */
@@ -2838,7 +2838,13 @@ function finishDrop(what: Dragged, drop: Drop | number) {
     edit(f => { const [s] = f.sections.splice(what.si, 1); const to = drop > what.si ? drop - 1 : drop; f.sections.splice(to, 0, s); sel = { si: to }; });
   } else if (what.kind === "new" && typeof drop === "number") addSection(what.make() as Section, drop);
   else if (typeof drop === "object") {
-    if (what.kind === "field") edit(f => { moveGroup(f, what.id, drop.si, outsideLines(f.sections[drop.si].fields, drop.qi)); sel = { si: locate(f, what.id)!.si, id: what.id }; });
+    if (what.kind === "field") edit(f => {
+      moveGroup(f, what.id, drop.si, outsideLines(f.sections[drop.si].fields, drop.qi));
+      if (!isFixed(f)) { // flowing: a line between rows starts a row of its own (the next question keeps its own row); beside a question joins the row
+        const at = locate(f, what.id)!, fs = f.sections[at.si].fields, next = fs[at.qi + boxGroup(f, what.id).length];
+        if (drop.vertical) delete at.field.newRow; else { at.field.newRow = true; if (next) next.newRow = true; }
+      }
+      sel = { si: locate(f, what.id)!.si, id: what.id }; });
     else if (what.kind === "new") {
       if (isSectionMaker(what.make)) { // a form placed by hand: the section's frame has its top-left at the drop point
         if (!drop.free) return;

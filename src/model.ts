@@ -48,6 +48,7 @@ export interface Field {
   at?: Spot;             // placed by hand in the studio's layout editor (otherwise arranged automatically)
   // The smart forms' layout options (lc-form's form files; the studio's canvas):
   cols?: number;         // how much of the row it takes, out of 12 (12 whole row, 6 half); otherwise from its label and max
+  newRow?: true;         // flowing forms: starts a new row (set when dragged onto a line between rows; cleared when dragged beside a question)
   box?: number;          // text, long, date, select: the answer box is only this many grid columns wide (at most the question's width)
   beside?: number;       // label beside a box this wide, even when the label is long
   words?: string[];      // filled in by the form: the amount in words, from these questions; read-only

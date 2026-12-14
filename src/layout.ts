@@ -628,7 +628,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
       for (const it of grid) {
         const nw = needW(it, frac);
         const c = it.q.cols ?? 0; // columns set by hand: the row is full at 12 of them, whatever the words need
-        if (row.length && ((used + nw + 6 > room && !(c && fc)) || fc >= 12 || fc + c > 12)) { rows.push(row); row = []; used = 0; fc = 0; }
+        if (row.length && (it.q.newRow || (used + nw + 6 > room && !(c && fc)) || fc >= 12 || fc + c > 12)) { rows.push(row); row = []; used = 0; fc = 0; }
         row.push({ it, w: nw }); used += nw + 6;
         fc = c ? fc + c : 0;
       }
