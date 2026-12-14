@@ -12,8 +12,9 @@ import { deflateSync } from "node:zlib";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const PART_BUDGET = 800_000; // bytes of body per part; GitHub's raw view and a browser copy handle this easily
-// Everything git tracks except laptop/ itself (the parts and unpack.py) and .github/ (CI only, not needed to build or run).
-const SKIP = /^(laptop|\.github)\//;
+// Everything git tracks except laptop/ itself (the parts and unpack.py), .github/ (CI only, not needed to build or run)
+// and tests/ (not needed to build or run; unpack.py refuses its paths, so unpacking would stop).
+const SKIP = /^(laptop|\.github|tests)\//;
 const sha = b => createHash("sha256").update(b).digest("hex");
 
 export function repoFiles() {
