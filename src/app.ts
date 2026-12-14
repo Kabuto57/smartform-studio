@@ -313,7 +313,7 @@ if (saved) {
     try { const f = localStorage.getItem(LINK); if (f && LOCAL_FILES.includes(f)) { localFile = f; localOpen = true; } } catch { /* no link */ } // (dev server only: LOCAL_FILES is empty in the built site)
   } catch (err) { unreadableForm = { why: (err as Error).message }; held = true; }
 }
-pristine = JSON.stringify(t);
+pristine = saved ? "" : JSON.stringify(t); // a restored draft is the person's own work: it counts as edited, so opening another form asks first (else the first pick after a reload silently replaced it)
 const KEEP = `${NS}pdf-template-studio-unreadable`;
 /** Puts a copy of a saved form that could not be opened under its own key (-2, -3 ... if that key holds something else). Returns the key, or undefined if it could not be written. */
 function keepUnreadable(raw: string): string | undefined {
