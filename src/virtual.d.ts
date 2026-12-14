@@ -2,3 +2,5 @@
 declare module "virtual:fill-engine" {
   export const document: (...args: unknown[]) => Record<string, unknown>;
 }
+// fontkit 2.x (the alias in package.json) ships no types; src/cjk.ts reads it as any.
+declare module "@pdf-lib/fontkit";
