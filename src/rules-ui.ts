@@ -362,7 +362,7 @@ function cardsOf(f: Field, c: RulesCtx): Card[] {
       ...(p ? {} : { why: `The question it depended on (${by.field}) is no longer a drop-down or pick-one.` }),
       table: p ? mapping(f, c) : undefined });
   }
-  (f.set ?? []).forEach((s, i) => out.push({ key: `fill:${i}`, kind: "fill", at: i, edit: true, rule: s.when[0], say: s.from ? ["Filled in with the answer to ", { q: s.from }, " when ", ...when(s.when)] : ["Filled in with ", shown(s.value), " when ", ...when(s.when)],
+  (f.set ?? []).forEach((s, i) => out.push({ key: `fill:${i}`, kind: "fill", at: i, edit: true, rule: s.when[0], say: s.from ? ["Filled in with the answer to ", { q: s.from }, ...(s.when.length ? [" when ", ...when(s.when)] : [", always"]), " (follows it until the person types here)"] : ["Filled in with ", shown(s.value), " when ", ...when(s.when)],
     remove: () => c.edit(() => { f.set!.splice(i, 1); if (!f.set!.length) delete f.set; }),
     ...(s.when[0] && brokenRule(t, s.when[0]) ? { fix: () => c.edit(() => { s.when[0] = fixBroken(t, s.when[0]); }), why: "One of the answers it listens to is gone." } : {}) }));
   const dv = c.values()[f.id];
@@ -541,14 +541,15 @@ function editorOf(f: Field, c: RulesCtx, d: Draft): { body: Node[]; save(): stri
     case "fill": {
       const pool = copyable(t, f), words = !v.from;
       return { body: [sentence("Filled in with", ...(pool.length ? [pickOf("Fill in with", [["words", f.kind === "check" ? "a tick" : "words"], ["from", "the answer to…"]], words ? "words" : "from", m => { v.from = m === "from" ? (pool.find(q => q.id === v.from)?.id ?? pool[0].id) : ""; c.redraw(); })] : []),
-          ...(words ? [valueControl(f, d)] : [qDrop(c, "Question whose answer it copies", pool, v.from, id => { v.from = id; })]), "when", ...whenControls(f, c, d)),
-        h("small", {}, `Once, when the condition starts to hold. The person can change it.${words ? "" : " A blank answer there leaves this one as it is."} Questions in a repeating group, or in an attached form, cannot be copied.`)],
+          ...(words ? [valueControl(f, d)] : [qDrop(c, "Question whose answer it copies", pool, v.from, id => { v.from = id; })]),
+          ...(words ? ["when", ...whenControls(f, c, d)] : [pickOf("When", [["always", "always"], ["when", "when…"]], v.always ? "always" : "when", m => { v.always = m === "always"; c.redraw(); }), ...(v.always ? [] : whenControls(f, c, d))])),
+        h("small", {}, words ? "Once, when the condition starts to hold. The person can change it." : `While the condition holds${v.always ? " (always)" : ""}, this answer follows that question's answer: each time it changes, this one gets the new answer, until the person types in this box (then their answer stays). A blank answer there changes nothing. Questions in a repeating group, or in an attached form, cannot be copied.`)],
       save: () => {
-        const r = ruleOf(f, c, d);
+        const always = !!v.from && v.always, r = always ? { rule: undefined } : ruleOf(f, c, d);
         if ("err" in r) return r.err;
         if (v.from) { if (!pool.some(q => q.id === v.from)) return "Choose the question whose answer it copies."; }
         else if (v.value === undefined || v.value === "") return f.kind === "check" ? undefined : "Say what it is filled in with.";
-        c.edit(() => { const s: SetRule = { ...(d.at !== undefined ? f.set![d.at] : {}), when: [r.rule], value: v.from ? "" : v.value as string | boolean }; if (v.from) s.from = v.from; else delete s.from; if (d.at !== undefined) f.set![d.at] = s; else (f.set ??= []).push(s); });
+        c.edit(() => { const s: SetRule = { ...(d.at !== undefined ? f.set![d.at] : {}), when: r.rule ? [r.rule] : [], value: v.from ? "" : v.value as string | boolean }; if (v.from) s.from = v.from; else delete s.from; if (d.at !== undefined) f.set![d.at] = s; else (f.set ??= []).push(s); });
       } };
     }
     case "default": return { body: [sentence("Starts with", valueControl(f, d))], save: () => { if (v.value === undefined || v.value === "") return "Say what it starts with."; c.setDefault(v.value as string | boolean); } };
@@ -655,7 +656,7 @@ function begin(f: Field, c: RulesCtx, kind: RuleKind, key?: string, at?: number)
     }
     case "show": v.rule = structuredClone(at !== undefined ? f.showIf?.[at] : first); break;
     case "lock": v.rule = structuredClone(at !== undefined ? f.activeIf?.[at] : first); break;
-    case "fill": { const s = at !== undefined ? f.set?.[at] : undefined; v.rule = structuredClone(s?.when[0] ?? first); v.value = s ? s.value : startValue; v.from = s?.from ?? ""; break; }
+    case "fill": { const s = at !== undefined ? f.set?.[at] : undefined; v.rule = structuredClone(s?.when[0] ?? first); v.value = s ? s.value : startValue; v.from = s?.from ?? ""; v.always = s ? !s.when.length : true; break; }
     case "default": { const cur = c.values()[f.id]; v.value = key && cur !== undefined && !Array.isArray(cur) ? cur : startValue; break; }
     case "length": v.min = f.min; v.max = f.max; break;
     case "chars": v.pick = key === "chars:swift" ? SWIFT_CHARS : key === "chars:format" ? f.format : !f.swiftSet && (f.kind !== "text" || f.format) ? SWIFT_CHARS : f.kind === "text" && !f.format ? "number" : SWIFT_CHARS; break;

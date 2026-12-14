@@ -471,7 +471,7 @@ function lcRules(d, src) {
   var missing = [];        // labels of the mandatory questions still blank
   var bad = [];            // "<label>: <what is wrong>" for each wrong answer
   var firstProblem = "";   // the box of the first question with a problem
-  var id, question, applies, held, shownNow, quietNow, shift, required, problem, whatsWrong, boxNames, lookKey, field, boxName, wordsField, words, copied;
+  var id, question, applies, held, shownNow, quietNow, shift, required, problem, whatsWrong, boxNames, lookKey, field, boxName, wordsField, words, copied, last, key;
   var calculateWas = d.calculate;
   d.calculate = false;   // every write below would otherwise run the calculation again
   try {
@@ -498,17 +498,32 @@ function lcRules(d, src) {
         // move: this question's boxes sit dy points higher (or lower) while one of these conditions holds
         shift = question.move && any(question.move[0]) ? question.move[1] : 0;
 
-        // set: "fill in with ...": when its condition starts to hold (and the question applies), the answer is set once (only
-        // when blank, if the rule says so); the person may change it afterwards.
+        // set: "fill in with ...". A words rule: when its condition starts to hold (and the question applies), the answer is set once (only
+        // when blank, if the rule says so); the person may change it afterwards. A rule with a source question ([3]): while its condition holds
+        // (none listed: always) the answer follows that question's answer, every time it changes, until the person types in this box; a blank
+        // source changes nothing. state.s[key + "f"] = what the rule last wrote, or null once the person typed over it.
         if (question.set) {
           for (i = 0; i < question.set.length; i++) {
-            held = applies && any(question.set[i][0]);
-            if (held && !state.s[id + "#" + i] && !(question.set[i][2] && answered(id))) {
-              copied = question.set[i][1];
-              if (question.set[i][3] !== undefined) copied = model[question.set[i][3]] ? v(question.set[i][3]) : "";   // [3]: copy that question's answer now (a tick box: "true" / "false"); while it is blank, leave this one as it is
-              if (typeof copied == "string" && (question.set[i][3] === undefined || copied !== "")) setAnswer(id + (question.kind == "checks" ? "__0" : ""), question.kind, copied);
+            key = id + "#" + i;
+            if (question.set[i][3] !== undefined) {
+              held = applies && (!question.set[i][0].length || any(question.set[i][0]));
+              if (!held) delete state.s[key + "f"];
+              else {
+                copied = model[question.set[i][3]] ? v(question.set[i][3]) : "";
+                last = state.s[key + "f"];
+                if (typeof copied == "string" && copied !== "") {
+                  if (last === undefined) {
+                    if (question.set[i][2] && answered(id)) state.s[key + "f"] = null;
+                    else { setAnswer(id, question.kind, copied); state.s[key + "f"] = copied; }
+                  } else if (last !== null && v(id) !== last) state.s[key + "f"] = null;
+                  else if (last !== null && copied !== last) { setAnswer(id, question.kind, copied); state.s[key + "f"] = copied; }
+                }
+              }
+              continue;
             }
-            state.s[id + "#" + i] = held;
+            held = applies && any(question.set[i][0]);
+            if (held && !state.s[key] && !(question.set[i][2] && answered(id))) setAnswer(id + (question.kind == "checks" ? "__0" : ""), question.kind, question.set[i][1]);
+            state.s[key] = held;
           }
         }
 

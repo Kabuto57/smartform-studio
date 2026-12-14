@@ -707,6 +707,7 @@ function seedCopy() {
   for (const f of allFields()) if (f.default !== undefined && !(f.id in values)) values[f.id] = f.default === "today" ? todayText() : f.default;
   applyCopy();
 }
+const following = new Map<string, string | boolean | null>(); // "fill in with the answer to" rules: what each last wrote (it follows while the box still holds that), null once the person typed over it
 const fired = new Map<string, boolean>(); // "fill in with" rules: which held at the last look (each fires when its condition starts to hold)
 /** Applies the copy's rules to the answers until nothing changes: a hidden or locked question loses its answer, an answer that needs another one goes
  *  when that is blank, and "fill in with" rules set their value once. True when an answer changed. */
@@ -719,6 +720,17 @@ function applyCopy(): boolean {
       if ((!active || (f.needs && blank(allFields().find(q => q.id === f.needs)!))) && f.id in values) { delete values[f.id]; changed = true; }
       (f.set ?? []).forEach((r, i) => {
         const held = active && isActive({ ...f, activeIf: r.when }, values), key = `${f.id}#${i}`;
+        if (r.from) { // copies another answer: follows it while the condition holds, until the person types in this box
+          const src = values[r.from], now = values[f.id] ?? (f.kind === "check" ? false : "");
+          if (!held) following.delete(key);
+          else if (typeof src === "boolean" || (typeof src === "string" && src !== "")) { // (a blank source changes nothing and does not count as the start)
+            const last = following.get(key);
+            if (last === undefined) { if (r.blank && !blank(f)) following.set(key, null); else { values[f.id] = src; following.set(key, src); changed ||= now !== src; } }
+            else if (last !== null && now !== last) following.set(key, null); // typed over: stays as typed
+            else if (last !== null && src !== last) { values[f.id] = src; following.set(key, src); changed = true; }
+          }
+          return;
+        }
         if (held && !fired.get(key) && !(r.blank && !blank(f))) { values[f.id] = r.value; changed = true; }
         fired.set(key, held);
       });

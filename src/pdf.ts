@@ -1419,6 +1419,7 @@ export function dependencyIndex(table: RulesTable, checks: Check[]): Record<stri
   const reads = new Map<string, Set<string | null>>(Object.keys(table).map(q => [q, new Set([q])]));
   for (const [q, item] of Object.entries(table)) {
     for (const rule of [...((item.requiredIf as unknown[][]) ?? []), ...((item.activeIf as unknown[][]) ?? []), ...((item.showIf as unknown[][]) ?? []), ...((((item.move as unknown[][]) ?? [[]])[0] ?? []) as unknown[][]), ...(((item.set as unknown[][][]) ?? []).flatMap(r => r[0]))] as unknown[][]) reads.get(q)!.add(rule[0] as string);
+    for (const r of (item.set as unknown[][]) ?? []) if (typeof r[3] === "string") reads.get(q)!.add(r[3]); // a rule that copies another answer reads it
     for (const o of (item.oneOf as string[]) ?? []) reads.get(q)!.add(o);
     if (item.by) reads.get(q)!.add((item.by as [string])[0]); // a cascading drop-down reads its parent
     if (item.cur) reads.get(q)!.add(item.cur as string); // an amount reads its currency
