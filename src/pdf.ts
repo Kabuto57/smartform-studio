@@ -29,7 +29,7 @@ import { tickSpec, withPayloadKeys } from "./smartform/payload-keys";
 import { withQrObjects } from "./smartform/qr-objects";
 import { withRing } from "./smartform/ring";
 import { withOwnLook } from "./smartform/own-look";
-import { show, stSong, embedCjk, needsCjk, type Cjk } from "./cjk";
+import { show, pick, embedCjk, needsCjk, type Cjk } from "./cjk";
 import { AFTER_RESET, repeatLibrary, withRowCounts } from "./smartform/repeat";
 import { expandRepeat, groupsOf, rowsId } from "./repeat";
 import { MAX_PIXELS, claimedSize, imageBytes } from "./storage";
@@ -1737,10 +1737,12 @@ export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: 
   const { fields, docScript } = addScripts(form, answers, laid, js, opt.attach ? form.attach : undefined, opt.embedded, opt.attach === "added");
   const helv = fieldFont(doc); fieldBold(doc); // (the second object is unused; kept so object numbers stay as they were)
   const zapf = ctx.register(ctx.obj({ Type: "Font", Subtype: "Type1", BaseFont: "ZapfDingbats" }));
-  // Answer boxes that take Chinese are drawn by Adobe's own STSong-Light (src/cjk.ts); the appearances of default answers use the embedded fonts
-  const fontDict = ctx.obj({ Helvetica: helv, Helv: helv, ZaDb: zapf, ...(opt.cjk && { STSong: stSong(ctx) }) });
-  const apFonts = opt.cjk ? ctx.obj({ Helvetica: helv, Helv: helv, ZaDb: zapf, ...opt.cjk.refs }) : fontDict;
+  // Answer boxes that take Chinese use a whole embedded Noto font (src/cjk.ts): Simplified, or Traditional when the form or its answers hold a character only that one has
+  const fontDict = ctx.obj({ Helvetica: helv, Helv: helv, ZaDb: zapf, ...opt.cjk?.refs });
+  const apFonts = fontDict;
   const askable = new Map(form.sections.flatMap(x => x.fields).map(q => [q.id, q] as const));
+  /** Simplified unless this box's own question or answer holds a character only the Traditional font has. */
+  const boxFontOf = (name: string, value: unknown) => (opt.cjk ? pick(opt.cjk, JSON.stringify([askable.get(name), value])) : "FSC");
   const takesChinese = (name: string) => { const q = askable.get(name); return !!opt.cjk && !!q && (q.kind === "text" || q.kind === "long") && !q.swiftSet && !q.format; }; // (a SWIFT or formatted box keeps refusing it)
 
   // 1. The pages (the extra QR code page last: widgets refer to it as the page after the last)
@@ -1784,17 +1786,19 @@ export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: 
   const textAt = (text: string, size: number, x: number, y: number) => lay.CJK.test(text)
     ? `BT 0 g ${fmt(x)} ${fmt(y)} Td ${show(text, "Helv", size, opt.cjk)} ET `
     : `BT /Helv ${fmt(size)} Tf 0 g ${fmt(x)} ${fmt(y)} Td (${pdfString(text)}) Tj ET `;
+  const boxText = (font: "FSC" | "FTC") => (text: string, size: number, x: number, y: number) => `BT /${font} ${fmt(size)} Tf 0 g ${fmt(x)} ${fmt(y)} Td ${opt.cjk!.fonts[font].encodeText(text).toString()} Tj ET `;
   const widgetLook = (f: BField, w: BWidget, wd: number, ht: number) => {
     const base = frame(w, wd, ht), size = f.size ?? lay.TEXT;
     if (f.type === "text" || f.type === "choice") {
       const value = f.shown ?? (typeof f.value === "string" ? f.value : ""); // (a date shown as words: the words)
       const shownValue = f.name.endsWith("__list") && w.under && value === "Pick a date" ? "" : value; // a copied form's empty date line draws nothing (the old form's blank line), the list's own words only in a viewer that draws the field itself
       let body = "";
+      const draw = f.type === "text" && takesChinese(f.name) ? boxText(boxFontOf(f.name, f.value)) : textAt; // (a box that takes Chinese draws all its text in the same font Acrobat will type with)
       if (shownValue && !f.comb) {
         if (f.multiline) {
           let y = ht - 2 - size;
-          for (const line of lay.wrap(shownValue, size, wd - 4)) { body += textAt(line, size, 2, y); y -= size * 1.2; }
-        } else body = textAt(shownValue, size, 2, (ht - size * 0.72) / 2);
+          for (const line of lay.wrap(shownValue, size, wd - 4)) { body += draw(line, size, 2, y); y -= size * 1.2; }
+        } else body = draw(shownValue, size, 2, (ht - size * 0.72) / 2);
       }
       if (f.type === "choice" && w.arrow) body += `q 0 g ${fmt(wd - 11)} ${fmt(ht / 2 + 1.5)} m ${fmt(wd - 4)} ${fmt(ht / 2 + 1.5)} l ${fmt(wd - 7.5)} ${fmt(ht / 2 - 2.5)} l f Q `; // the drop-down arrow
       return { N: appearance(wd, ht, `${base}/Tx BMC q ${body}Q EMC`) };
@@ -1831,7 +1835,7 @@ export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: 
       if (f.readOnly) flags |= READ_ONLY;
       if (f.max) d.MaxLen = f.max;
       if (typeof f.value === "string" && f.value) d.V = lit(f.value);
-      d.DA = lit(f.appearance || `0 0 0 rg\n/${takesChinese(f.name) ? "STSong" : "Helvetica"} ${f.shrink ? "0" : fmt(f.size ?? lay.TEXT)} Tf`);
+      d.DA = lit(f.appearance || `0 0 0 rg\n/${takesChinese(f.name) ? boxFontOf(f.name, f.value) : "Helvetica"} ${f.shrink ? "0" : fmt(f.size ?? lay.TEXT)} Tf`);
     } else if (f.type === "choice") { // a drop-down list
       d.FT = "Ch";
       flags |= DROP_DOWN;
