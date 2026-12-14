@@ -496,6 +496,7 @@ function setRepeat(f: Template, si: number, g: Repeat | undefined, another = fal
   if (old) move(old, -1);
   if (g) { s.repeat = g; move(g, 1); } else delete s.repeat;
   const q = g && s.fields.find(x => x.id === g.cols[0]);
+  if (g && another) { g.another = true; g.add = "+"; g.remove = "-"; } // (a flowing section draws the buttons itself, at the right of the rows)
   if (g && another && s.frame && q?.at) { // "Add another": the "+" is a page item just right of the question (the question gives up width if the card has no room), the "-" of each copy follows it
     const a = q.at, w = 18, gap = 4, room = s.frame.w - 2 - (a.x + a.w) - gap - w;
     if (!oldBtn && room < 0) a.w = Math.max(30, half(a.w + room));

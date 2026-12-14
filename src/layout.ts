@@ -5,7 +5,7 @@
 // Shapes are kept as objects (not PDF drawing commands), and it also records where each section and question was
 // drawn (`sections`, `questions`), for the canvas to select and drag.
 import METRICS from "./metrics.json";
-import { expandRepeat, rowCount, rowsId, rowId, addName, removeName, repeatCols, ADD_TIP, REMOVE_TIP, HEAD_H, ROW_H, ROW_STEP, REM_W, ADD_W, ADD_H } from "./repeat";
+import { ANOTHER_W, ANOTHER_H, expandRepeat, rowCount, rowsId, rowId, addName, removeName, repeatCols, ADD_TIP, REMOVE_TIP, HEAD_H, ROW_H, ROW_STEP, REM_W, ADD_W, ADD_H } from "./repeat";
 import { BUTTONS, LINES_MAX, choicesOf, allChoicesOf, validLines, activeRules, isActive, isRequired, type Block, type Field, type Frame, type HeaderButtons, type HeaderSizes, type Logo, type MoveRule, type PageShape, type Rule, type RuleEdit, type Section, type Style, type Template, type Values, type PresetName, type Profile, type RepeatOf, type ThemeName } from "./model";
 
 // ---- 1. Settings (layout.py section 1)
@@ -278,13 +278,17 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     const { bx } = repeatCols(g, w);
     repeatCounter(g, x, top);
     if (g.max <= g.min) return;
+    if (g.another) { // "Add another": "+" at the right of row 1, each copy's "-" at the right of its row, all the same size
+      for (let r = 0; r <= g.max; r++) if (r !== 1 && (r === 0 || r > g.min)) repeatBtn(g, r, x + bx, top - HEAD_H - Math.max(0, r - 1) * ROW_H - bh, ANOTHER_W, Math.min(ANOTHER_H, bh));
+      return;
+    }
     repeatBtn(g, 0, x + bx, top - HEAD_H - g.max * ROW_H - ADD_H + 2, ADD_W, ADD_H - 2);
     for (let r = g.min + 1; r <= g.max; r++) repeatBtn(g, r, x + bx, top - HEAD_H - (r - 1) * ROW_H - bh, REM_W, bh);
   }
   /** A repeating group drawn as a compact table: one header row of column labels, then `max` rows (the ones past `min` blank and hidden until "+"; AcroForm cannot reflow, so their room stays). */
   function repeatPart(s: Section, w: number): Part {
     const g = s.repeatOf!, cells = s.fields.filter(q => q.row), nc = g.cols.length, { xs, cw } = repeatCols(g, w);
-    return { h: HEAD_H + g.max * ROW_H + ADD_H, sep: "light", paint: (x, y) => {
+    return { h: HEAD_H + g.max * ROW_H + (g.another ? 0 : ADD_H), sep: "light", paint: (x, y) => {
       g.cols.forEach((c, i) => drawLabel(labelLines(c.label, !!(c.required || c.requiredIf?.length), cw).slice(0, 1), x + xs[i], y - 1, !!(c.required || c.requiredIf?.length), PF(s, c).labelColor));
       cells.forEach((q, k) => { const r = Math.floor(k / nc), by = y - HEAD_H - r * ROW_H - BOX; placeBox(q, x + xs[k % nc], by, cw, BOX, { ...lookOf(q), ...hideFlags(q) }); });
       g.cols.forEach((c, i) => reg(c.id, x + xs[i], y - HEAD_H - BOX - 2, cw, HEAD_H + BOX + 2)); // the editor's hit box: the column's header and its row 1 (id = the column's id); rows 2.. are generated copies and stay unregistered
@@ -1145,7 +1149,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
           }
           bottom = by;
         }
-        reg(q.id, ax, bottom, aw, ay - bottom);
+        if (!(q.row && q.row > 1)) reg(q.id, ax, bottom, aw, ay - bottom); // (a copy of a repeating question is generated: row 1 is the one to click; a hit box for the others would be an invisible item in the reserved room)
       }
       for (const [lead, g] of groups) if (boxLook(form, g[0]) && out.questions.some(r => r.id === lead)) { // a rounded box with lines is ONE thing on the canvas: its first question's area is the whole box, the later lines are not areas of their own
         const mine = out.questions.filter(r => g.some(x => x.id === r.id) && r.si === si);
