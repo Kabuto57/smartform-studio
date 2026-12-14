@@ -338,7 +338,7 @@ input:invalid, select:invalid { box-shadow: none; }
 .fl .w textarea { resize: none; padding-top: calc(1px * var(--s)); }
 .fl .w input:is([type=checkbox], [type=radio]) { padding: 0; accent-color: #000; cursor: pointer; background: transparent; }
 .fl .w :is(input, select, textarea):focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
-.fl .w :is(input, select, textarea):disabled { background: #e6e6e6; cursor: not-allowed; }
+.fl .w :is(input, select, textarea):disabled { background: #e6e6e6; cursor: not-allowed; opacity: 1; } /* (opacity: Chrome fades a disabled select to .7, so the PDF's own USD under it showed through as a second one) */
 .fl .w input:is([type=checkbox], [type=radio]):disabled { background: transparent; }
 
 .fl .w.missing :is(input:not([type=checkbox], [type=radio]), select, textarea) { box-shadow: none; border-color: transparent; background: var(--accent-wash); } /* (the PDF's own red frame follows when it is drawn again) */
