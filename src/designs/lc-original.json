@@ -1,5 +1,6 @@
 {
  "title": "Irrevocable Documentary Credit Application",
+ "sfCode": "SG-LC",
  "logo": {
   "img": "",
   "mime": "image/jpeg",
@@ -5043,11 +5044,6 @@
   }
  ],
  "payloadKeys": [
-  {
-   "key": "sf_code",
-   "value": "SG-LC",
-   "from": []
-  },
   {
    "key": "Applicant_Address_1",
    "from": [

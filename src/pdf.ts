@@ -1469,7 +1469,7 @@ export function documentScript(form: Template, table: RulesTable, rewrite: (s: s
     FORM: jsJson(d.form), VERSION: jsJson(d.version), CHECKS: jsJson(d.checks),
   });
   if (needsCjk(form)) text = text.replace("%\\\\r\\\\n]\"", `%\\\\r\\\\n${CHINESE_RANGES}]"`); // a form with Chinese: its plain boxes take Chinese (the Fill engine does the same: scripts/fill-engine-plugin.ts)
-  if (form.payloadKeys?.length || form.checkValue) text = withPayloadKeys(text, form.payloadKeys ?? [], tickSpec(form));
+  if (form.payloadKeys?.length || form.checkValue || form.sfCode) text = withPayloadKeys(text, form.payloadKeys ?? [], tickSpec(form), form.sfCode);
   if (form.qrFormat === "pipe") text += "\n" + fill(rewrite(PIPE_JS), { PIPE: jsJson(form.pipe), GROUPS: tickAny });
   if (groups.length) text += "\n" + repeatLibrary(groups, rewrite); // the "+" / "-" buttons of the repeating groups, and the "-" buttons for the rows shown at open
   return text;

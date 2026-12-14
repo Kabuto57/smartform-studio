@@ -476,6 +476,7 @@ export function cleanForm(raw: unknown): Template {
   if (raw.sections.length > MAX_SECTIONS) throw new Error(`it has more than ${MAX_SECTIONS} sections`);
   const out = { ...raw, title: str(raw.title), note: str(raw.note) } as unknown as Template;
   for (const k of ["issuer", "formCode"] as const) if (k in raw) out[k] = str(raw[k]);
+  if (typeof raw.sfCode !== "string" || !/^[A-Za-z0-9-]{1,20}$/.test(raw.sfCode)) delete out.sfCode; // the form's code in the QR payload (sf_code): letters, digits, hyphen
   const notes: string[] = [];
   if ("checks" in raw) {
     if (Array.isArray(raw.checks)) {
@@ -613,6 +614,11 @@ export const DESIGNS: { file: string; label: string; form: Template }[] = [
   { file: "design:lc-compact-a", label: `${LC_COMPACT_A_FORM.title} (LC compact, design A: soft cards)`, form: LC_COMPACT_A_FORM },
   { file: "design:validation-test", label: "Validation test form (every rule)", form: VALIDATION_TEST_FORM },
 ];
+/** A restored draft of a built-in design that has no `sfCode` (saved before the design had one) takes it from the design with the same title. */
+export function withDesignCode(t: Template): Template {
+  const d = !t.sfCode && DESIGNS.find(x => x.form.sfCode && x.form.title === t.title);
+  return d ? { ...t, sfCode: d.form.sfCode } : t;
+}
 /** The bank logo the compact LC carries, put in the picture store (so it has the hash that form's header logo has): what the palette's Image / Logo tile places on a form placed by hand. */
 export async function bankLogo() {
   const l = LC_COMPACT_A.logo as { src: string; alt: string };

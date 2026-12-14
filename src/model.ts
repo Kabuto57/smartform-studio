@@ -206,8 +206,7 @@ export interface Profile {
 }
 /** A whole form. */
 /** One row of the `payloadKeys` table: the payload key `key` takes the answers of the boxes `from` (one box: its answer as it is, a plain rename; several: joined with a space, blank ones skipped); those boxes leave the payload. A row with no `key` only removes its boxes. */
-/** A row `{ key, value, from: [] }` is a constant: `key` is always the string `value` (it lands after the answers that keep their own names, in table order). */
-export interface PayloadKey { key?: string; value?: string; from: string[] }
+export interface PayloadKey { key?: string; from: string[] }
 
 /** One row of an attached form's table: its boxes `to` are filled from this form's box `from` (pdfbuild/attach.js reads the table; no row is code). */
 export interface AttachRow {
@@ -238,6 +237,7 @@ export interface Template {
   base?: string;         // an uploaded PDF (base64) whose own fields are filled, instead of drawing a new layout
   design?: "new";        // the LC only: draw it in the new design instead of the bank's own layout
   issuer?: string;       // who issues the form, shown at the top of every page, e.g. "Demo Bank · Trade Services"
+  sfCode?: string;      // the form's identity in the QR payload: every code's `data` starts with "sf_code": this (built in, not a table row)
   formCode?: string;     // the form's reference and version, shown in the header and footer, e.g. "Form LC-01 · v1.0"
   pages?: number;        // at least this many pages (the layout editor's empty pages to draw on)
   checks?: Check[];      // smart forms: checks across answers

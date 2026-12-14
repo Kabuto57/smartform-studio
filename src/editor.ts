@@ -3096,6 +3096,7 @@ function formGroup(): Node {
     textBox("Instructions under the title", f.note ?? "", v => { f.note = v; }, { long: true, off: off("form-header"), max: HEADER_MAX.note }),
     textBox("Issuer, at the top of every page", f.issuer ?? "", v => { f.issuer = v || undefined; }, { off: off("form-header"), max: HEADER_MAX.issuer }),
     textBox("Form code, in the header and footer", f.formCode ?? "", v => { f.formCode = v || undefined; }, { hint: `e.g. Form LC-01 · v1.0 · Nov 2026. The code and version also go into the QR code.${host.country?.() ? ` Saved in the ${host.country()!.base ? "All" : host.country()!.code} changes file, not in lc-form's form file.` : ""}${host.country?.()?.base === false ? ` ${host.country()!.code}'s mark (-${host.country()!.code}) is added after the version for you${host.country()!.also.length > 1 ? ` (showing ${host.country()!.code}, the first selected country in the order of the buttons; each country gets its own mark)` : ""}.` : ""}`, off: off("form-header"), max: HEADER_MAX.code }),
+    textBox("Form code in QR (sf_code)", f.sfCode ?? "", v => { f.sfCode = /^[A-Za-z0-9-]{1,20}$/.test(v) ? v : undefined; }, { hint: "Identifies the form in the QR code: the first entry of its data. Letters, digits and hyphens, up to 20.", max: 20 }),
     resetHeaderButton(),
     convertButton(),
   );

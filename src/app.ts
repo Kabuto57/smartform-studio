@@ -11,7 +11,7 @@ import { resizer, applyForm, mountCanvas, render as renderCanvas, resetCanvas, s
 import { review } from "./rules-ui";
 import {
   SMART_FORMS, defaultOf, nextNumber, LOCAL_FILES, LOCAL_FORMS, LOCAL_WARNING, DESIGNS, withLogo, groupSmartForms, smartFormLabel,
-  preload, storeStatus, hashesOf, cleanForm, latest, canonical, stockForm, type SmartForm,
+  preload, storeStatus, hashesOf, cleanForm, withDesignCode, latest, canonical, stockForm, type SmartForm,
 } from "./storage";
 import { H, W, isFixed, safe, layout } from "./layout";
 import { ADDED, applyMap, attachOf, attachReport, attachedQuestions, dropAttached, isAdded, lockedIds, withAttached } from "./attach";
@@ -31,7 +31,7 @@ import {
 } from "./countries";
 import { MENU } from "./smartform/acrobat-js";
 import { lcPackQr } from "./smartform/qr-pack.js";
-import { lcPayloadKeys } from "./smartform/payload-rename.js";
+import { lcPayloadCode, lcPayloadKeys } from "./smartform/payload-rename.js";
 import { lcPayloadChecks } from "./smartform/payload-checks.js";
 import { tickSpec } from "./smartform/payload-keys";
 import type { Painted, Xfa } from "./pdf-read";
@@ -141,6 +141,7 @@ export async function generateQr(t: Template, values: Values): Promise<Result> {
     const ticks = tickSpec(t);
     if (ticks) lcPayloadChecks(payload.data, ticks.ids, ticks.cv);
     if (t.payloadKeys?.length) lcPayloadKeys(payload.data, t.payloadKeys);
+    if (t.sfCode) payload.data = lcPayloadCode(payload.data, t.sfCode); // the form's own code first (the PDF script does the same)
     text = JSON.stringify(payload);
     const parts = lcPackQr(text, 2300);
     if (parts.length > 16) return { message: `The answers are too long for 16 QR codes (${parts.length} needed).` };
@@ -309,7 +310,7 @@ let saved: string | null = null, held = false, unreadableForm: { why: string } |
 saved = await loadDraft(); // IndexedDB (a copy left in localStorage by an older version is moved there first); null: nothing saved, or storage blocked: start from the sample
 if (saved) {
   try {
-    const c = cleanForm(JSON.parse(saved)); dryRun(c); t = c;
+    const c = withDesignCode(cleanForm(JSON.parse(saved))); dryRun(c); t = c; // (a draft of a built-in design saved before it had a code gets the code)
     try { const f = localStorage.getItem(LINK); if (f && LOCAL_FILES.includes(f)) { localFile = f; localOpen = true; } } catch { /* no link */ } // (dev server only: LOCAL_FILES is empty in the built site)
   } catch (err) { unreadableForm = { why: (err as Error).message }; held = true; }
 }
