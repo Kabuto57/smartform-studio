@@ -1359,8 +1359,9 @@ export function rulesTable(form: Template): RulesTable {
   for (const q of questions.filter(q => q.move?.when.length)) { entry(q).move = [asList(q.move!.when), q.move!.dy]; look(q.move!.when); }
   for (const q of questions.filter(q => q.set?.length)) { // "Fill in with ..."
     const item = entry(q);
-    item.set = q.set!.map(r => [asList(r.when), typeof r.value === "boolean" ? String(r.value) : lay.safe(r.value), r.blank ? 1 : 0]);
-    for (const r of q.set!) look(r.when);
+    // [conditions, words, only-if-blank, source question?]: the source key goes into the script as JSON data like every other key (never as code)
+    item.set = q.set!.map(r => { const src = typeof r.from === "string" && r.from !== q.id ? byId.get(r.from) : undefined; return [asList(r.when), typeof r.value === "boolean" ? String(r.value) : lay.safe(r.value), r.blank ? 1 : 0, ...(src ? [src.id] : [])]; });
+    for (const r of q.set!) { look(r.when); if (typeof r.from === "string" && byId.has(r.from)) entry(byId.get(r.from)!); }
   }
   for (const q of questions.filter(q => q.oneOf?.length)) { entry(q).oneOf = q.oneOf!.filter(id => id !== q.id); for (const id of q.oneOf!) { const o = byId.get(id); if (o) entry(o); } }
   // a hidden-able section's (or text item's) words: a pseudo question "s<n>__note" the script shows and hides (it is never answered or in the QR code); text items are numbered after the sections

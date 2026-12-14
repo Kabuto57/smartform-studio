@@ -77,7 +77,7 @@ export function attachedQuestions(t: Template): Field[] {
     if (q.lines) f.lines = q.lines.map(p);
     if (q.optionsBy) f.optionsBy = { ...q.optionsBy, field: p(q.optionsBy.field) };
     for (const k of ["requiredIf", "showIf", "activeIf"] as const) if (q[k]) f[k] = rules(q[k]);
-    if (q.set) f.set = q.set.map(r => ({ ...r, when: rules(r.when)! }));
+    if (q.set) f.set = q.set.map(r => ({ ...r, when: rules(r.when)!, ...(r.from ? { from: p(r.from) } : {}) }));
     if (q.move) f.move = { ...q.move, when: rules(q.move.when)! };
     return f;
   });

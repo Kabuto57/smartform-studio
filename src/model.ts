@@ -85,8 +85,9 @@ export function choicesOf(f: Pick<Field, "options" | "optionsBy">, values: Value
   return by && typeof a === "string" && a !== "" && Object.hasOwn(by.lists, a) ? by.lists[a] : f.options ?? [];
 }
 
-/** "Fill in with": set `value` (a tick box: true / false) when one of `when` holds. `blank`: only if the question is still blank. */
-export interface SetRule { when: Rule[]; value: string | boolean; blank?: boolean }
+/** "Fill in with": set `value` (a tick box: true / false) when one of `when` holds. `blank`: only if the question is still blank.
+ *  `from`: the key of another question; the rule then copies that question's current answer (its tick, for a tick box) instead of `value`, and leaves the answer as it is while that one is blank. */
+export interface SetRule { when: Rule[]; value: string | boolean; blank?: boolean; from?: string }
 /** "Move up": while one of `when` holds the boxes sit `dy` points higher (negative: lower). */
 export interface MoveRule { when: Rule[]; dy: number }
 
@@ -565,6 +566,7 @@ export function renameField(t: Template, field: Field, id: string) {
   for (const f of allFields(t)) {
     for (const r of rulesOf(f)) if (r.field === old) r.field = id;
     if (f.words) f.words = f.words.map(w => (w === old ? id : w));
+    for (const r of f.set ?? []) if (r.from === old) r.from = id;
   }
   for (const c of t.checks ?? []) {
     if (c.a === old) c.a = id;
@@ -584,6 +586,7 @@ export function removeField(t: Template, id: string) {
     if (f.requiredIf) { f.requiredIf = f.requiredIf.filter(r => r.field !== id); if (!f.requiredIf.length) delete f.requiredIf; }
     if (f.activeIf) { f.activeIf = f.activeIf.filter(r => r.field !== id); if (!f.activeIf.length && !f.requiredIf) delete f.activeIf; }
     if (f.words) f.words = f.words.filter(w => w !== id);
+    if (f.set?.some(r => r.from === id)) { f.set = f.set.filter(r => r.from !== id); if (!f.set.length) delete f.set; } // (a fill-in that copied it has nothing to copy)
   }
   if (t.checks) t.checks = t.checks.filter(c => c.a !== id && !("b" in c && c.b === id));
 }
@@ -617,6 +620,7 @@ export function cloneFields(t: Template, src: Field[]) {
       if (!c[k]!.length) delete c[k];
     }
     if (c.words) c.words = c.words.map(w => map.get(w) ?? w);
+    for (const r of c.set ?? []) if (r.from) r.from = map.get(r.from) ?? r.from;
     if (c.lines) { c.lines = c.lines.map(w => map.get(w)).filter((w): w is string => !!w); if (!c.lines.length) delete c.lines; } // the lines of a copied box are the copies of its lines (none: a plain box)
   }
   return { fields: made, map };

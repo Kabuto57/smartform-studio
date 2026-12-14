@@ -550,7 +550,7 @@ function lcRules(d, src) {
   var missing = [];        // labels of the mandatory questions still blank
   var bad = [];            // "<label>: <what is wrong>" for each wrong answer
   var firstProblem = "";   // the box of the first question with a problem
-  var id, question, applies, held, shownNow, quietNow, shift, required, problem, whatsWrong, boxNames, lookKey, field, boxName, wordsField, words;
+  var id, question, applies, held, shownNow, quietNow, shift, required, problem, whatsWrong, boxNames, lookKey, field, boxName, wordsField, words, copied;
   var calculateWas = d.calculate;
   d.calculate = false;   // every write below would otherwise run the calculation again
   try {
@@ -584,7 +584,11 @@ function lcRules(d, src) {
         if (question.set) {
           for (i = 0; i < question.set.length; i++) {
             held = applies && any(question.set[i][0]);
-            if (held && !state.s[id + "#" + i] && !(question.set[i][2] && answered(id))) setAnswer(id + (question.kind == "checks" ? "__0" : ""), question.kind, question.set[i][1]);
+            if (held && !state.s[id + "#" + i] && !(question.set[i][2] && answered(id))) {
+              copied = question.set[i][1];
+              if (question.set[i][3] !== undefined) copied = model[question.set[i][3]] ? v(question.set[i][3]) : "";   // [3]: copy that question's answer now (a tick box: "true" / "false"); while it is blank, leave this one as it is
+              if (typeof copied == "string" && (question.set[i][3] === undefined || copied !== "")) setAnswer(id + (question.kind == "checks" ? "__0" : ""), question.kind, copied);
+            }
             state.s[id + "#" + i] = held;
           }
         }

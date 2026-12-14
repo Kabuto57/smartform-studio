@@ -5,7 +5,7 @@
 //   src/canvas/review.ts               DESIGN REVIEW: plain rules that look over a form and its layout, and say what to fix. No g
 
 import { h } from "./dom";
-import { TODAY, DATE_OPS, activeRules, isActive, isRequired, hasOptions, FORMATS, choicesOf, allFields, followerIds, locate, rulesOf, wouldCycle, dependents, moveField, type Check, type DateOp, type Field, type Rule, type Template, type Values } from "./model";
+import { TODAY, DATE_OPS, activeRules, isActive, isRequired, hasOptions, FORMATS, choicesOf, allFields, followerIds, locate, rulesOf, wouldCycle, dependents, moveField, type Check, type DateOp, type Field, type Rule, type SetRule, type Template, type Values } from "./model";
 import { BOTTOM, H, type Laid } from "./layout";
 import { READ_NOTES, hasImage } from "./storage";
 import { REPEAT_CAPTION_MAX, REPEAT_COLS, REPEAT_MAX, type Repeat } from "./model";
@@ -362,7 +362,7 @@ function cardsOf(f: Field, c: RulesCtx): Card[] {
       ...(p ? {} : { why: `The question it depended on (${by.field}) is no longer a drop-down or pick-one.` }),
       table: p ? mapping(f, c) : undefined });
   }
-  (f.set ?? []).forEach((s, i) => out.push({ key: `fill:${i}`, kind: "fill", at: i, edit: true, rule: s.when[0], say: ["Filled in with ", shown(s.value), " when ", ...when(s.when)],
+  (f.set ?? []).forEach((s, i) => out.push({ key: `fill:${i}`, kind: "fill", at: i, edit: true, rule: s.when[0], say: s.from ? ["Filled in with the answer to ", { q: s.from }, " when ", ...when(s.when)] : ["Filled in with ", shown(s.value), " when ", ...when(s.when)],
     remove: () => c.edit(() => { f.set!.splice(i, 1); if (!f.set!.length) delete f.set; }),
     ...(s.when[0] && brokenRule(t, s.when[0]) ? { fix: () => c.edit(() => { s.when[0] = fixBroken(t, s.when[0]); }), why: "One of the answers it listens to is gone." } : {}) }));
   const dv = c.values()[f.id];
@@ -507,6 +507,9 @@ function putRule(f: Field, key: "requiredIf" | "showIf" | "activeIf", d: Draft, 
   if (d.at !== undefined) list[d.at] = rule; else if (!list.some(x => sameRule(x, rule))) list.push(rule);
 }
 
+/** The questions a "fill in" can copy the answer of: not itself, not one in a repeating group (its rows have keys of their own), a tick box only for a tick box, and the other kinds of one answer for the rest. */
+const copyable = (t: Template, f: Field) => allFields(t).filter(q => q.id !== f.id && !groupOf(t, q.id) && (f.kind === "check" ? q.kind === "check" : ["text", "long", "select", "date", "radio"].includes(q.kind)));
+
 /** The value a "fill in" or "default" rule gives: a tick, one of the options, or words. */
 function valueControl(f: Field, d: Draft): Node {
   const set = (v: string | boolean) => { d.v.value = v; };
@@ -535,13 +538,19 @@ function editorOf(f: Field, c: RulesCtx, d: Draft): { body: Node[]; save(): stri
       return { body: [sentence(d.kind === "show" ? "Shown only when" : "Locked until", ...whenControls(f, c, d))],
         save: () => { const r = ruleOf(f, c, d); if ("err" in r) return r.err; c.edit(() => putRule(f, key, d, r.rule)); } };
     }
-    case "fill": return { body: [sentence("Filled in with", valueControl(f, d), "when", ...whenControls(f, c, d)), h("small", {}, "Once, when the condition starts to hold. The person can change it.")],
+    case "fill": {
+      const pool = copyable(t, f), words = !v.from;
+      return { body: [sentence("Filled in with", ...(pool.length ? [pickOf("Fill in with", [["words", f.kind === "check" ? "a tick" : "words"], ["from", "the answer to…"]], words ? "words" : "from", m => { v.from = m === "from" ? (pool.find(q => q.id === v.from)?.id ?? pool[0].id) : ""; c.redraw(); })] : []),
+          ...(words ? [valueControl(f, d)] : [qDrop(c, "Question whose answer it copies", pool, v.from, id => { v.from = id; })]), "when", ...whenControls(f, c, d)),
+        h("small", {}, `Once, when the condition starts to hold. The person can change it.${words ? "" : " A blank answer there leaves this one as it is."} Questions in a repeating group, or in an attached form, cannot be copied.`)],
       save: () => {
         const r = ruleOf(f, c, d);
         if ("err" in r) return r.err;
-        if (v.value === undefined || v.value === "") return f.kind === "check" ? undefined : "Say what it is filled in with.";
-        c.edit(() => { const s = { ...(d.at !== undefined ? f.set![d.at] : {}), when: [r.rule], value: v.value as string | boolean }; if (d.at !== undefined) f.set![d.at] = s; else (f.set ??= []).push(s); });
+        if (v.from) { if (!pool.some(q => q.id === v.from)) return "Choose the question whose answer it copies."; }
+        else if (v.value === undefined || v.value === "") return f.kind === "check" ? undefined : "Say what it is filled in with.";
+        c.edit(() => { const s: SetRule = { ...(d.at !== undefined ? f.set![d.at] : {}), when: [r.rule], value: v.from ? "" : v.value as string | boolean }; if (v.from) s.from = v.from; else delete s.from; if (d.at !== undefined) f.set![d.at] = s; else (f.set ??= []).push(s); });
       } };
+    }
     case "default": return { body: [sentence("Starts with", valueControl(f, d))], save: () => { if (v.value === undefined || v.value === "") return "Say what it starts with."; c.setDefault(v.value as string | boolean); } };
     case "length": return { body: [sentence("At least", numIn("Fewest characters", v.min, n => { v.min = n; }, 1), "and at most", numIn("Most characters", v.max, n => { v.max = n; }, 1), "characters"), h("small", {}, "Leave a box empty for no limit on that side. Checked when the box is left or Check form is pressed; a blank answer is for Required.")],
       save: () => { if (!(v.min > 0) && !(v.max > 0)) return "Give a fewest or a most."; if (v.min > 0 && v.max > 0 && v.min > v.max) return "The fewest cannot be more than the most."; c.edit(() => { if (v.min > 0) f.min = Math.round(v.min); else delete f.min; if (v.max > 0) f.max = Math.round(v.max); else delete f.max; }); } };
@@ -646,7 +655,7 @@ function begin(f: Field, c: RulesCtx, kind: RuleKind, key?: string, at?: number)
     }
     case "show": v.rule = structuredClone(at !== undefined ? f.showIf?.[at] : first); break;
     case "lock": v.rule = structuredClone(at !== undefined ? f.activeIf?.[at] : first); break;
-    case "fill": { const s = at !== undefined ? f.set?.[at] : undefined; v.rule = structuredClone(s?.when[0] ?? first); v.value = s ? s.value : startValue; break; }
+    case "fill": { const s = at !== undefined ? f.set?.[at] : undefined; v.rule = structuredClone(s?.when[0] ?? first); v.value = s ? s.value : startValue; v.from = s?.from ?? ""; break; }
     case "default": { const cur = c.values()[f.id]; v.value = key && cur !== undefined && !Array.isArray(cur) ? cur : startValue; break; }
     case "length": v.min = f.min; v.max = f.max; break;
     case "chars": v.pick = key === "chars:swift" ? SWIFT_CHARS : key === "chars:format" ? f.format : !f.swiftSet && (f.kind !== "text" || f.format) ? SWIFT_CHARS : f.kind === "text" && !f.format ? "number" : SWIFT_CHARS; break;
@@ -814,7 +823,7 @@ export function conditionsOf(t: Template, trigger: string): IfThen[] {
         if (!c.targets.includes(f.id)) c.targets.push(f.id);
         cards.set(k, c);
       }
-    for (const sr of f.set ?? []) for (const r of sr.when) if (r.field === trigger) { // Fill in with ...
+    for (const sr of f.set ?? []) if (!sr.from) for (const r of sr.when) if (r.field === trigger) { // Fill in with ...
       const k = groupKey("fills", r, sr.value), c = cards.get(k) ?? { trigger, rule: r, then: "fills" as Then, targets: [], value: sr.value };
       if (!c.targets.includes(f.id)) c.targets.push(f.id);
       cards.set(k, c);
@@ -831,7 +840,7 @@ export function linkTarget(t: Template, c: IfThen, target: string, no: (id: stri
   if (why) return why;
   if (c.then === "required" && f.required) return "Already always required: this condition changes nothing";
   if (c.then === "fills") {
-    if (!(f.set ??= []).some(x => x.value === (c.value ?? "") && x.when.some(r => sameRule(r, c.rule)))) f.set.push({ when: [{ ...c.rule, values: [...c.rule.values] }], value: c.value ?? "" });
+    if (!(f.set ??= []).some(x => !x.from && x.value === (c.value ?? "") && x.when.some(r => sameRule(r, c.rule)))) f.set.push({ when: [{ ...c.rule, values: [...c.rule.values] }], value: c.value ?? "" });
     return undefined;
   }
   const list = (f[KEY[c.then]] ??= []);
@@ -843,7 +852,7 @@ export function unlinkTarget(t: Template, c: IfThen, target: string): void {
   const f = locate(t, target)?.field;
   if (!f) return;
   if (c.then === "fills") {
-    const left = (f.set ?? []).filter(x => !(x.value === (c.value ?? "") && x.when.some(r => sameRule(r, c.rule))));
+    const left = (f.set ?? []).filter(x => !(!x.from && x.value === (c.value ?? "") && x.when.some(r => sameRule(r, c.rule))));
     if (left.length) f.set = left; else delete f.set;
     return;
   }
@@ -854,7 +863,7 @@ export function unlinkTarget(t: Template, c: IfThen, target: string): void {
 /** The card's answers changed: every question of the card gets the new rule in place of the old (no duplicate if it already had it). */
 export function setAnswers(t: Template, c: IfThen, rule: Rule): void {
   if (c.then === "fills") {
-    for (const id of c.targets) for (const x of locate(t, id)?.field.set ?? []) if (x.value === (c.value ?? "")) x.when = x.when.map(r => (sameRule(r, c.rule) ? { ...rule, values: [...rule.values] } : r));
+    for (const id of c.targets) for (const x of locate(t, id)?.field.set ?? []) if (!x.from && x.value === (c.value ?? "")) x.when = x.when.map(r => (sameRule(r, c.rule) ? { ...rule, values: [...rule.values] } : r));
     c.rule = rule;
     return;
   }
@@ -871,7 +880,7 @@ export function setAnswers(t: Template, c: IfThen, rule: Rule): void {
 
 /** What a "Fill in with" card fills in: every question of the card gets the new value. */
 export function setValue(t: Template, c: IfThen, value: string | boolean): void {
-  for (const id of c.targets) for (const x of locate(t, id)?.field.set ?? []) if (x.value === (c.value ?? "") && x.when.some(r => sameRule(r, c.rule))) x.value = value;
+  for (const id of c.targets) for (const x of locate(t, id)?.field.set ?? []) if (!x.from && x.value === (c.value ?? "") && x.when.some(r => sameRule(r, c.rule))) x.value = value;
   c.value = value;
 }
 
