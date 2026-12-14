@@ -330,6 +330,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
   function rowOf(cells: { it: It; w: number }[], w: number, gap = COLUMN_GAP, minLab = 0, each = 0): Part {
     const room = w - gap * (cells.length - 1), cw = (w - 11 * gap) / 12; // (a column of the 12-column grid)
     const set = cells.map(c => (!each && c.it.q.cols ? Math.min(12, c.it.q.cols) : 0)); // cells whose columns were set by hand take exactly those; the others share what is left by need
+    for (let over = set.reduce((a, k) => a + k, 0) + set.filter(k => !k).length - 12; over > 0 && Math.max(...set) > 1; over--) set[set.indexOf(Math.max(...set))]--; // a row never has more than 12 columns: trim the widest hand-set cell
     const left = room - set.reduce((a, k) => a + (k ? k * cw + (k - 1) * gap : 0), 0), total = cells.reduce((a, c, i) => a + (set[i] ? 0 : c.w), 0);
     const ws = cells.map((c, i) => each || (set[i] ? set[i] * cw + (set[i] - 1) * gap : (Math.max(left, 40 * set.filter(k => !k).length) * c.w) / total));
     const nCols = ws.map((x, i) => set[i] || Math.max(1, Math.round((x + gap) / (cw + gap))));
@@ -624,13 +625,13 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     let grid: It[] = [];
     const flush = () => {
       const room = (511 * frac / 12) * 0.85, rows: { it: It; w: number }[][] = []; // (measured on the section's full width, as the mockups are)
-      let row: { it: It; w: number }[] = [], used = 0, fc = 0;
+      let row: { it: It; w: number }[] = [], used = 0, fc = 0, au = 0; // fc: columns set by hand, au: cells without (each gets at least one column)
       for (const it of grid) {
         const nw = needW(it, frac);
         const c = it.q.cols ?? 0; // columns set by hand: the row is full at 12 of them, whatever the words need
-        if (row.length && (it.q.newRow || (used + nw + 6 > room && !(c && fc)) || fc >= 12 || fc + c > 12)) { rows.push(row); row = []; used = 0; fc = 0; }
+        if (row.length && (it.q.newRow || (used + nw + 6 > room && !(c && fc)) || fc + au + (c || 1) > 12)) { rows.push(row); row = []; used = 0; fc = 0; au = 0; }
         row.push({ it, w: nw }); used += nw + 6;
-        fc = c ? fc + c : 0;
+        if (c) fc += c; else au++;
       }
       if (row.length) rows.push(row);
       for (const r of rows) {
