@@ -1,6 +1,7 @@
 // CHINESE IN THE PDF. Page text in Chinese is drawn with Noto Sans SC / TC (src/fonts, pre-cut to the common characters), embedded WHOLE
-// (not subset) by pdf-lib + fontkit: Acrobat does not draw newly typed characters from a subset, and answer boxes use the same fonts, so a
-// customer needs no Asian font pack. Latin text stays Arial/Helvetica in labels; a mixed label is drawn in runs.
+// (not subset) by pdf-lib + fontkit. Answer boxes are NOT in these fonts: their /DA is Helvetica (Arial) and a Chinese character typed in Acrobat is
+// drawn with the viewer's own Chinese font; the packed Noto draws labels and the Chinese runs of a pre-filled answer's appearance (Latin runs stay Helv).
+// (Subset would now suffice and save about 2 MB, but tests/chinese.test.mjs checks the whole fonts' outlines through their cmap; a subset has none.)
 import { PDFDocument, PDFFont, PDFRef } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import { CJK, CJK_CLASS } from "./layout";
