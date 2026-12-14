@@ -1740,6 +1740,9 @@ export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: 
   // Every answer box has a Helvetica /DA (Arial, also boxes that take Chinese: Acrobat draws typed Chinese with the viewer's own font); the packed Noto (src/cjk.ts) only draws Chinese runs of an appearance
   const fontDict = ctx.obj({ Helvetica: helv, Helv: helv, ZaDb: zapf, ...opt.cjk?.refs });
   const apFonts = fontDict;
+  const askable = new Map(form.sections.flatMap(x => x.fields).map(q => [q.id, q] as const));
+  const takesChinese = (name: string) => { const q = askable.get(name); return !!opt.cjk && !!q && (q.kind === "text" || q.kind === "long") && !q.swiftSet && !q.format; }; // (a SWIFT or formatted box keeps refusing it)
+
   // 1. The pages (the extra QR code page last: widgets refer to it as the page after the last)
   const page = (kind: "page" | "template", shapes: Shape[]): FormPage => ({ ...opt.makePage(kind), ops: opsOf(shapes, opt.image, opt.cjk), annots: [] });
   const pages = laid.pages.map(shapes => page("page", shapes));
@@ -1829,7 +1832,7 @@ export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: 
       if (f.readOnly) flags |= READ_ONLY;
       if (f.max) d.MaxLen = f.max;
       if (typeof f.value === "string" && f.value) d.V = lit(f.value);
-      d.DA = lit(f.appearance || `0 0 0 rg\n/Helvetica ${f.shrink ? "0" : fmt(f.size ?? lay.TEXT)} Tf`);
+      d.DA = lit(f.appearance || `0 0 0 rg\n/Helvetica ${f.shrink || takesChinese(f.name) ? "0" : fmt(f.size ?? lay.TEXT)} Tf`); // (a box that takes Chinese is auto size: Acrobat redraws it with its own Chinese font, which a fixed 8.5 pt clips in a 13 pt box)
     } else if (f.type === "choice") { // a drop-down list
       d.FT = "Ch";
       flags |= DROP_DOWN;
