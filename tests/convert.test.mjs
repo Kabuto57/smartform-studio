@@ -81,10 +81,11 @@ test("convert: each question's widget rectangle moves by 1 pt at most (rows past
     });
   }
   const pw = (n, l) => l.fields.find(f => f.name === n).widgets[0].rect;
-  assert.ok(pw("pf_words", before)[2] > pw("pf_words", after)[2], "pf_words (Amount in words) ran past its card when flowing; it is cut back to the card");
+  const pb = pw("pf_words", before), pa = pw("pf_words", after);
+  assert.ok(Math.max(...pb.map((v, k) => Math.abs(v - pa[k]))) <= 1, `pf_words (Amount in words) fits its card when flowing, so convert leaves it in place (${pb.map(Math.round)} vs ${pa.map(Math.round)})`);
   console.log(`widgets compared: ${checked}; worst (rows past the first excluded) ${Math.max(...worst).toFixed(2)} pt; over 1 pt: ${over.length}\n` + over.map(o => `  ${o.name} ${o.d}${o.row ? " (repeat row)" : ""}`).join("\n"));
   assert.ok(checked > 80, `collected ${checked} widgets`);
-  assert.deepEqual(over.filter(o => !/_rows$/.test(o.name) && o.name !== "pf_words").map(o => o.name), [], "no box moves more than 1 pt (only a group's hidden row counter, which draws nothing, sits elsewhere)");
+  assert.deepEqual(over.filter(o => !/_rows$/.test(o.name)).map(o => o.name), [], "no box moves more than 1 pt (only a group's hidden row counter, which draws nothing, sits elsewhere)");
 });
 
 test("convert: every box lies inside its card and the page; a showIf question's label is still printed, with no orphan star", async () => {
