@@ -480,8 +480,10 @@ function setBelow(f: Template, s: Section, copies: Field[]) {
 }
 /** "Customer can add more rows" saved (or taken off, `g` undefined) on section `si`: a section placed by hand makes room first for the rows under row 1 (what is under the line moves down and the card grows;
  *  taking the rule off pulls it back up), a flowing one needs none. The old group's room is given back before the new one's is made, so a change of the most rows is just the difference. */
-function setRepeat(f: Template, si: number, g: Repeat | undefined) {
+function setRepeat(f: Template, si: number, g: Repeat | undefined, another = false) {
   const s = f.sections[si], old = s.repeat;
+  const oldBtn = f.shapes?.find(x => x.id === old?.addBtn && x.kind === "addbtn"); // (an edit of the rule keeps the "+" where the designer put it)
+  if (old?.addBtn && f.shapes) { f.shapes = f.shapes.filter(x => x.id !== old.addBtn); if (!f.shapes.length) delete f.shapes; } // ("Add another" taken off or changed: its "+" item goes; a new one is made below)
   const move = (r: Repeat, sign: 1 | -1) => {
     const cols = s.fields.filter(q => r.cols.includes(q.id) && q.at), a = s.frame, dy = sign * (r.max - 1) * (r.step ?? ROW_STEP);
     if (!a || !cols.length || !dy) return;
@@ -493,6 +495,14 @@ function setRepeat(f: Template, si: number, g: Repeat | undefined) {
   };
   if (old) move(old, -1);
   if (g) { s.repeat = g; move(g, 1); } else delete s.repeat;
+  const q = g && s.fields.find(x => x.id === g.cols[0]);
+  if (g && another && s.frame && q?.at) { // "Add another": the "+" is a page item just right of the question (the question gives up width if the card has no room), the "-" of each copy follows it
+    const a = q.at, w = 18, gap = 4, room = s.frame.w - 2 - (a.x + a.w) - gap - w;
+    if (!oldBtn && room < 0) a.w = Math.max(30, half(a.w + room));
+    const id = freeShapeId(f.shapes ?? [], "addbtn"), page = s.frame.page;
+    (f.shapes ??= []).push({ id, kind: "addbtn", frame: oldBtn?.frame ?? { page, x: half(s.frame.x + a.x + a.w + gap), y: half(s.frame.y - a.y - 6), w, h: 14 } });
+    g.addBtn = id; g.add = "+"; g.remove = "-";
+  }
 }
 function placeNew(f: Template) {
   f.sections.forEach((s, si) => {
@@ -3692,7 +3702,7 @@ function parentOptions(f: Field, kids: Field[]): Node {
 
 const rulesCtx = (f: Field): RulesCtx => ({
   addChild: () => addChild(f),
-  setRepeat: (si, g) => edit(form => setRepeat(form, si, g)),
+  setRepeat: (si, g, another) => edit(form => setRepeat(form, si, g, another)),
   t, no: num, values: () => host.values(), edit: change => edit(change), redraw: () => refreshPanel(), hover, select: id => { const at = locate(t(), id); if (at) { select({ si: at.si, id }); scrollTo(at.si, id); } },
   formatOff: off("question-format", qTarget(f.id)), recorded: recorded(), checksOff: off("form-settings"),
   setDefault: v => { const all = { ...host.values() }; if (v === undefined || v === "" || v === false) delete all[f.id]; else all[f.id] = v; host.setValues(all); host.changed(); render(); },
@@ -3741,7 +3751,7 @@ function reviewPanel(issues: Issue[]): Node[] {
 // ---- page items (Template.shapes): rectangles, rounded rectangles, ellipses, lines and text boxes placed anywhere on a page, in front of or behind the form.
 // One list (the stacking order); drawn from layout.ts (shapeDraw) for the canvas, the Fill preview and the PDF. Every change goes through readShape (the same checks as a file).
 const shapeOf = (id?: string) => (id === undefined ? undefined : t().shapes?.find(x => x.id === id));
-const SHAPE_NAME: Record<ShapeKind, string> = { rect: "Rectangle", round: "Rounded rectangle", ellipse: "Ellipse", line: "Line", text: "Text box", logo: "Logo" };
+const SHAPE_NAME: Record<ShapeKind, string> = { rect: "Rectangle", round: "Rounded rectangle", ellipse: "Ellipse", line: "Line", text: "Text box", logo: "Logo", addbtn: "Add button" };
 const shapeName = (s: PageShape) => (s.kind === "text" && s.text ? `Text: ${s.text.length > 18 ? `${s.text.slice(0, 17)}…` : s.text}` : SHAPE_NAME[s.kind]);
 const newShape = (kind: ShapeKind): PageShape => ({ id: "", kind, frame: kind === "line" ? { page: 0, x: 0, y: 0, w: 120, h: 0 } : kind === "text" ? { page: 0, x: 0, y: 0, w: 160, h: 40 } : { page: 0, x: 0, y: 0, w: kind === "ellipse" ? 100 : 120, h: 60 },
   ...(kind === "text" ? { text: "Text", size: 12, color: "#000000" } : { stroke: "#000000", sw: 1 }) });
@@ -3859,7 +3869,7 @@ function shapeBar() {
 function shapePanel(id: string): Node[] {
   const it = shapeOf(id);
   if (!it) return [];
-  const free = !it.locked, set = (patch: Record<string, unknown>) => shapeSet(id, patch), box = it.kind !== "line" && it.kind !== "logo", text = it.kind === "text", pic = it.kind === "logo", ratio = it.frame.h / it.frame.w;
+  const free = !it.locked, set = (patch: Record<string, unknown>) => shapeSet(id, patch), box = it.kind !== "line" && it.kind !== "logo" && it.kind !== "addbtn", text = it.kind === "text", pic = it.kind === "logo", ratio = it.frame.h / it.frame.w;
   const pos = (label: string, get: () => number, put: (n: number) => Record<string, unknown>) => h("label", { className: "cv-field" }, h("span", {}, label),
     h("input", { type: "number", step: "0.5", value: String(Math.round(get() * 2) / 2), disabled: !free, "aria-label": label, onchange: (e: Event) => { const n = parseFloat((e.target as HTMLInputElement).value); if (Number.isFinite(n)) set({ frame: put(n) }); } }));
   const colour = (label: string, key: "stroke" | "fill" | "color", now: string | undefined, dflt: string, none: boolean) => {
@@ -3894,7 +3904,7 @@ function shapePanel(id: string): Node[] {
       tickBox("Locked", !!it.locked, v => set({ locked: v ? true : undefined }), "No dragging or resizing in the Studio"),
       tickBox("Hidden", !!it.hidden, v => set({ hidden: v ? true : undefined }), "Not drawn in Preview or the PDF; it stays in the list")),
   ];
-  return [headCard(glyph(SHAPE_NAME[it.kind]), shapeName(it), `${SHAPE_NAME[it.kind]} · page ${it.frame.page + 1}`), ...groups,
+  return [headCard(glyph(SHAPE_NAME[it.kind]), shapeName(it), `${SHAPE_NAME[it.kind]} · page ${it.frame.page + 1}`), ...(it.kind === "addbtn" ? [...groups.slice(0, 1), h("small", {}, "The + button of an Add another question. The - of each added copy sits at the same place and size under it. Delete the rule to remove it.")] : groups),
     h("div", { className: "cv-actions" }, h("button", { type: "button", onclick: () => duplicate() }, "Duplicate"), h("button", { type: "button", className: "danger", onclick: () => deleteSelection() }, "Delete"))];
 }
 /** A number box for a page item (kept in range by readShape too). */

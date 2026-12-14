@@ -10,6 +10,7 @@ import { BOTTOM, H, type Laid } from "./layout";
 import { READ_NOTES, hasImage } from "./storage";
 import { REPEAT_CAPTION_MAX, REPEAT_COLS, REPEAT_MAX, type Repeat } from "./model";
 import { canRepeat, groupOf, rowKeys } from "./repeat";
+const ANOTHER_MAX = 10; // "Add another": the question and up to 9 copies
 import { readAttach } from "./attach";
 const readNotes = (t: Template) => READ_NOTES.get(t) ?? [];
 
@@ -305,7 +306,7 @@ export interface RulesCtx {
   /** "+ Add a drop-down that depends on this" (for the selected question). */
   addChild(): void;
   /** "Customer can add more rows" saved on section `si`, or taken off (undefined): one undo step; a hand-placed card makes (or gives back) the room for the rows. */
-  setRepeat(si: number, g: Repeat | undefined): void;
+  setRepeat(si: number, g: Repeat | undefined, another?: boolean): void;
   t(): Template;
   /** The form's starting answers (a question's default answer is one of them). */
   values(): Values;
@@ -330,7 +331,7 @@ export interface RulesCtx {
   note?: string;
 }
 
-export type RuleKind = "required" | "show" | "lock" | "cascade" | "fill" | "default" | "length" | "chars" | "currency" | "dates" | "bic" | "oneof" | "share" | "first" | "repeat";
+export type RuleKind = "required" | "show" | "lock" | "cascade" | "fill" | "default" | "length" | "chars" | "currency" | "dates" | "bic" | "oneof" | "share" | "first" | "repeat" | "another";
 /** One rule on a question, as a sentence card. `key` names it (a kind and, for a list, its place); `at` is its place in the question's list (or the form's checks). */
 interface Card { key: string; kind: RuleKind; at?: number; say: Part[]; sub?: string; table?: Node; rule?: Rule; fix?: () => void; why?: string; edit?: boolean; goto?: string; remove?: () => void }
 
@@ -351,7 +352,8 @@ function cardsOf(f: Field, c: RulesCtx): Card[] {
     ...(brokenRule(t, r) ? { fix: () => c.edit(() => { f[key]![i] = fixBroken(t, r); }), why: brokenRule(t, r)!.kind === "missing" ? "This question no longer exists." : `'${(brokenRule(t, r) as { gone: string[] }).gone.join("' and '")}' ${(brokenRule(t, r) as { gone: string[] }).gone.length > 1 ? "are" : "is"} no longer an answer of ${c.no(r.field)}.` } : {}),
   }));
   const rg = groupOf(t, f.id);
-  if (rg) out.push({ key: "repeat", kind: "repeat", edit: true, say: [`Customer can add rows: up to ${rg.g.max} (${rg.g.max - 1} more lines of ${rg.g.cols.length} field${rg.g.cols.length === 1 ? "" : "s"})`], sub: `${rg.g.min} shown at the start. The buttons add a row and delete a row.`, remove: () => c.setRepeat(rg.si, undefined) });
+  if (rg?.g.addBtn) out.push({ key: "another", kind: "another", edit: true, say: [`Customer can add another of this question: up to ${rg.g.max} in all`], sub: "A + button next to it adds a copy under the last one; each added copy has a - button. Move or resize the + on the page.", remove: () => c.setRepeat(rg.si, undefined) });
+  else if (rg) out.push({ key: "repeat", kind: "repeat", edit: true, say: [`Customer can add rows: up to ${rg.g.max} (${rg.g.max - 1} more lines of ${rg.g.cols.length} field${rg.g.cols.length === 1 ? "" : "s"})`], sub: `${rg.g.min} shown at the start. The buttons add a row and delete a row.`, remove: () => c.setRepeat(rg.si, undefined) });
   if (f.required) out.push({ key: "required:always", kind: "required", edit: true, say: ["Required always"], remove: () => c.edit(() => { delete f.required; }) });
   listed("requiredIf", "required", "Required when ");
   listed("showIf", "show", "Shown only when ");
@@ -456,6 +458,7 @@ const MENU: { group: 0 | 1; kind: RuleKind; label: string; fits(f: Field, c: Rul
   { group: 0, kind: "show", label: "Show only when", fits: () => true },
   { group: 0, kind: "lock", label: "Lock until", fits: () => true },
   { group: 0, kind: "repeat", label: "Customer can add more rows", fits: (f, c) => { const at = locate(c.t(), f.id); return !!at && canRepeat(c.t().sections[at.si], f) && !groupOf(c.t(), f.id); } },
+  { group: 0, kind: "another", label: "Add another (+ button)", fits: (f, c) => { const at = locate(c.t(), f.id); return !!at && !!c.t().sections[at.si].frame && canRepeat(c.t().sections[at.si], f) && !groupOf(c.t(), f.id); } },
   { group: 0, kind: "cascade", label: "Choices depend on", fits: f => f.kind === "select" && !f.optionsBy },
   { group: 0, kind: "fill", label: "Fill in when", fits: f => f.kind !== "checks" },
   { group: 0, kind: "default", label: "Default answer", fits: (f, c) => f.kind !== "checks" && !c.recorded && (c.values()[f.id] === undefined || c.values()[f.id] === "" || c.values()[f.id] === false) },
@@ -611,6 +614,21 @@ function editorOf(f: Field, c: RulesCtx, d: Draft): { body: Node[]; save(): stri
         return undefined;
       } };
     }
+    case "another": {
+      const at = locate(t, f.id)!;
+      return { body: [
+        h("label", { className: "rdr" }, h("input", { type: "checkbox", checked: !!v.on, onchange: (e: Event) => { v.on = (e.target as HTMLInputElement).checked; } }), h("span", { className: "rbt" }, "Show a + button next to it")),
+        sentence("Up to", numIn("Most copies in all", v.max, n => { v.max = n; }, 2, ANOTHER_MAX), "copies in all"),
+        h("small", {}, `2 to ${ANOTHER_MAX}. Each added copy has a - button and the same rules; the copies are ${f.id}_2, ${f.id}_3 ... in the QR code. Select the + button on the page to move or resize it; the room under the question is made for you.`)],
+      save: () => {
+        if (!v.on) return "Tick the box to turn this on, or delete the rule.";
+        if (!(v.max >= 2 && v.max <= ANOTHER_MAX)) return `The most copies is 2 to ${ANOTHER_MAX}.`;
+        const g: Repeat = { id: `rep_${f.id}`.slice(0, 40), label: f.label.trim() || f.id, cols: [f.id], min: 1, max: Math.round(v.max) };
+        if (rowKeys(g).some(k => allFields(t).some(q => q.id === k))) return "Another question already has one of the keys the copies would use (a key, key_2, key_3 ...). Rename it first.";
+        c.setRepeat(at.si, g, true);
+        return undefined;
+      } };
+    }
     case "oneof": return { body: [sentence("At least one of this and:"),
       h("div", { className: "rbl rt-pool", role: "group", "aria-label": "Questions, one of which must be answered" }, ...others.map(q => h("label", { className: "rdr" }, h("input", { type: "checkbox", checked: (v.ids as string[]).includes(q.id), onchange: (e: Event) => { v.ids = (e.target as HTMLInputElement).checked ? [...v.ids, q.id] : (v.ids as string[]).filter(x => x !== q.id); } }), h("span", { className: "rbt" }, qLabel(c, q))))),
       h("small", {}, "One of them must be answered, once this question is required.")],
@@ -668,6 +686,7 @@ function begin(f: Field, c: RulesCtx, kind: RuleKind, key?: string, at?: number)
       v.ids = (g ? g.cols : sec.fields.filter(q => q.id === f.id || (f.at && q.at && canRepeat(sec, q) && Math.abs(q.at.y - f.at.y) < 6)).map(q => q.id)).filter(id => id !== f.id);
       break;
     }
+    case "another": { const at = locate(t, f.id)!, g = t.sections[at.si].repeat; v.on = true; v.max = g?.cols.includes(f.id) && g.addBtn ? g.max : 10; break; }
     case "oneof": v.ids = (f.oneOf ?? []).filter(id => id !== f.id); break;
     case "share": v.with = f.with ?? others.find(q => q.kind === "text")?.id; v.total = f.total ?? 65; break;
     case "first": v.needs = f.needs ?? others.find(q => q.kind !== "check")?.id; break;

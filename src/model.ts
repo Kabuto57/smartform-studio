@@ -140,7 +140,7 @@ export interface TextItem { text: string; frame: Frame & { size?: number; bold?:
 /** A free-placed item on a page of any form: a rectangle, rounded rectangle, ellipse, straight line or a box of words. `frame` is where it sits (page from 0; x from the left; y the TOP edge counted
  *  from the page's bottom; w, h in points). A line runs from the frame's top-left to its bottom-right corner, or with `flip` from the bottom-left to the top-right. Colours are "#RRGGBB" (never the mandatory red);
  *  no stroke / fill key = the defaults (a 1 pt black outline, no fill; a text box: no outline). The list is the stacking order: later items lie over earlier ones; `behind` puts an item under the form's own drawing (else over it). Read by readShape (layout.ts). */
-export type ShapeKind = "rect" | "round" | "ellipse" | "line" | "text" | "logo";
+export type ShapeKind = "rect" | "round" | "ellipse" | "line" | "text" | "logo" | "addbtn"; // addbtn: the "+" of an "Add another" question (Repeat.addBtn names it); its frame is where "+" sits on row 1, and each added copy's "-" sits at the same place under it, same size
 export interface PageShape {
   id: string; kind: ShapeKind; frame: Frame;
   r?: number;                                             // a rounded box's corner radius (0..8 pt); absent = as round as the box allows, up to 8
@@ -380,10 +380,10 @@ export const isActive = (f: Field, answers: Values) => {
 /** A repeating line ("Customer can add more rows"): the section's own questions `cols` (their ids, in the section's order) are row 1; AcroForm cannot add rows to a page, so `max` rows are drawn and the ones past `min`
  *  are hidden until "+ Add row" is pressed. src/repeat.ts makes row r's question from column c with the id `<c>` (row 1: the question itself, so its answers and QR key stay) or `<c>_<r>` (the QR code's keys:
  *  key, key_2 ...), and a hidden counter `<id>_rows` (the number of rows shown). The QR code carries the shown rows' keys and `<id>_rows`. */
-export interface Repeat { id: string; label: string; cols: string[]; min: number; max: number; add?: string; remove?: string; step?: number } // step: a hand-placed group's row spacing in points (default ROW_STEP; Convert to freeform keeps the flowing table's)
+export interface Repeat { id: string; label: string; cols: string[]; min: number; max: number; add?: string; remove?: string; step?: number; addBtn?: string } // step: a hand-placed group's row spacing in points (default ROW_STEP; Convert to freeform keeps the flowing table's)
 /** A group as expandRepeat resolves it (made, never saved): the column questions themselves, where a flowing section draws the table (after this many of the section's other questions), and where the
  *  buttons sit in a hand-placed one (x from the section's left edge). */
-export interface RepeatOf extends Omit<Repeat, "cols"> { cols: Field[]; before: number; bx: number }
+export interface RepeatOf extends Omit<Repeat, "cols"> { cols: Field[]; before: number; bx: number; item?: boolean } // item: the "+" is a page item (Repeat.addBtn exists in Template.shapes), not drawn under the rows
 export const REPEAT_MAX = 20, REPEAT_COLS = 8, REPEAT_KINDS: Kind[] = ["text", "date", "select"], REPEAT_CAPTION_MAX = 8;
 
 

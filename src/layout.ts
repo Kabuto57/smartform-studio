@@ -269,7 +269,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
   /** A repeating group's hidden counter, read by the rules (`top`: the section's or the table's top). */
   const repeatCounter = (g: RepeatOf, x: number, top: number) => addWidget(addField(rowsId(g), "text", { value: String(rowCount(g, answers)), size: 8, tooltip: g.label }), x, top - 1, 1, 1, { bg: null, flags: 34 });
   const repeatBtn = (g: RepeatOf, r: number, x: number, y: number, w: number, h: number) => { // "+" is row 1's (r = 0), "-" row r's: shown while the row is (the script shows and hides them)
-    const on = { border: ACCENT, bg: ACCENT, bw: 0, flags: r === 0 || r <= rowCount(g, answers) ? 0 : 2 };
+    const on = { border: ACCENT, bg: ACCENT, bw: 0, flags: (r === 0 ? rowCount(g, answers) < g.max : r <= rowCount(g, answers)) ? 0 : 2 };
     if (r === 0) addWidget(addField(addName(g), "button", { size: 9, tooltip: ADD_TIP, script: "add-row" }), x, y, w, h, { caption: g.add ?? "+ Add row", ...on });
     else addWidget(addField(removeName(g, r), "button", { size: 9, tooltip: REMOVE_TIP, script: "remove-row" }), x, y, w, h, { caption: g.remove ?? "-", ...on });
   };
@@ -1138,7 +1138,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
           else if (lab0) { if (lab) drawLab(ax, ay - 6.2); by = ay - 8 - full; }
           placeBox(q, bx, by, bw, bh, { ...fieldLook(q), ...hideFlags(q) });
           const g = s.repeatOf;
-          if (g && q.row && q.id === rowId(g.cols[0].id, q.row) && g.max > g.min) { if (q.row === g.max) repeatBtn(g, 0, x + g.bx, by - ADD_H, ADD_W, ADD_H - 2); if (q.row > g.min) repeatBtn(g, q.row, x + g.bx, by, REM_W, bh); } // ("+ Add row" under the last row, "-" at the start of each row past the least)
+          if (g && !g.item && q.row && q.id === rowId(g.cols[0].id, q.row) && g.max > g.min) { if (q.row === g.max) repeatBtn(g, 0, x + g.bx, by - ADD_H, ADD_W, ADD_H - 2); if (q.row > g.min) repeatBtn(g, q.row, x + g.bx, by, REM_W, bh); } // ("+ Add row" under the last row, "-" at the start of each row past the least)
           if (q.kind === "select") { // the chosen words must fit the box (less the arrow): a smaller font for a long list
             const widest = Math.max(1, ...(q.options ?? []).map(o => width(safe(o), 7)));
             out.fields[out.fields.length - 1].size = Math.max(5, Math.min(txtOf(q), (7 * (bw - 14)) / widest));
@@ -1185,6 +1185,13 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     for (const it of items) {
       const p = Math.min(it.frame.page, n - 1), f = it.frame, b = { x: f.x, y: f.y - f.h, w: f.w, h: f.h };
       out.deco.push({ id: it.id, page: p, ...b, ...(it.hidden && { hidden: true }), ...(it.locked && { locked: true }) });
+      const g = it.kind === "addbtn" ? form.sections.flatMap(s => (s.repeatOf?.item && s.repeatOf.addBtn === it.id ? [s.repeatOf] : []))[0] : undefined;
+      if (g) { // "Add another": "+" on row 1 where the item is, the "-" of each added copy the same place and size, one row step lower each
+        const was = page; page = p;
+        repeatBtn(g, 0, f.x, f.y - f.h, f.w, f.h);
+        for (let r = g.min + 1; r <= g.max; r++) repeatBtn(g, r, f.x, f.y - f.h - (r - 1) * (g.step ?? ROW_STEP), f.w, f.h);
+        page = was;
+      }
       const ink = it.kind === "text" ? headInk(p, f.x, f.y) : undefined; // (words of a page item in a section's heading band take the heading ink)
       if (!it.hidden) (it.behind ? under : over)[p].push(...shapeDraw(it).map(d => (ink && d.t === "text" ? { ...d, color: ink } : d)));
     }
@@ -1256,7 +1263,7 @@ export const tooRed = (v: unknown) => { const c = hexRGB(v); return !!c && Math.
 // ---- Page items (Template.shapes): read from anywhere (the panel, a form file, a changes file), and drawn from ONE place for the canvas, the Fill preview and the PDF.
 /** The most items on one page, the most pages, and the longest words and id. */
 export const SHAPE_MAX = { perPage: 200, pages: MAX_PAGES + 1, text: 500, id: 60, notes: 50 } as const;
-const SHAPE_KINDS = ["rect", "round", "ellipse", "line", "text", "logo"] as const;
+const SHAPE_KINDS = ["rect", "round", "ellipse", "line", "text", "logo", "addbtn"] as const;
 export const SHAPE_SIZE = { min: 6, max: 36, dflt: 10 } as const, SHAPE_SW = { min: 0, max: 6 } as const;
 const isRec = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
@@ -1327,6 +1334,7 @@ export function readShapes(raw: unknown): { shapes: PageShape[]; notes: string[]
 /** What one (read) page item is drawn as: the drawing shapes the canvas, the Fill preview and the PDF all draw. */
 export function shapeDraw(s: PageShape): Shape[] {
   const { x, y, w, h } = s.frame, bottom = y - h, text = s.kind === "text";
+  if (s.kind === "addbtn") return []; // (the real button is a form field, laid out by putShapes)
   if (s.kind === "logo") return [{ t: "image", ref: s.img ?? "", x, y: bottom, w, h, alt: s.alt }];
   const sw = s.sw ?? (text ? 0 : 1), stroke = hexRGB(s.stroke) ?? INK, border = sw > 0 ? stroke : undefined, fill = hexRGB(s.fill);
   if (s.kind === "line") {

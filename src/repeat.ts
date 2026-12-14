@@ -79,13 +79,14 @@ export function expandRepeat(form: Template): Template {
     if (!g || !cols.length) return g ? rest : s; // (a group whose questions are gone draws nothing)
     const own = s.fields.filter(f => !cols.includes(f));
     let bx = 0, ats = cols.map(c => c.at);
-    if (s.frame && cols.every(c => c.at)) { // hand-placed: the "-" buttons sit left of the columns; they all move right if the card has no room there, and the widest right edge gives up what then runs over
+    const item = !!g.addBtn && !!form.shapes?.some(x => x.id === g.addBtn && x.kind === "addbtn"); // "Add another": the "+" and "-" are placed by the designer (a page item), so the columns keep their place
+    if (s.frame && !item && cols.every(c => c.at)) { // hand-placed: the "-" buttons sit left of the columns; they all move right if the card has no room there, and the widest right edge gives up what then runs over
       const inner = s.frame.w - 2, need = REM_W + REM_GAP, left = Math.min(...cols.map(c => c.at!.x)), move = Math.max(0, need - left);
       const right = Math.max(...cols.map(c => c.at!.x + c.at!.w)) + move, over = right - inner;
       ats = cols.map(c => ({ ...c.at!, x: c.at!.x + move, w: over > 0 && c.at!.x + move + c.at!.w > right - 0.5 ? Math.max(30, c.at!.w - over) : c.at!.w }));
       bx = left + move - need;
     }
-    const rg: RepeatOf = { ...g, cols, before: s.fields.indexOf(cols[0]), bx };
+    const rg: RepeatOf = { ...g, cols, before: s.fields.indexOf(cols[0]), bx, ...(item && { item }) };
     const counter: Field = { id: rowsId(g), label: `${g.label} rows`, kind: "text", auto: true, default: String(g.min) };
     const rows = Array.from({ length: g.max }, (_, i) => cols.map((c, k) => cell(rg, c, i + 1, ats[k]))).flat();
     return { ...rest, repeatOf: rg, fields: [...own, counter, ...rows] };

@@ -21,6 +21,8 @@ function lcRepeat(d) {
   for (i = 0; i < lcRepeatData.length; i++) {
     g = lcRepeatData[i];
     n = lcRepeatCount(d, g);
+    f = d.getField("__add_" + g.id);
+    if (f) f.display = n >= g.max ? display.hidden : display.visible; // ("+" goes at the most)
     for (r = g.min + 1; r <= g.max; r++) {
       f = d.getField("__rm_" + g.id + "_" + r);
       if (f) f.display = r <= n ? display.visible : display.hidden;

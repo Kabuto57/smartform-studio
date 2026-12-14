@@ -466,7 +466,7 @@ export function readRepeat(x: unknown, notes: string[], sec: Section): Repeat | 
   const max = whole(x.max, 1, REPEAT_MAX, 5), min = whole(x.min, 1, max, 1);
   if (sec.fields.length + 1 + cols.length * (max - 1) > MAX_FIELDS) { notes.push(`${at} would make more than ${MAX_FIELDS} questions, so it was dropped`); return undefined; }
   const cap = (v: unknown) => (typeof v === "string" && v.length > 0 && v.length <= REPEAT_CAPTION_MAX ? v : undefined);
-  return put({ id: x.id, label: str(x.label).slice(0, 200), cols, min, max } as Repeat, { add: cap(x.add), remove: cap(x.remove) });
+  return put({ id: x.id, label: str(x.label).slice(0, 200), cols, min, max } as Repeat, { add: cap(x.add), remove: cap(x.remove), addBtn: typeof x.addBtn === "string" && /^[A-Za-z0-9_-]{1,60}$/.test(x.addBtn) ? x.addBtn : undefined });
 }
 
 /** What cleanForm dropped from the form it returned (a setting that was not valid), in words: the Review list shows them. */
