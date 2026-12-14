@@ -5044,6 +5044,11 @@
  ],
  "payloadKeys": [
   {
+   "key": "sf_code",
+   "value": "SG-LC",
+   "from": []
+  },
+  {
    "key": "Applicant_Address_1",
    "from": [
     "applicant_address_1"
@@ -5254,7 +5259,7 @@
    ]
   },
   {
-   "key": "Price_Basis_Incoterms",
+   "key": "Price_Basis_Incoterm",
    "from": [
     "price_basis"
    ]
@@ -5500,7 +5505,7 @@
    ]
   },
   {
-   "key": "HS_Code",
+   "key": "hs_code",
    "from": [
     "hs_code"
    ]
@@ -5515,6 +5520,13 @@
    "key": "Checkbox_All_Bank_Charges_Outside_Issuing",
    "from": [
     "bank_charges"
+   ]
+  },
+  {
+   "from": [
+    "bencert_faxed",
+    "bencert_mailed",
+    "bencert_couriered"
    ]
   }
  ]

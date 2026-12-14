@@ -2,7 +2,7 @@
 // which the payload script carries as a function and the Fill step calls itself, so both make the same payload.
 // Each row: the payload key `key` takes the answers of the boxes `from`, the ones that are not blank. One box: its answer as it is (text, true for a tick,
 // a list for a group of ticks): that is a plain rename. Several boxes: their answers joined with one space (as lc-form's pipe format joins boxes). Those boxes
-// then leave the payload. A row with no `key` only removes its boxes. A key whose boxes are all blank is left out.
+// then leave the payload. A row with no `key` only removes its boxes. A row `{ key, value: "text", from: [] }` is a constant: the key is always that text (written as data through JSON.stringify). A key whose boxes are all blank is left out.
 // Only a form with the table gets it; every other form's payload script is untouched. Plain old JavaScript in the script (var only, ASCII).
 import type { PayloadKey, Template } from "../model";
 import { expandRepeat } from "../repeat";
