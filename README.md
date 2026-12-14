@@ -233,7 +233,7 @@ No files are tracked here any more: `local/` is only for your own forms (dev ser
 | `dev-save.ts` | 7.0 | Dev server only (used by vite.config.ts, never in the built site): the `/__studio/save` endpoint behind Save as default and the team pack's Apply. Writes only `local/<name>.json` or one country's entry in `countries.json`, same-origin requests only, keeps the old `local/` file in `local/backup/`. | Optional |
 | `make-cjk-fonts.py` | 1.6 | Cuts src/fonts from the official Noto Sans SC / TC files (README, "Chinese text"). | Optional |
 | `make-merged-font.py` | 2.5 | Builds ArimoNotoSC.ttf / ArimoNotoTC.ttf (Arimo Latin + the Noto cuts) that the PDFs embed. | Optional |
-| `make-laptop-bundle.mjs` | 4.2 | `npm run laptop`: packs every tracked file except laptop/ and .github/ into laptop/studio-part-*.txt. | Optional |
+| `make-laptop-bundle.mjs` | 4.2 | `npm run laptop`: packs every tracked file except laptop/, .github/ and tests/ (not needed to build or run; unpack.py refuses them) into laptop/studio-part-*.txt. | Optional |
 | **scripts: 4 files** | **14.4** | | |
 
 ### src/
