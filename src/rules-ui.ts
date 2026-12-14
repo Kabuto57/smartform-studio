@@ -362,7 +362,7 @@ function cardsOf(f: Field, c: RulesCtx): Card[] {
       ...(p ? {} : { why: `The question it depended on (${by.field}) is no longer a drop-down or pick-one.` }),
       table: p ? mapping(f, c) : undefined });
   }
-  (f.set ?? []).forEach((s, i) => out.push({ key: `fill:${i}`, kind: "fill", at: i, edit: true, rule: s.when[0], say: s.from ? ["Filled in with the answer to ", { q: s.from }, ...(s.when.length ? [" when ", ...when(s.when)] : [", always"]), " (follows it until the person types here)"] : ["Filled in with ", shown(s.value), " when ", ...when(s.when)],
+  (f.set ?? []).forEach((s, i) => out.push({ key: `fill:${i}`, kind: "fill", at: i, edit: true, rule: s.when[0], say: s.from ? ["Filled in with the answer to ", { q: s.from }, ...(s.when.length ? [" when ", ...when(s.when)] : [", always"]), " (locked)"] : ["Filled in with ", shown(s.value), " when ", ...when(s.when)],
     remove: () => c.edit(() => { f.set!.splice(i, 1); if (!f.set!.length) delete f.set; }),
     ...(s.when[0] && brokenRule(t, s.when[0]) ? { fix: () => c.edit(() => { s.when[0] = fixBroken(t, s.when[0]); }), why: "One of the answers it listens to is gone." } : {}) }));
   const dv = c.values()[f.id];
@@ -543,7 +543,7 @@ function editorOf(f: Field, c: RulesCtx, d: Draft): { body: Node[]; save(): stri
       return { body: [sentence("Filled in with", ...(pool.length ? [pickOf("Fill in with", [["words", f.kind === "check" ? "a tick" : "words"], ["from", "the answer to…"]], words ? "words" : "from", m => { v.from = m === "from" ? (pool.find(q => q.id === v.from)?.id ?? pool[0].id) : ""; c.redraw(); })] : []),
           ...(words ? [valueControl(f, d)] : [qDrop(c, "Question whose answer it copies", pool, v.from, id => { v.from = id; })]),
           ...(words ? ["when", ...whenControls(f, c, d)] : [pickOf("When", [["always", "always"], ["when", "when…"]], v.always ? "always" : "when", m => { v.always = m === "always"; c.redraw(); }), ...(v.always ? [] : whenControls(f, c, d))])),
-        h("small", {}, words ? "Once, when the condition starts to hold. The person can change it." : `While the condition holds${v.always ? " (always)" : ""}, this answer follows that question's answer: each time it changes, this one gets the new answer, until the person types in this box (then their answer stays). A blank answer there changes nothing. Questions in a repeating group, or in an attached form, cannot be copied.`)],
+        h("small", {}, words ? "Once, when the condition starts to hold. The person can change it." : `While the condition holds${v.always ? " (always)" : ""}, this box is locked (it cannot be edited) and always shows that question's answer: each time it changes, this one changes with it, and a blank answer there makes this one blank. When the condition stops holding, the box unlocks and keeps the last answer. Questions in a repeating group, or in an attached form, cannot be copied.`)],
       save: () => {
         const always = !!v.from && v.always, r = always ? { rule: undefined } : ruleOf(f, c, d);
         if ("err" in r) return r.err;

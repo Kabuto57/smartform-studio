@@ -86,7 +86,7 @@ export function choicesOf(f: Pick<Field, "options" | "optionsBy">, values: Value
 }
 
 /** "Fill in with": set `value` (a tick box: true / false) when one of `when` holds. `blank`: only if the question is still blank.
- *  `from`: the key of another question; the rule then follows that question's answer (its tick, for a tick box) instead of using `value`: while `when` holds (empty: always) every change of it is copied, until the person types in this box; a blank source changes nothing. */
+ *  `from`: the key of another question; the rule then makes this box a locked copy of that question's answer (its tick, for a tick box; blank included) while `when` holds (empty: always), and `value` is unused. When `when` stops holding the box unlocks and keeps the last copy. */
 export interface SetRule { when: Rule[]; value: string | boolean; blank?: boolean; from?: string }
 /** "Move up": while one of `when` holds the boxes sit `dy` points higher (negative: lower). */
 export interface MoveRule { when: Rule[]; dy: number }

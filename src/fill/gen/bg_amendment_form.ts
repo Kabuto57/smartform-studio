@@ -429,11 +429,11 @@ function lcRules(d, src) {
     } else if (tint) {
       field.lineWidth = 0;
       field.strokeColor = color.transparent;
-      field.fillColor = TINT_FILL;
+      field.fillColor = locked ? OLD_GREY_FILL : TINT_FILL;   // (locked while it copies another answer: grey, but it keeps its answer)
     } else {
       field.lineWidth = 1;
       field.strokeColor = color.black;
-      field.fillColor = color.white;
+      field.fillColor = locked ? GREY_FILL : color.white;
     }
   }
 
@@ -471,7 +471,7 @@ function lcRules(d, src) {
   var missing = [];        // labels of the mandatory questions still blank
   var bad = [];            // "<label>: <what is wrong>" for each wrong answer
   var firstProblem = "";   // the box of the first question with a problem
-  var id, question, applies, held, shownNow, quietNow, shift, required, problem, whatsWrong, boxNames, lookKey, field, boxName, wordsField, words, copied, last, key;
+  var id, question, applies, held, shownNow, quietNow, shift, required, problem, whatsWrong, boxNames, lookKey, field, boxName, wordsField, words, copied, locked, copyRule;
   var calculateWas = d.calculate;
   d.calculate = false;   // every write below would otherwise run the calculation again
   try {
@@ -500,30 +500,24 @@ function lcRules(d, src) {
 
         // set: "fill in with ...". A words rule: when its condition starts to hold (and the question applies), the answer is set once (only
         // when blank, if the rule says so); the person may change it afterwards. A rule with a source question ([3]): while its condition holds
-        // (none listed: always) the answer follows that question's answer, every time it changes, until the person types in this box; a blank
-        // source changes nothing. state.s[key + "f"] = what the rule last wrote, or null once the person typed over it.
+        // (none listed: always) the box is locked and always holds that question's answer, blank included (locked: see Step 5); when the
+        // condition stops holding the box unlocks and keeps the last answer.
+        locked = false;
+        copyRule = false;
         if (question.set) {
           for (i = 0; i < question.set.length; i++) {
-            key = id + "#" + i;
             if (question.set[i][3] !== undefined) {
-              held = applies && (!question.set[i][0].length || any(question.set[i][0]));
-              if (!held) delete state.s[key + "f"];
-              else {
+              copyRule = true;
+              if (applies && (!question.set[i][0].length || any(question.set[i][0]))) {
+                locked = true;
                 copied = model[question.set[i][3]] ? v(question.set[i][3]) : "";
-                last = state.s[key + "f"];
-                if (typeof copied == "string" && copied !== "") {
-                  if (last === undefined) {
-                    if (question.set[i][2] && answered(id)) state.s[key + "f"] = null;
-                    else { setAnswer(id, question.kind, copied); state.s[key + "f"] = copied; }
-                  } else if (last !== null && v(id) !== last) state.s[key + "f"] = null;
-                  else if (last !== null && copied !== last) { setAnswer(id, question.kind, copied); state.s[key + "f"] = copied; }
-                }
+                if (typeof copied == "string" && v(id) !== copied) setAnswer(id, question.kind, copied);
               }
               continue;
             }
             held = applies && any(question.set[i][0]);
-            if (held && !state.s[key] && !(question.set[i][2] && answered(id))) setAnswer(id + (question.kind == "checks" ? "__0" : ""), question.kind, question.set[i][1]);
-            state.s[key] = held;
+            if (held && !state.s[id + "#" + i] && !(question.set[i][2] && answered(id))) setAnswer(id + (question.kind == "checks" ? "__0" : ""), question.kind, question.set[i][1]);
+            state.s[id + "#" + i] = held;
           }
         }
 
@@ -562,7 +556,7 @@ function lcRules(d, src) {
         //         Fine: black outline (or just its underline), white fill.
         // lookKey sums up the look in two letters: "r" if marked Required, then "p" (problem), "o" (fine) or
         // "g" (greyed). A box that already has this look is skipped: every write to Acrobat is slow.
-        lookKey = (required && problem ? "r" : "-") + (applies ? (problem ? "p" : "o") : "g") + (shownNow ? "" : "h") + (shift ? "m" + shift : "");
+        lookKey = (required && problem ? "r" : "-") + (applies ? (problem ? "p" : "o") : "g") + (shownNow ? "" : "h") + (shift ? "m" + shift : "") + (locked ? "l" : "");
         if (question.showIf && question.lab) {   // its label (and a pick-one's option words) are read-only text boxes "<id>__lab", "<id>__lab1" ...: they show and hide with it
           for (i = 0; i < question.lab; i++) {
             boxName = id + (i ? "__lab" + i : "__lab");
@@ -582,7 +576,7 @@ function lcRules(d, src) {
           state.st[boxName] = lookKey;
           // Required only while blank or wrong: Acrobat outlines Required boxes in red even when they are filled.
           if (question.hasRule && question.kind != "checks") field.required = !!(required && problem);
-          if (question.activeIf) field.readonly = !applies;   // locked until it applies
+          if (question.activeIf || copyRule) field.readonly = !applies || locked;   // locked until it applies; or while it copies another answer
           if (question.showIf) field.display = shownNow ? display.visible : display.hidden;   // hidden until shown
           if (question.move) moveBox(field, boxName, shift);
           if (applies) paintActive(field, question.underlined, problem, question.tint);
