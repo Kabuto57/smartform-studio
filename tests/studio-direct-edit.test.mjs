@@ -123,8 +123,19 @@ test("individual radio/checks option rects, spots seeding, drag, and reorder syn
   const tenor = d1.sections[si].fields.find(f => f.id === "DC_Tenor");
   const rects = L.optionRects(d1, laid, tenor, si);
   assert.equal(rects.length, 3, "DC_Tenor has 3 option rects");
-  assert.ok(rects[2].x > rects[0].x + 30, "Date option sits right of Sight");
+  assert.ok(Math.abs(rects[2].x - rects[0].x) < 0.01, "Date option aligns vertically with Sight");
   assert.ok(rects[1].y < rects[0].y - 5, "Term option sits below Sight (PDF y-up)");
+  assert.ok(rects[2].y < rects[1].y - 5, "Date option sits below Term (PDF y-up)");
+
+  // Inline fixture preserving horizontal + vertical spot layout & reorder coverage
+  const horizField = { id: "horiz_tenor", label: "", kind: "radio", options: ["Sight", "Term", "Date"], captions: ["Sight", "Term:", "Date"], at: { x: 6, y: 25.5, w: 261 }, spots: [[0, 0], [0, 12], [42.09, 0]] };
+  const horizForm = { title: "H", note: "", pages: 1, sections: [{ title: "S", frame: { page: 0, x: 24, y: 780, w: 273, h: 120 }, fields: [horizField] }] };
+  const horizRects = L.optionRects(horizForm, L.layout(horizForm, {}), horizField, 0);
+  assert.equal(horizRects.length, 3);
+  assert.ok(horizRects[2].x > horizRects[0].x + 30, "inline horizontal option sits right of Sight");
+  const rHoriz = structuredClone(horizField);
+  L.reorderFieldOption(rHoriz, 1, 0);
+  assert.deepEqual(rHoriz.spots, [[0, 12], [0, 0], [42.09, 0]]);
 
   // Without spots: seedSpots recovers exact layout coordinates
   const inlineField = { id: "test_checks", label: "", kind: "checks", options: ["Alpha", "Beta", "Gamma"], at: { x: 10, y: 20, w: 90 } };
@@ -149,7 +160,7 @@ test("individual radio/checks option rects, spots seeding, drag, and reorder syn
   L.reorderFieldOption(rField, 1, 0);
   assert.deepEqual(rField.options, ["Term", "Sight", "Date"]);
   assert.deepEqual(rField.captions, ["Term:", "Sight", "Date"]);
-  assert.deepEqual(rField.spots, [[0, 12], [0, 0], [42.09, 0]]);
+  assert.deepEqual(rField.spots, [[0, 10.5], [0, 0], [0, 23.5]]);
 });
 
 test("TextItem color, align, and ButtonEdit extensions validate, layout, and export PDF cleanly", async () => {

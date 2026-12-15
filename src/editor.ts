@@ -1433,8 +1433,9 @@ function addQrBlock(at?: { page: number; x: number; y: number }) {
   edit(f => { f.qrBlock = { ...frame, w, h: hh }; sel = { si: 0, qr: true }; });
 }
 /** A toast when the QR code section at `fr` (top left) covers part of a section: allowed, but its box would sit over it. */
-function warnQrOver(fr: { page: number; x: number; y: number }) {
-  if (laid?.sections.some(s => s.page === fr.page && fr.x < s.x + s.w && fr.x + QR_BLOCK.w > s.x && fr.y > s.y && fr.y - QR_BLOCK.h < s.y + s.h)) toast("The QR code section covers part of a section: move it to free space.");
+function warnQrOver(fr: { page: number; x: number; y: number; w?: number; h?: number }) {
+  const w = fr.w ?? QR_BLOCK.w, hh = fr.h ?? QR_BLOCK.h;
+  if (laid?.sections.some(s => s.page === fr.page && fr.x < s.x + s.w && fr.x + w > s.x && fr.y > s.y && fr.y - hh < s.y + s.h)) toast("The QR code section covers part of a section: move it to free space.");
 }
 // ---- soft-cards blocks (src/blocks.ts): a block lands at the pointer (a drop), else where the user is (a click, as an added question does); the card grows to hold it
 let blockText: HTMLInputElement, blockReq: HTMLInputElement;
@@ -1586,7 +1587,7 @@ function drawPages() {
       box.ondblclick = e => { e.stopPropagation(); editTextItem(x.ti); };
       ov.append(box);
     }
-    if (laid!.qrBox?.page === p) { // the QR code section: click selects, drag moves; it has no handles (its size is the standard one)
+    if (laid!.qrBox?.page === p) { // the QR code section: click selects, drag moves, handles resize (>= QR_BLOCK)
       const q = laid!.qrBox, box = hit("cv-sec cv-qr", q.x, q.y, q.w, q.h, { "aria-label": "QR code section" });
       if (locked.has("qr")) box.classList.add("locked");
       box.onpointerdown = e => { if (e.target === box) { e.stopPropagation(); startDrag(e, box, { kind: "qr" }, "QR code section", () => select({ si: 0, qr: true })); } };
@@ -2140,7 +2141,17 @@ function drawHandles() {
     dock.replaceChildren(toolbar()); over.hidden = false; return;
   }
   if (sel!.block || sel!.logo) { dock.replaceChildren(designBar()); over.hidden = false; return; } // a block or the logo has a toolbar, no handles
-  if (sel!.qr) { dock.replaceChildren(toolbar()); over.hidden = false; return; } // the QR code section: no handles, it is not resized
+  if (sel!.qr) {
+    if (!isLocked(sel)) {
+      const mx = box.x + box.w / 2, my = box.y + box.h / 2, r = box.x + box.w, top = box.y + box.h;
+      const at = (edge: Edge, x: number, y: number, say: string) => { const el = hit(`cv-handle ${edge}`, x, y, 0, 0, { title: say, "aria-label": say }); el.onpointerdown = e => resize(e, el, edge); ov.append(el); };
+      at("w", box.x, my, "Drag the left edge to set width"); at("e", r, my, "Drag the right edge to set width");
+      at("n", mx, top, "Drag the top edge to set height"); at("s", mx, box.y, "Drag the bottom edge to set height");
+      at("nw", box.x, top, "Drag the corner to set the width and height"); at("ne", r, top, "Drag the corner to set the width and height");
+      at("sw", box.x, box.y, "Drag the corner to set the width and height"); at("se", r, box.y, "Drag the corner to set the width and height");
+    }
+    dock.replaceChildren(toolbar()); over.hidden = false; return;
+  }
   if (sel!.shape) { shapeHandles(box, ov); dock.replaceChildren(shapeBar()); over.hidden = false; return; } // a page item: 8 handles (2 end points for a line) unless locked
   const f = sel!.id ? locate(t(), sel!.id)?.field : undefined;
   const free = !isLocked(sel); // a locked item shows its box but no handles
@@ -2401,7 +2412,7 @@ function moveBy(f: Template, m: NonNullable<Sel>, dx: number, dyUp: number, keep
   if (!p) return;
   const { o, rel } = p, ox = o.x, oy = o.y;
   o.x = half(o.x + dx); o.y = half(rel ? o.y - dyUp : o.y + dyUp);
-  if (keepOn && (m.shape || m.qr)) { const w = m.qr ? QR_BLOCK.w : o.w, hh = m.qr ? QR_BLOCK.h : o.h ?? 0; o.x = half(Math.max(0, Math.min(W - w, o.x))); o.y = half(Math.max(hh, Math.min(H, o.y))); }
+  if (keepOn && (m.shape || m.qr)) { const q = m.qr ? qrFrame(f.qrBlock) : undefined; const w = q ? q.w : o.w, hh = q ? q.h : o.h ?? 0; o.x = half(Math.max(0, Math.min(W - w, o.x))); o.y = half(Math.max(hh, Math.min(H, o.y))); }
   if (m.id) for (const g of boxGroup(f, m.id).slice(1)) if (g.at) { g.at.x += o.x - ox; g.at.y += o.y - oy; } // (the lines of its box move with it)
   if (m.shape) fixShape(f, m.shape);
 }
@@ -2450,7 +2461,7 @@ function fixedDrag(e: PointerEvent, el: HTMLElement, what: { kind: "field"; id: 
     if (grp) { const dx = end.x - gx - gb.x, dyUp = end.y + gy - (gb.y + gb.h); return edit(f => { for (const m of grp) moveBy(f, m, dx, dyUp, true); }); }
     edit(f => {
       if (what.kind === "shape") { const it = f.shapes!.find(x => x.id === what.id)!; Object.assign(it.frame, { page: end.page, x: half(Math.max(0, Math.min(W - it.frame.w, end.x - gx))), y: half(Math.max(it.frame.h, Math.min(H, end.y + gy))) }); fixShape(f, it.id); return; }
-      if (what.kind === "qr") { const fr = f.qrBlock!, to = { page: end.page, x: half(Math.max(0, Math.min(W - QR_BLOCK.w, end.x - gx))), y: half(Math.max(QR_BLOCK.h, Math.min(H, end.y + gy))) }; warnQrOver(to); Object.assign(fr, { ...QR_BLOCK, ...to }); return; }
+      if (what.kind === "qr") { const fr = f.qrBlock!, q = qrFrame(fr)!, to = { page: end.page, x: half(Math.max(0, Math.min(W - q.w, end.x - gx))), y: half(Math.max(q.h, Math.min(H, end.y + gy))), w: q.w, h: q.h }; warnQrOver(to); Object.assign(fr, to); return; }
       if (what.kind === "text") { Object.assign(f.texts![what.ti].frame, { page: end.page, x: half(end.x - gx), y: half(end.y + gy) }); return; }
       if (what.kind === "section") { const fr = f.sections[si].frame!; Object.assign(fr, { page: end.page, x: half(end.x - gx), y: half(end.y + gy) }); return; }
       const fr = f.sections[si].frame!, at = locate(f, what.id)!.field.at!, ox = at.x, oy = at.y;
@@ -2478,10 +2489,11 @@ function fixedResize(e: PointerEvent, el: HTMLElement, edge: Edge) {
   const first = a ?? box, ghost = hit("cv-ghostbox", first.x, first.y, first.w, first.h, {}), tag = h("span", { className: "cv-tag" });
   ghost.append(tag);
   ov.append(ghost);
-  const L = edge.includes("w"), R = edge.includes("e"), T = edge.includes("n"), B = edge.includes("s"), MINW = sel!.shape ? 1 : 12, MINH = sel!.shape ? 1 : oneLine ? box.h - (cur - 9) : 8;
+  const L = edge.includes("w"), R = edge.includes("e"), T = edge.includes("n"), B = edge.includes("s"), MINW = sel!.shape ? 1 : sel!.qr ? QR_BLOCK.w : 12, MINH = sel!.shape ? 1 : sel!.qr ? QR_BLOCK.h : oneLine ? box.h - (cur - 9) : 8;
   let x = box.x, w = box.w, bottom = box.y, hh = box.h, lab = 0;
   const logoShape = !!sel!.shape && shapeOf(sel!.shape)?.kind === "logo";
   const x0 = e.clientX, y0 = e.clientY, card = q ? laid!.sections.find(c => c.si === sel!.si && c.page === box.page) : undefined; // (a question stays inside its card; the card's 12 columns show and snap)
+  const bounds = sel!.qr ? { x: 0, y: 0, w: W, h: H } : q && card ? card : undefined;
   if (!(edge === "l" && a)) setCols({ page: box.page, card });
   track(e, el, ev => {
     const dx = (ev.clientX - x0) / scale(), dyUp = -(ev.clientY - y0) / scale();
@@ -2491,7 +2503,7 @@ function fixedResize(e: PointerEvent, el: HTMLElement, edge: Edge) {
       tag.textContent = `Label ${lab} points, answer box ${Math.round(box.w - lab)} points`;
       return;
     }
-    const raw = computeFixedResize(box, edge, dx, dyUp, { minW: MINW, minH: MINH, bounds: q && card ? card : undefined, aspectRatio: logoShape ? box.w / box.h : undefined });
+    const raw = computeFixedResize(box, edge, dx, dyUp, { minW: MINW, minH: MINH, bounds, aspectRatio: logoShape ? box.w / box.h : undefined });
     let snapDx = 0, snapDy = 0;
     if (ev.altKey || ev.metaKey) showGuides(0, [], []);
     else { // the dragged edges are pulled onto other items' edges; dotted lines show them
@@ -2502,7 +2514,7 @@ function fixedResize(e: PointerEvent, el: HTMLElement, edge: Edge) {
       snapDy = B && !T ? r.dy : T && !B ? r.dy : 0;
       showGuides(box.page, r.xs, r.ys);
     }
-    const fin = computeFixedResize(box, edge, dx, dyUp, { minW: MINW, minH: MINH, bounds: q && card ? card : undefined, aspectRatio: logoShape ? box.w / box.h : undefined, snapDx, snapDy });
+    const fin = computeFixedResize(box, edge, dx, dyUp, { minW: MINW, minH: MINH, bounds, aspectRatio: logoShape ? box.w / box.h : undefined, snapDx, snapDy });
     x = fin.x; w = fin.w; bottom = fin.y; hh = fin.h;
     Object.assign(ghost.style, { left: pct(x, W), top: pct(H - bottom - hh, H), width: pct(w, W), height: pct(hh, H) });
     tag.textContent = T || B ? `${Math.round(w)} × ${Math.round(hh)} points` : `Width: ${Math.round(w)} points`;
@@ -2685,7 +2697,7 @@ function placeGroup(title = "Position and size", dragHint = ""): Node {
     h("input", { type: "number", step: "0.5", value: v === undefined ? "" : String(Math.round(v * 2) / 2), disabled: !free, "aria-label": label, onchange: (ev: Event) => {
       const n = parseFloat((ev.target as HTMLInputElement).value);
       if (!Number.isFinite(n)) return;
-      edit(f => { const g = placed(f, s)!, o = g.o; if (key === "x") o.x = half(n); else if (key === "y") o.y = half(g.rel ? n : H - n); else if (key === "w") o.w = half(Math.max(12, n)); else o.h = half(Math.max(8, n)); });
+      edit(f => { const g = placed(f, s)!, o = g.o; if (key === "x") o.x = half(n); else if (key === "y") o.y = half(g.rel ? n : H - n); else if (key === "w") o.w = half(Math.max(s.qr ? QR_BLOCK.w : 12, Math.min(s.qr ? W : 1e6, n))); else o.h = half(Math.max(s.qr ? QR_BLOCK.h : 8, Math.min(s.qr ? H : 1e6, n))); });
     } }), hint ? h("small", {}, hint) : "");
   const where = s.id ? "from its section's top left" : "from the page's top left";
   return group(title,
@@ -2693,8 +2705,8 @@ function placeGroup(title = "Position and size", dragHint = ""): Node {
     ...(!free ? [h("p", { className: "cv-locknote" }, "Locked: unlock it (outline or toolbar) to change its width, height or place.")] : []),
     num("X (points)", "x", p.o.x, `Across, ${where}. Arrow keys move the selection 1 point (Shift: 8). Dragging snaps to the edges of other items (dotted lines); hold Alt or Cmd to drag freely.`),
     num("Y (points)", "y", p.rel ? p.o.y : H - p.o.y, `Down, ${where}.`),
-    ...(s.qr ? [] : [num("Width (points)", "w", p.o.w)]), // (the QR code section has the standard size)
-    ...(!s.qr && (!q || hasBox(q)) ? [num("Height (points)", "h", p.o.h && p.o.h > 0 ? p.o.h : q && q.kind !== "long" ? 10 : box?.h)] : []));
+    num("Width (points)", "w", p.o.w),
+    ...(!q || hasBox(q) ? [num("Height (points)", "h", p.o.h && p.o.h > 0 ? p.o.h : q && q.kind !== "long" ? 10 : box?.h)] : []));
 }
 
 /** Pointer down on bare page of a form placed by hand: a plain click selects nothing; a drag draws a rectangle and selects what it touches (Shift: adds to the selection). A card is picked
@@ -3741,10 +3753,12 @@ function textPanel(ti: number): Node[] {
   ];
 }
 function qrPanel(): Node[] {
-  const b = t().qrBlock!;
+  const b = t().qrBlock!, qb = qrFrame(b) ?? { ...QR_BLOCK, ...b };
+  const w = Math.round(qb.w * 2) / 2, hh = Math.round(qb.h * 2) / 2;
+  const sizeNote = w === QR_BLOCK.w && hh === QR_BLOCK.h ? `${w} × ${hh} points, the standard size` : `${w} × ${hh} points`;
   const hiddenBtns = (["save", "generate", "print"] as const).filter(k => t().qrButtons?.[k]?.hide);
   return [
-    headCard(glyph("QR code section"), "QR code section", `page ${b.page + 1} · ${QR_BLOCK.w} × ${QR_BLOCK.h} points, the standard size`),
+    headCard(glyph("QR code section"), "QR code section", `page ${qb.page + 1} · ${sizeNote}`),
     group("QR code section",
       h("p", { className: "cv-lead" }, "The QR code and its Save and Print button. Click the button inside to move, resize or style it. Delete the QR section and the form gets a QR code page of its own."),
       ...(hiddenBtns.length ? [h("div", { className: "cv-inline" }, ...hiddenBtns.map(k => h("button", { type: "button", className: "cv-small", onclick: () => patchBtnEdit({ kind: "qr", which: k }, 0, () => ({ hide: undefined })) }, `Show ${k === "save" ? "Save and Print" : k === "generate" ? "Generate QR Code" : "Print Form"}`)))] : []),

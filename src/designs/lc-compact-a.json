@@ -2306,7 +2306,7 @@
      ],
      "at": {
       "x": 6,
-      "y": 25.5,
+      "y": 24,
       "w": 261
      },
      "spots": [
@@ -2316,11 +2316,11 @@
       ],
       [
        0,
-       12
+       10.5
       ],
       [
-       42.09,
-       0
+       0,
+       23.5
       ]
      ]
     },
@@ -2339,9 +2339,9 @@
      ],
      "ask": "Drafts: Date",
      "at": {
-      "x": 77.93,
-      "y": 27,
-      "w": 57,
+      "x": 38,
+      "y": 48.5,
+      "w": 68,
       "lab": 3
      }
     },
@@ -2362,9 +2362,9 @@
      "max": 3,
      "ask": "Drafts: Term",
      "at": {
-      "x": 39.58,
-      "y": 39,
-      "w": 25,
+      "x": 38,
+      "y": 35.5,
+      "w": 23,
       "lab": 3
      }
     },
@@ -2384,9 +2384,9 @@
      ],
      "ask": "Drafts: days after",
      "at": {
-      "x": 106.32,
-      "y": 39,
-      "w": 157.68,
+      "x": 103,
+      "y": 35.5,
+      "w": 164,
       "lab": 3
      }
     },
@@ -2408,9 +2408,9 @@
       }
      ],
      "at": {
-      "x": 10,
-      "y": 63.5,
-      "w": 257
+      "x": 6,
+      "y": 66.5,
+      "w": 261
      },
      "spots": [
       [
@@ -2419,7 +2419,7 @@
       ],
       [
        0,
-       10
+       9
       ]
      ]
     }
@@ -4710,9 +4710,9 @@
    "text": "days after",
    "frame": {
     "page": 0,
-    "x": 367.58,
-    "y": 371.19,
-    "w": 38.74,
+    "x": 362,
+    "y": 373.89,
+    "w": 36,
     "h": 10.5,
     "size": 7
    }
@@ -4722,7 +4722,7 @@
    "frame": {
     "page": 0,
     "x": 302,
-    "y": 356.19,
+    "y": 349.89,
     "w": 40.68,
     "h": 10.5,
     "size": 7
@@ -5259,9 +5259,9 @@
    "kind": "rect",
    "frame": {
     "page": 1,
-    "x": 97.64,
+    "x": 24,
     "y": 492.49,
-    "w": 400,
+    "w": 547,
     "h": 445
    },
    "fill": "#f4f5f7",
@@ -5363,7 +5363,7 @@
    "kind": "rect",
    "frame": {
     "page": 1,
-    "x": 127.64,
+    "x": 127.5,
     "y": 406.49,
     "w": 340,
     "h": 340
@@ -5669,9 +5669,9 @@
  "quiet": true,
  "qrBlock": {
   "page": 1,
-  "x": 97.64,
+  "x": 24,
   "y": 492.49,
-  "w": 400,
+  "w": 547,
   "h": 445
  },
  "buttons": {
@@ -5687,70 +5687,142 @@
   }
  },
  "payloadKeys": [
+  { "key": "application_date", "from": ["Application_Date"] },
+  { "key": "mode_of_advising", "from": ["Mode_Of_Advising"] },
+  { "key": "applicant_name", "from": ["Applicant_Name"] },
+  { "key": "applicant_name_2", "from": ["Applicant_Name_2"] },
+  { "key": "applicant_name_3", "from": ["Applicant_Name_3"] },
+  { "key": "applicant_name_4", "from": ["Applicant_Name_4"] },
+  { "key": "Applicant_Address_1", "from": ["Applicant_Address_1"] },
+  { "key": "Applicant_Address_2", "from": ["Applicant_Address_2"] },
+  { "key": "Applicant_Address_3", "from": ["Applicant_Address_3"] },
+  { "key": "Applicant_Address_4", "from": ["Applicant_Address_4"] },
+  { "key": "applicant_postal_code", "from": ["Applicant_Postal_Code"] },
+  { "key": "applicant_town", "from": ["Applicant_Town"] },
+  { "key": "applicant_country", "from": ["Applicant_Country"] },
+  { "key": "contact_name", "from": ["Contact_Name"] },
+  { "key": "contact_tel", "from": ["Contact_Tel"] },
+  { "key": "contact_fax", "from": ["Contact_Fax"] },
+  { "key": "dc_no", "from": ["DC_No"] },
+  { "key": "bank_code", "from": ["Bank_Code"] },
+  { "key": "Advising_Bank_Name", "from": ["Advising_Bank_Name"] },
+  { "key": "Advising_Bank_Address_1", "from": ["Advising_Bank_Address_1"] },
+  { "key": "Advising_Bank_Address_2", "from": ["Advising_Bank_Address_2"] },
+  { "key": "Advising_Bank_Address_3", "from": ["Advising_Bank_Address_3"] },
+  { "key": "3rd_Party_Name", "from": ["Third_Party_Name"] },
+  { "key": "3rd_Party_Name_2", "from": ["Third_Party_Name_2"] },
+  { "key": "3rd_Party_Name_3", "from": ["Third_Party_Name_3"] },
+  { "key": "3rd_Party_Name_4", "from": ["Third_Party_Name_4"] },
+  { "key": "3rd_Party_Address_1", "from": ["Third_Party_Address_1"] },
+  { "key": "3rd_Party_Address_2", "from": ["Third_Party_Address_2"] },
+  { "key": "3rd_Party_Address_3", "from": ["Third_Party_Address_3"] },
+  { "key": "3rd_Party_Address_4", "from": ["Third_Party_Address_4"] },
+  { "key": "3rd_Party_Postal_Code", "from": ["Third_Party_Postal_Code"] },
+  { "key": "3rd_Party_Town", "from": ["Third_Party_Town"] },
+  { "key": "3rd_Party_Country", "from": ["Third_Party_Country"] },
+  { "key": "Beneficiary_Name", "from": ["Beneficiary_Name"] },
+  { "key": "Beneficiary_Name_2", "from": ["Beneficiary_Name_2"] },
+  { "key": "Beneficiary_Name_3", "from": ["Beneficiary_Name_3"] },
+  { "key": "Beneficiary_Name_4", "from": ["Beneficiary_Name_4"] },
+  { "key": "Beneficiary_Address_1", "from": ["Beneficiary_Address_1"] },
+  { "key": "Beneficiary_Address_2", "from": ["Beneficiary_Address_2"] },
+  { "key": "Beneficiary_Address_3", "from": ["Beneficiary_Address_3"] },
+  { "key": "Beneficiary_Address_4", "from": ["Beneficiary_Address_4"] },
+  { "key": "Beneficiary_Postal_Code", "from": ["Beneficiary_Postal_Code"] },
+  { "key": "Beneficiary_Town", "from": ["Beneficiary_Town"] },
+  { "key": "Beneficiary_Country", "from": ["Beneficiary_Country"] },
+  { "key": "Beneficiary_Contact", "from": ["Beneficiary_Contact"] },
+  { "key": "Beneficiary_Tel", "from": ["Beneficiary_Tel"] },
+  { "key": "Beneficiary_Fax", "from": ["Beneficiary_Fax"] },
+  { "key": "currency", "from": ["Currency"] },
+  { "key": "amount", "from": ["Amount"] },
+  { "key": "gst", "from": ["GST"] },
+  { "key": "tolerance", "from": ["Checkbox_Tolerance"] },
+  { "key": "Add_value", "from": ["Add_Value"] },
+  { "key": "Minus_Value", "from": ["Minus_Value"] },
+  { "key": "Price_Basis_Incoterm", "from": ["Price_Basis_Incoterms"] },
+  { "key": "price_basis_other", "from": ["Price_Basis_Other"] },
+  { "key": "Partial_Shipment", "from": ["Partial_Shipment"] },
+  { "key": "Transhipment", "from": ["Transhipment"] },
+  { "key": "Port_Of_Loading", "from": ["Port_Of_Loading"] },
+  { "key": "Port_Of_Loading_2", "from": ["Port_Of_Loading_2"] },
+  { "key": "Port_Of_Destination", "from": ["Port_Of_Destination"] },
+  { "key": "Port_Of_Destination_2", "from": ["Port_Of_Destination_2"] },
+  { "key": "Place_Of_Receipt", "from": ["Place_Of_Receipt"] },
+  { "key": "Place_Of_Receipt_2", "from": ["Place_Of_Receipt_2"] },
+  { "key": "Place_Of_Destination", "from": ["Place_Of_Destination"] },
+  { "key": "Place_Of_Destination_2", "from": ["Place_Of_Destination_2"] },
+  { "key": "Latest_Shipment_Date", "from": ["Latest_Shipment_Date"] },
+  { "key": "Expiry_Date", "from": ["Expiry_Date"] },
+  { "key": "Presentation_Period", "from": ["Presentation_Period"] },
+  { "key": "Checkbox_Back_To_Back", "from": ["Checkbox_Back_To_Back"] },
+  { "key": "master_dc_no", "from": ["Master_DC_No"] },
+  { "key": "master_dc_issued_by", "from": ["Master_DC_Issued_By"] },
+  { "key": "Checkbox_Drafts", "from": ["Checkbox_Drafts"] },
+  { "key": "Drafts_Percent", "from": ["Drafts_Percent"] },
+  { "key": "DC_Tenor", "from": ["DC_Tenor"] },
+  { "key": "DC_Tenor_Days", "from": ["DC_Tenor_Days"] },
+  { "key": "DC_Tenor_Days_after", "from": ["DC_Tenor_Days_After"] },
+  { "key": "DC_Tenor_Date", "from": ["DC_Tenor_Date"] },
+  { "key": "term_prepay", "from": ["Term_Prepay"] },
+  { "key": "Special_Paragraph_Bills_of_Lading", "from": ["Checkbox_Bill_Of_Lading"] },
+  { "key": "bl_made_out_to", "from": ["BL_Made_Out_To"] },
+  { "key": "bl_made_out_to_other", "from": ["BL_Made_Out_To_Other"] },
+  { "key": "bl_freight", "from": ["BL_Freight"] },
+  { "key": "bl_notify_party", "from": ["BL_Notify_Party"] },
+  { "key": "Special_Paragraph_Air_Waybill", "from": ["Checkbox_Air_Waybill"] },
+  { "key": "awb_freight", "from": ["AWB_Freight"] },
+  { "key": "awb_notify_party", "from": ["AWB_Notify_Party"] },
+  { "key": "Special_Paragraph_Delivery_Order", "from": ["Checkbox_Delivery_Order"] },
+  { "key": "do_originals", "from": ["DO_Originals"] },
+  { "key": "do_copies", "from": ["DO_Copies"] },
+  { "key": "do_countersigned_by", "from": ["DO_Countersigned_By"] },
+  { "key": "do_signature_verified", "from": ["DO_Signature_Verified"] },
+  { "key": "Special_Paragraph_Insurance_Policy", "from": ["Checkbox_Insurance_Policy"] },
+  { "key": "insurance_arrangement", "from": ["Insurance_Arrangement"] },
+  { "key": "insurance_cover_no", "from": ["Insurance_Cover_No"] },
+  { "key": "insurance_cover_with", "from": ["Insurance_Cover_With"] },
+  { "key": "Special_Paragraph_Beneficiary_Certificate", "from": ["Checkbox_Beneficiary_Certificate"] },
+  { "key": "bencert_days", "from": ["Beneficiary_Certificate_Days"] },
+  { "key": "Special_Paragraph_Commercial_Invoice", "from": ["Checkbox_Commercial_Invoice"] },
+  { "key": "invoice_copies", "from": ["Special_Paragraph_Commercial_Invoice_Copies"] },
+  { "key": "Special_Paragraph_Packing_List", "from": ["Checkbox_Packing_List"] },
+  { "key": "Special_Paragraph_Packing_List_Originals", "from": ["Special_Paragraph_Packing_List_Originals"] },
+  { "key": "Special_Paragraph_Packing_List_Copies", "from": ["Special_Paragraph_Packing_List_Copies"] },
+  { "key": "Special_Paragraph_Weight_Note", "from": ["Checkbox_Weight_Note"] },
+  { "key": "Special_Paragraph_Weight_Note_Originals", "from": ["Special_Paragraph_Weight_Note_Originals"] },
+  { "key": "Special_Paragraph_Weight_Note_Copies", "from": ["Special_Paragraph_Weight_Note_Copies"] },
+  { "key": "Special_Paragraph_Certificate_of_Origin", "from": ["Checkbox_Certificate_Of_Origin"] },
+  { "key": "Special_Paragraph_Certificate_of_Origin_Originals", "from": ["Special_Paragraph_Certificate_Of_Origin_Originals"] },
+  { "key": "Special_Paragraph_Certificate_of_Origin_Copies", "from": ["Special_Paragraph_Certificate_Of_Origin_Copies"] },
+  { "key": "Special_Paragraph_Other_Documents", "from": ["Checkbox_Other_Documents"] },
+  { "key": "doc_other", "from": ["Checkbox_Other_Documents"] },
+  { "key": "other_documents_1", "from": ["Other_Documents_1"] },
+  { "key": "other_documents_2", "from": ["Other_Documents_2"] },
+  { "key": "Goods_Description", "from": ["Goods_Description"] },
+  { "key": "Special_Instructions", "from": ["Special_Instructions"] },
+  { "key": "bank_charges", "from": ["Checkbox_All_Bank_Charges_Outside_Issuing"] },
+  { "key": "Checkbox_All_Bank_Charges_Outside_Issuing", "from": ["Checkbox_All_Bank_Charges_Outside_Issuing"] },
+  { "key": "All_Bank_Charges_Outside_Issuing", "from": ["All_Bank_Charges_Outside_Issuing"] },
+  { "key": "Confirmation_Required", "from": ["Checkbox_Confirmation_Required"] },
+  { "key": "confirmation_charges", "from": ["Confirmation_Charges"] },
+  { "key": "post_shipment_financing", "from": ["Checkbox_Post_Shipment_Financing"] },
+  { "key": "financing_type", "from": ["Financing_Type"] },
+  { "key": "financing_currency", "from": ["Financing_Currency"] },
+  { "key": "forward_contract_no", "from": ["Forward_Contract_No"] },
+  { "key": "advance_payment", "from": ["Checkbox_Advance_Payment"] },
+  { "key": "advance_payment_account", "from": ["Advance_Payment_Account"] },
+  { "key": "debit_issuance_charges", "from": ["Checkbox_Debit_Issuance_Charges"] },
+  { "key": "issuance_charges_account", "from": ["Issuance_Charges_Account"] },
+  { "key": "authorised_person", "from": ["Authorised_Person"] },
   {
-   "key": "3rd_Party_Name",
    "from": [
-    "Third_Party_Name"
-   ]
-  },
-  {
-   "key": "3rd_Party_Name_2",
-   "from": [
-    "Third_Party_Name_2"
-   ]
-  },
-  {
-   "key": "3rd_Party_Name_3",
-   "from": [
-    "Third_Party_Name_3"
-   ]
-  },
-  {
-   "key": "3rd_Party_Name_4",
-   "from": [
-    "Third_Party_Name_4"
-   ]
-  },
-  {
-   "key": "3rd_Party_Address_1",
-   "from": [
-    "Third_Party_Address_1"
-   ]
-  },
-  {
-   "key": "3rd_Party_Address_2",
-   "from": [
-    "Third_Party_Address_2"
-   ]
-  },
-  {
-   "key": "3rd_Party_Address_3",
-   "from": [
-    "Third_Party_Address_3"
-   ]
-  },
-  {
-   "key": "3rd_Party_Address_4",
-   "from": [
-    "Third_Party_Address_4"
-   ]
-  },
-  {
-   "key": "3rd_Party_Postal_Code",
-   "from": [
-    "Third_Party_Postal_Code"
-   ]
-  },
-  {
-   "key": "3rd_Party_Town",
-   "from": [
-    "Third_Party_Town"
-   ]
-  },
-  {
-   "key": "3rd_Party_Country",
-   "from": [
-    "Third_Party_Country"
+    "Checkbox_Beneficiary_Certificate_Faxed",
+    "Checkbox_Beneficiary_Certificate_Mailed",
+    "Checkbox_Beneficiary_Certificate_Couriered",
+    "Special_Paragraph_Commercial_Invoice_Originals",
+    "Special_Paragraph_Certificate_Of_Origin_Country",
+    "HS_Code"
    ]
   }
  ],

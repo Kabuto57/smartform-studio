@@ -102,10 +102,14 @@ export interface Laid {
 const clamp = (v: unknown, lo: number, hi: number, d: number) => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
 /** A page number or count from a form file: not a number -> 0, never more than MAX_PAGES. */
 const MAX_PAGES = 49, pageNo = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? Math.min(MAX_PAGES, Math.max(0, Math.floor(n))) : 0);
-/** The one size of a QR code section, for every form: the code is QR_SIDE points square (big, so it scans from paper); the block holds its heading, note, button and a margin. */
+/** The minimum / default size of a QR code section: the code is QR_SIDE points square (big, so it scans from paper); the block holds its heading, note, button and a margin. */
 export const QR_SIDE = 340, QR_BLOCK = { w: 400, h: 445 };
-/** A form's qrBlock at the standard size (its top left kept), kept on the page, or undefined when its page, x or y is not a finite number. */
-export const qrFrame = (b?: Frame): Frame | undefined => (b && [b.page, b.x, b.y].every(n => typeof n === "number" && Number.isFinite(n)) ? { page: pageNo(b.page), x: Math.max(0, Math.min(W - QR_BLOCK.w, b.x)), y: Math.max(QR_BLOCK.h, Math.min(H, b.y)), ...QR_BLOCK } : undefined); // (kept on the page)
+/** A form's qrBlock (respecting custom w/h clamped to [QR_BLOCK.w, W] x [QR_BLOCK.h, H], defaulting to QR_BLOCK), kept on the page, or undefined when its page, x or y is not a finite number. */
+export const qrFrame = (b?: Frame): Frame | undefined => {
+  if (!b || ![b.page, b.x, b.y].every(n => typeof n === "number" && Number.isFinite(n))) return undefined;
+  const w = clamp(b.w, QR_BLOCK.w, W, QR_BLOCK.w), h = clamp(b.h, QR_BLOCK.h, H, QR_BLOCK.h);
+  return { page: pageNo(b.page), x: Math.max(0, Math.min(W - w, b.x)), y: Math.max(h, Math.min(H, b.y)), w, h };
+};
 const sizeOk = (pw: unknown, ph: unknown) => typeof pw === "number" && typeof ph === "number" && pw > 0 && ph > 0 && Number.isFinite(pw) && Number.isFinite(ph);
 
 // ---- 3. The compact design (compact-design-spec.md, rules 1-16). Everything below is measured with Helvetica metrics.
