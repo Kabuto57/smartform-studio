@@ -7,15 +7,18 @@
 //   src/canvas/canvas.ts               THE CANVAS (studio, Design step, for every form drawn in the smart-form layout)
 
 import {
-  PAD, H, W, SOFT_INK, headerButtons, PAGE_ROOM, BAND, COLUMN_GAP, M, TEXT, HEADER_SIZE, headerSizes, isFixed, layout, noteLead, ruleY,
+  ACCENT, PAD, H, W, WHITE, SOFT_INK, headerButtons, hexRGB, PAGE_ROOM, BAND, COLUMN_GAP, M, TEXT, HEADER_SIZE, headerSizes, isFixed, layout, noteLead, noteLines, ruleY, tooRed,
   titleDrop, titleLead, safe, QR_BLOCK, qrFrame, width, wrap, STYLE_DEFAULT, STYLE_RANGE, styleOf, readShape, SHAPE_MAX, SHAPE_SIZE, SHAPE_SW, type Box, type Laid, type RGB, type Widget,
 } from "./layout";
 import {
   BUTTONS, DATE_OPS, KINDS, TODAY, hasOptions, locate, allFields, rulesOf, dependents, wouldCycle, uniqueId, moveField, renameField, removeField, uniqueBlockId, removeBlock,
-  cloneFields, cloneSections, pruneRepeat, lineRun, joinWith, joinBoxes, setLineCount, lineLoss, leadOf, validLines, LINES_MAX, boxGroup, outsideLines, followerIds, type Field, type Block, type Rule, type Section, type AttachRow, type Template, type ButtonName, type Check, type DateOp,
+  cloneFields, cloneSections, pruneRepeat, lineRun, joinWith, joinBoxes, setLineCount, lineLoss, leadOf, validLines, LINES_MAX, boxGroup, outsideLines, followerIds, type ButtonEdit, type Field, type Block, type Rule, type Section, type AttachRow, type Template, type ButtonName, type Check, type DateOp,
   type HeaderSizes, type Repeat, type Spot, type Kind, type PageShape, type ShapeKind, type Values,
 } from "./model";
-import { imageUrl, putImage, bankLogo, storeStatus, LISTS, CAPTION_MAX, cleanButtons, cleanRule, cleanSizes, readStyle } from "./storage";
+import { imageUrl, putImage, bankLogo, storeStatus, LISTS, CAPTION_MAX, cleanButtons, cleanButtonEdits, cleanQrButtons, cleanRule, cleanSizes, readStyle } from "./storage";
+import {
+  computeFixedResize, computeFlowingWestResize, isCompactBox, moveOptionSpot, optionRects, reorderFieldOption, resolveQrButtons, shouldShowLabelSplitHandle, type OptionRect,
+} from "./editor-math";
 import { groupOf, ROW_STEP } from "./repeat";
 import { attachable, attachOf, readAttach } from "./attach";
 import { convertToFreeform, whyNotConvert, autoTidy } from "./convert";
@@ -221,8 +224,8 @@ function widget(w: Widget, type: string, value: unknown, on: boolean, multiline?
     ? `<line x1="${n(x)}" y1="${Y(y + bw / 2)}" x2="${n(x + ww)}" y2="${Y(y + bw / 2)}"${stroke}/>` // a line to write on: only the bottom edge
     : `<rect x="${n(x)}" y="${Y(y + hh)}" width="${n(ww)}" height="${n(hh)}"${w.r ? ` rx="${n(w.r)}"` : ""} fill="${fill}"${stroke}/>`;
   if (type === "check" && on) s += `<path d="M${n(x + ww * 0.2)} ${Y(y + hh * 0.5)}l${n(ww * 0.22)} ${n(hh * 0.25)} ${n(ww * 0.38)} ${n(-hh * 0.55)}" fill="none" stroke="#000" stroke-width="1.2"/>`;
-  if (w.caption && w.ink) s = `<text x="${n(x + ww / 2)}" y="${Y(y + (hh - size * 0.72) / 2)}" font-size="${n(size)}" fill="${col(w.ink)}" text-anchor="middle">${esc(w.caption)}</text>`; // a small soft button: its rounded background is a page shape
-  else if (w.caption) s = `<rect x="${n(x)}" y="${Y(y + hh)}" width="${n(ww)}" height="${n(hh)}" fill="#000"/><text x="${n(x + ww / 2)}" y="${Y(y + (hh - 8 * 0.72) / 2)}" font-size="8" fill="#fff" text-anchor="middle">${esc(w.caption)}</text>`;
+  if (w.caption && w.bg === null) s = `<text x="${n(x + ww / 2)}" y="${Y(y + (hh - size * 0.72) / 2)}" font-size="${n(size)}" fill="${col(w.ink ?? SOFT_INK)}" text-anchor="middle">${esc(w.caption)}</text>`; // a small/rounded button: its rounded background is a page shape
+  else if (w.caption) s = `<rect x="${n(x)}" y="${Y(y + hh)}" width="${n(ww)}" height="${n(hh)}"${w.r ? ` rx="${n(w.r)}"` : ""} fill="${w.bg ? col(w.bg) : "#000"}"${w.border && bw ? ` stroke="${col(w.border)}" stroke-width="${bw}"` : ""}/><text x="${n(x + ww / 2)}" y="${Y(y + (hh - size * 0.72) / 2)}" font-size="${n(size)}" fill="${w.ink ? col(w.ink) : "#fff"}" text-anchor="middle">${esc(w.caption)}</text>`;
   if (typeof value === "string" && value && (type === "text" || type === "choice")) {
     const lines = multiline ? value.split("\n") : [value];
     s += lines.map((l, i) => `<text x="${n(x + 2)}" y="${Y(multiline ? y + hh - 2 - size - i * size * 1.2 : y + (hh - size * 0.72) / 2)}" font-size="${n(size)}">${esc(l)}</text>`).join("");
@@ -260,8 +263,20 @@ export function pagesSvg(laid: Laid, boxes = true): string[] {
         body += widget(w, f.type, f.shown ?? f.value, on, f.multiline, f.size) + (f.type === "choice" && !w.hidden && !((w.flags ?? 0) & 2) ? arrowSvg(w) : "");
       }
     for (const s of shapes) if (s.t === "text" && s.hint) body += `<text x="${n(s.x)}" y="${Y(s.y)}" font-size="${n(s.size)}" fill="${col(s.color)}">${esc(s.s)}</text>`; // the pale words of an empty "please specify" box
-    if (boxes && laid.qr.single && p === laid.qr.page) body += widget({ page: p, rect: [laid.qr.button[0], laid.qr.button[1], laid.qr.button[0] + 300, laid.qr.button[1] + 22], caption: "Save and Print" }, "button", "", false); // a copied form's one QR button (a widget in the PDF)
-    for (const b of buttons.filter(b => b.page === p)) body += widget({ page: p, rect: [b.x, b.y, b.x + b.w, b.y + b.h], caption: b.caption, ...(b.size && { ink: SOFT_INK }) }, "button", "", false, undefined, b.size);
+    if (boxes) for (const rb of resolveQrButtons(laid.qr, laid.qrButtons)) if (!rb.hidden && p === rb.page) {
+      body += widget({ page: p, rect: [rb.x, rb.y, rb.x + rb.w, rb.y + rb.h], caption: rb.caption, bg: rb.bg, border: rb.border, bw: rb.bw, ...(rb.ink && { ink: rb.ink }), ...(rb.r !== undefined && { r: rb.r }) }, "button", "", false, undefined, rb.size);
+    }
+    for (const b of buttons.filter(b => b.page === p)) {
+      const bb = b as typeof b & { bg?: string; border?: string; color?: string; r?: number };
+      const hasSoft = !!bb.size || (bb.r !== undefined && bb.r > 0);
+      const bg = bb.bg ? hexRGB(bb.bg) : undefined, border = bb.border ? hexRGB(bb.border) : undefined, ink = bb.color ? hexRGB(bb.color) : undefined;
+      body += widget({
+        page: p, rect: [bb.x, bb.y, bb.x + bb.w, bb.y + bb.h], caption: bb.caption,
+        ...(hasSoft
+          ? { bg: null, ink: ink ?? (bb.size ? SOFT_INK : WHITE) }
+          : { bg: bg ?? ACCENT, border: border ?? bg ?? ACCENT, bw: border ? 0.75 : 0, ...(ink && { ink }), ...(bb.r !== undefined && { r: bb.r }) }),
+      }, "button", "", false, undefined, bb.size ?? 8);
+    }
     return `<svg class="cv-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" font-family="Arial, Helvetica, 'Noto Sans SC', 'Noto Sans TC', 'Microsoft YaHei', 'Microsoft JhengHei', 'PingFang SC', 'PingFang TC', sans-serif" role="img" aria-label="Page ${p + 1}">${body}</svg>`;
   });
 }
@@ -338,7 +353,8 @@ export interface CanvasHost {
   notify?(message: string, error?: boolean): void;
 }
 
-type Sel = { si: number; id?: string; block?: string; logo?: boolean; text?: number; shape?: string; qr?: true } | undefined; // shape: a page item (Template.shapes), by its id (si is 0 and unused); // a section (si), a question (id), a design block (block: its id, in section si), the header logo, or a fixed copy's printed words (text: its index in Template.texts; si is 0 and unused)
+type BtnTarget = { kind: "qr"; which: "save" | "generate" | "print" } | { kind: "sec"; name: ButtonName };
+type Sel = { si: number; id?: string; block?: string; logo?: boolean; text?: number; shape?: string; qr?: true; btn?: BtnTarget } | undefined; // shape: a page item (Template.shapes), by its id (si is 0 and unused); // a section (si), a question (id), a design block (block: its id, in section si), the header logo, a fixed copy's printed words (text: its index in Template.texts; si is 0 and unused), or a QR/section action button
 type Drop = { si: number; qi: number; page: number; x: number; y: number; h: number; vertical: boolean; free?: { w: number; h: number }; at?: { x: number; y: number; w: number; h?: number } } | undefined; // free: a new question dropped on bare page (a form placed by hand): it gets a section of its own, this size, top-left at x, y+h; at: (a form placed by hand) a new question dropped inside section si: its `at`, top-left at the pointer
 type Dragged = { kind: "field"; id: string } | { kind: "new"; make: () => Field | Section } | { kind: "section"; si: number } | { kind: "text"; ti: number } | { kind: "button" } | { kind: "block"; make: () => Block } | { kind: "shape"; id: string } | { kind: "newshape"; make: () => PageShape } | { kind: "qr" } | { kind: "newqr" } | { kind: "newblock"; make: (at: blk.Pt) => blk.Made };
 
@@ -354,10 +370,15 @@ let part: "label" | "box" | undefined; // a part of the selected question is sel
 let more: NonNullable<Sel>[] = [], moreFor: Sel; // a group selection (Shift+click, marquee; forms placed by hand): `sel` is the first member, `more` the rest. They count only while `sel` is the very object `moreFor` was set with, so any code that picks something else drops them
 const extra = () => (sel && moreFor === sel ? more : []);
 const members = (): NonNullable<Sel>[] => (sel ? [sel, ...extra()] : []);
-const selKey = (s: NonNullable<Sel>) => (s.shape ? `p:${s.shape}` : s.qr ? "qr" : s.text !== undefined ? `t:${s.text}` : s.block ? `b:${s.block}` : s.logo ? "logo" : s.id ? `q:${s.id}` : `s:${s.si}`);
-const isCard = (s: NonNullable<Sel>) => !s.id && !s.shape && !s.qr && s.text === undefined && !s.block && !s.logo;
+const selKey = (s: NonNullable<Sel>) => (s.btn ? (s.btn.kind === "qr" ? `qb:${s.btn.which}` : `sb:${s.si}:${s.btn.name}`) : s.shape ? `p:${s.shape}` : s.qr ? "qr" : s.text !== undefined ? `t:${s.text}` : s.block ? `b:${s.block}` : s.logo ? "logo" : s.id ? `q:${s.id}` : `s:${s.si}`);
+const isCard = (s: NonNullable<Sel>) => !s.id && !s.shape && !s.qr && s.text === undefined && !s.block && !s.logo && !s.btn;
 /** Does this member still exist (after an undo)? A question comes back with its section's current number. */
 function alive(s: NonNullable<Sel>): NonNullable<Sel> | undefined {
+  if (s.btn) {
+    const b0 = s.btn;
+    if (b0.kind === "qr") return laid && resolveQrButtons(laid.qr, t().qrButtons).some(b => b.which === b0.which) ? s : undefined;
+    return t().sections[s.si]?.buttons?.includes(b0.name) ? s : undefined;
+  }
   if (s.shape) return shapeOf(s.shape) ? s : undefined;
   if (s.qr) return t().qrBlock ? s : undefined;
   if (s.text !== undefined) return t().texts?.[s.text] ? s : undefined;
@@ -858,6 +879,10 @@ export function render(keepPanel = false) {
   if (sel?.shape && !shapeOf(sel.shape)) sel = undefined; // a page item that is gone (undone, or deleted)
   if (sel?.text !== undefined && !t().texts?.[sel.text]) sel = undefined; // words that are gone (undone, or deleted)
   if (sel?.qr && !t().qrBlock) sel = undefined; // a QR code section that is gone (undone, or deleted)
+  if (sel?.btn) {
+    if (sel.btn.kind === "sec" && !t().sections[sel.si]?.buttons?.includes(sel.btn.name)) sel = t().sections[sel.si] ? { si: sel.si } : undefined;
+    if (sel?.btn?.kind === "qr" && !t().qrBlock && isFixed(t())) sel = undefined;
+  }
   if (extra().length) more = more.flatMap(m => alive(m) ?? []);
   laid = layout(t(), answersShown);
   const issues = review(t(), laid);
@@ -1199,7 +1224,7 @@ function toast(msg: string) {
 }
 /** Pasting a section adds a section, which Base and a country cannot hold; one question is held (it is added with its whole definition). */
 const pasteWhy = () => !clip ? "Nothing copied yet." : clip.kind === "section" && off("section-new") ? whyNot() : undefined;
-const dupWhy = (s: NonNullable<Sel>) => (!s.id && !s.block && !s.logo && !s.shape && s.text === undefined && !s.qr && off("section-new") ? whyNot() : undefined);
+const dupWhy = (s: NonNullable<Sel>) => (!s.id && !s.block && !s.logo && !s.shape && s.text === undefined && !s.qr && !s.btn && off("section-new") ? whyNot() : undefined);
 function copySel() {
   if (!sel) return toast("Select a question or a section to copy.");
   if (extra().length) return toast("Copy works on one item at a time: select one.");
@@ -1325,7 +1350,9 @@ function itemsFor(s: NonNullable<Sel>): MenuItem[] {
     { label: shapeOf(s.shape)?.hidden ? "Show" : "Hide", run: () => shapeSet(s.shape!, { hidden: shapeOf(s.shape!)?.hidden ? undefined : true }) },
     { label: "Delete", kbd: "Del", danger: true, run: deleteSelection },
   ];
-  if (s.qr || s.text !== undefined) return [{ label: "Delete", danger: true, kbd: "Del", run: deleteSelection }];
+  if (s.btn) return [{ label: s.btn.kind === "qr" ? "Hide button" : "Remove button", danger: true, kbd: "Del", run: deleteSelection }];
+  if (s.qr) return [{ label: "Delete", danger: true, kbd: "Del", run: deleteSelection }];
+  if (s.text !== undefined) return [{ label: "Duplicate", kbd: `${MOD}D`, run: duplicate }, { label: "Delete", danger: true, kbd: "Del", run: deleteSelection }];
   if (s.logo) return [{ label: "Replace logo", run: () => chooseImages(false, files => void setLogo(files[0])) }, { label: "Remove logo", danger: true, kbd: "Del", run: deleteSelection }];
   if (s.block) return [
     { label: "Copy", kbd: `${MOD}C`, run: copySel },
@@ -1552,10 +1579,11 @@ function drawPages() {
       band.onpointerdown = e => startDrag(e, band, { kind: "section", si: s.si }, t().sections[s.si].title, () => select({ si: s.si }));
       if (isFixed(t())) ov.append(box); else ov.append(box, band); // (placed by hand: the section is dragged by its own box, and a band would cover the questions at its top)
     }
-    for (const x of laid!.texts.filter(x => x.page === p)) { // a fixed copy's printed words: click selects (and edits in the panel), drag moves
+    for (const x of laid!.texts.filter(x => x.page === p)) { // a fixed copy's printed words: click selects (and edits in the panel), drag moves, double-click edits in place
       const box = hit("cv-sec cv-text", x.x, x.y, x.w, x.h, { "data-ti": String(x.ti), "aria-label": `Printed text ${x.ti + 1}` });
       if (locked.has(`t:${x.ti}`)) box.classList.add("locked");
       box.onpointerdown = e => { if (e.target === box) { e.stopPropagation(); startDrag(e, box, { kind: "text", ti: x.ti }, "Printed text", () => select({ si: 0, text: x.ti })); } };
+      box.ondblclick = e => { e.stopPropagation(); editTextItem(x.ti); };
       ov.append(box);
     }
     if (laid!.qrBox?.page === p) { // the QR code section: click selects, drag moves; it has no handles (its size is the standard one)
@@ -1575,6 +1603,7 @@ function drawPages() {
     for (const q of laid!.questions.filter(q => q.page === p)) {
       const f = locate(t(), q.id)?.field;
       const box = hit("cv-q", q.x - 2, q.y - 1, q.w + 4, q.h + 2, { "data-id": q.id, "aria-label": `${num(q.id)} ${f?.label ?? ""}` });
+      if (isFixed(t()) && f && (f.kind === "radio" || f.kind === "checks")) box.classList.add("is-group");
       if (f && rulesOf(f).length) box.classList.add("cond");
       if (f?.optionsBy) { const by = f.optionsBy, n = Object.keys(by.lists).length; box.append(h("span", { className: "cv-cpill", "aria-hidden": "true" }, `depends on ${locate(t(), by.field)?.field.label.trim() || by.field} · ${n} list${n === 1 ? "" : "s"}`)); }
       const rg = f ? groupOf(t(), f.id) : undefined;
@@ -1591,7 +1620,7 @@ function drawPages() {
       if (locked.has(qLock(q.id))) box.classList.add("locked");
       if (f) { // its two parts: the wording and the answer box (inert until the question is selected, or Alt is held)
         const { lb, box: bx } = partRects(q, f);
-        for (const [kind, r] of [["label", lb], ["box", bx]] as const) {
+        for (const [kind, r] of [["label", f.label.trim() ? lb : undefined], ["box", bx]] as const) {
           if (!r) continue;
           const el = h("i", { className: "cv-part", "data-part": kind, "aria-label": kind === "label" ? "The wording: click to edit it" : "The answer box: click to select it, then drag its edges" });
           Object.assign(el.style, { left: pct(r.x - (q.x - 2), q.w + 4), top: pct(q.y + q.h + 1 - (r.y + r.h), q.h + 2), width: pct(r.w, q.w + 4), height: pct(r.h, q.h + 2) });
@@ -1644,13 +1673,21 @@ function drawPages() {
       }
       ov.append(box);
     }
-    for (const f of laid!.fields.filter(f => f.type === "button" && f.name.startsWith("__s"))) // a section's buttons
-      for (const w of f.widgets.filter(w => w.page === p)) {
-        const si = parseInt(f.name.slice(3), 10) - 1, [x1, y1, x2, y2] = w.rect;
-        const b = hit("cv-btn", x1, y1, x2 - x1, y2 - y1, { title: `${w.caption}: a button of section ${si + 1}. Click to change the section's buttons.` });
-        b.onpointerdown = e => { e.stopPropagation(); select({ si }); requestAnimationFrame(() => { const g = document.getElementById("cvButtons") as HTMLDetailsElement | null; if (g) g.open = true; g?.scrollIntoView({ block: "center" }); }); };
+    for (const f of laid!.fields.filter(f => f.type === "button" && f.name.startsWith("__s"))) { // a section's buttons: click selects, drag moves
+      const rest = f.name.slice(3), under = rest.indexOf("_"), si = parseInt(rest.slice(0, under), 10) - 1;
+      const name = rest.slice(under + 1).replace(/_/g, "-") as ButtonName;
+      for (const w of f.widgets.filter(w => w.page === p && !((w.flags ?? 0) & 2))) {
+        const bw = w.border ? w.bw ?? 0 : 0, [x1, y1, x2, y2] = w.rect;
+        const b = hit("cv-btn", x1 + bw / 2, y1 + bw / 2, x2 - x1 - bw, y2 - y1 - bw, { "data-btn": `sec:${si}:${name}`, title: `${w.caption}: section ${si + 1} button. Click to select, drag to move.` });
+        b.onpointerdown = e => { e.stopPropagation(); dragButton(e, b, { kind: "sec", name }, si, () => select({ si, btn: { kind: "sec", name } })); };
         ov.append(b);
       }
+    }
+    for (const rb of resolveQrButtons(laid!.qr, laid!.qrButtons).filter(rb => !rb.hidden && rb.page === p)) {
+      const b = hit("cv-btn", rb.x, rb.y, rb.w, rb.h, { "data-btn": `qr:${rb.which}`, title: `${rb.caption}. Click to select, drag to move.` });
+      b.onpointerdown = e => { e.stopPropagation(); dragButton(e, b, { kind: "qr", which: rb.which }, 0, () => select({ si: 0, btn: { kind: "qr", which: rb.which } })); };
+      ov.append(b);
+    }
     if (p >= laid!.lastQuestionPage + 1) page.classList.add("cv-qr");
     page.append(ov);
     return page;
@@ -1705,7 +1742,11 @@ function moveRects(p: number) {
   return out;
 }
 /** Where a header part sits with no edit (PDF points), so a drag turns into the move from there. */
-const homeOf = (part: "check" | "reset" | "rule") => (part === "rule" ? { x: 0, y: H - 29 } : headerButtons(1, undefined, laid?.headerShift).find(b => b.which === part)!);
+const homeOf = (part: "check" | "reset" | "rule") => {
+  if (part === "rule") return { x: 0, y: H - 29, w: W - 2 * M, h: 6 };
+  const bs = t().buttons, zero = (b?: ButtonEdit) => (b ? { ...b, dx: 0, dy: 0 } : undefined);
+  return headerButtons(1, { check: zero(bs?.check), reset: zero(bs?.reset) }, laid?.headerShift).find(b => b.which === part)!;
+};
 /** Sets a button's edit (a patch: caption "", dx 0, dy 0 or hide false put it back), through the cleaner so a clean form stays clean. One undo step. */
 function setButton(which: "check" | "reset", patch: Record<string, unknown>) {
   edit(f => { const b = cleanButtons({ ...f.buttons, [which]: { ...f.buttons?.[which], ...patch } }); if (b) f.buttons = b; else delete f.buttons; });
@@ -1729,7 +1770,8 @@ const resetHeader = () => edit(f => { delete f.buttons; delete f.rule; });
 function moveHead(part: "check" | "reset" | "rule", x: number, y: number) {
   const home = homeOf(part);
   if (part === "rule") return setRule({ dy: Math.round(Math.min(H - 4, Math.max(4, y)) - home.y) });
-  setButton(part, { dx: Math.round(Math.min(W - 64, Math.max(0, x)) - home.x), dy: Math.round(Math.min(H - 13, Math.max(0, y)) - home.y) });
+  const r = moveRects(0).find(b => b.part === part) ?? home;
+  setButton(part, { dx: Math.round(Math.min(W - r.w, Math.max(0, x)) - home.x), dy: Math.round(Math.min(H - r.h, Math.max(0, y)) - home.y) });
 }
 /** Dragging a button or the rule: the box follows the pointer, and the move is made when it is let go (Esc drops it). A click that did not move changes nothing. */
 function dragHead(e: PointerEvent, box: HTMLElement, part: "check" | "reset" | "rule") {
@@ -1837,7 +1879,8 @@ function paintSelection() {
   if (!sel?.id) part = undefined;
   if (headSel) document.querySelectorAll(`.cv-head[data-part="${headSel}"]`).forEach(el => el.classList.add("sel"));
   for (const m of members()) {
-    if (m.block) document.querySelectorAll(`.cv-blk[data-id="${CSS.escape(m.block)}"]`).forEach(el => el.classList.add("sel"));
+    if (m.btn) { const k = m.btn.kind === "qr" ? `qr:${m.btn.which}` : `sec:${m.si}:${m.btn.name}`; document.querySelectorAll(`.cv-btn[data-btn="${CSS.escape(k)}"]`).forEach(el => el.classList.add("sel")); }
+    else if (m.block) document.querySelectorAll(`.cv-blk[data-id="${CSS.escape(m.block)}"]`).forEach(el => el.classList.add("sel"));
     else if (m.logo) document.querySelectorAll(".cv-logo").forEach(el => el.classList.add("sel"));
     else if (m.shape) document.querySelectorAll(`.cv-shp[data-shape="${CSS.escape(m.shape)}"]`).forEach(el => el.classList.add("sel"));
     else if (m.qr) document.querySelectorAll(".cv-qr").forEach(el => el.classList.add("sel"));
@@ -1982,7 +2025,18 @@ function drawArrows(links: Set<string>, ifChip: Map<string, DOMRect>) {
 
 // ---- the selection's handles and toolbar
 /** The box (PDF points) of a selected item, on the first page it is on. */
-const boxOf = (s: NonNullable<Sel>): Box | undefined => s.shape ? laid?.deco.find(x => x.id === s.shape) : s.block ? laid?.blocks.find(b => b.id === s.block) : s.logo ? laid?.logo : s.qr ? laid?.qrBox : s.text !== undefined ? laid?.texts.find(x => x.ti === s.text) : s.id ? laid?.questions.find(q => q.id === s.id) : laid?.sections.find(x => x.si === s.si);
+function buttonBox(btn: BtnTarget, si: number): Box | undefined {
+  if (!laid) return undefined;
+  if (btn.kind === "qr") {
+    const rb = resolveQrButtons(laid.qr, laid.qrButtons).find(b => b.which === btn.which && !b.hidden);
+    return rb ? { page: rb.page, x: rb.x, y: rb.y, w: rb.w, h: rb.h } : undefined;
+  }
+  const f = laid.fields.find(x => x.name === `__s${si + 1}_${btn.name.replace(/-/g, "_")}`), w = f?.widgets[0];
+  if (!w) return undefined;
+  const bw = w.border ? w.bw ?? 0 : 0;
+  return { page: w.page, x: w.rect[0] + bw / 2, y: w.rect[1] + bw / 2, w: w.rect[2] - w.rect[0] - bw, h: w.rect[3] - w.rect[1] - bw };
+}
+const boxOf = (s: NonNullable<Sel>): Box | undefined => s.btn ? buttonBox(s.btn, s.si) : s.shape ? laid?.deco.find(x => x.id === s.shape) : s.block ? laid?.blocks.find(b => b.id === s.block) : s.logo ? laid?.logo : s.qr ? laid?.qrBox : s.text !== undefined ? laid?.texts.find(x => x.ti === s.text) : s.id ? laid?.questions.find(q => q.id === s.id) : laid?.sections.find(x => x.si === s.si);
 /** The page overlay and box (PDF points) of the selection, on the first page it is on. */
 function selectionBox() {
   if (!laid || !sel) return undefined;
@@ -2041,6 +2095,7 @@ const heightSay = (min: number | undefined) => (min ? `Minimum height ${min} poi
 /** What the selection is now, as numbers in plain words. */
 function statText(): string {
   if (!sel || sel.text !== undefined || sel.shape) return "";
+  if (sel.btn) { const b = buttonBox(sel.btn, sel.si); return b ? `${Math.round(b.w)} × ${Math.round(b.h)} pt` : ""; }
   if (sel.qr) return "QR code section";
   const s = t().sections[sel.si];
   if (!sel.id) return `${sectionWidthSay(s.width, s.span)} · ${heightSay(s.min_height)}`;
@@ -2051,33 +2106,58 @@ function statText(): string {
 }
 
 function drawHandles() {
-  document.querySelectorAll(".cv-handle, .cv-float, .cv-quick").forEach(el => el.remove());
+  document.querySelectorAll(".cv-handle, .cv-float, .cv-quick, .cv-opt").forEach(el => el.remove());
   const dock = document.getElementById("cvSelBar")!;
   const over = dock.parentElement!;
   dock.replaceChildren();
   document.getElementById("cvStat")!.textContent = "";
   over.hidden = true;
+  if (picking || preview) return;
+  if (!sel && (headSel === "check" || headSel === "reset") && !off("form-header")) {
+    const r = moveRects(0).find(x => x.part === headSel);
+    const ov = r && document.querySelector<HTMLElement>('.cv-page[data-page="0"] .cv-ov');
+    if (r && ov) {
+      const compact = isCompactBox(r) ? " compact" : "", mx = r.x + r.w / 2, my = r.y + r.h / 2, rt = r.x + r.w, top = r.y + r.h;
+      const addH = (edge: Edge, x: number, y: number, say: string) => { const el = hit(`cv-handle ${edge}${compact}`, x, y, 0, 0, { title: say, "aria-label": say }); el.onpointerdown = e => resizeHead(e, el, headSel as "check" | "reset", edge); ov.append(el); };
+      addH("w", r.x, my, "Drag the left edge to set width"); addH("e", rt, my, "Drag the right edge to set width");
+      addH("n", mx, top, "Drag the top edge to set height"); addH("s", mx, r.y, "Drag the bottom edge to set height");
+      addH("nw", r.x, top, "Drag corner to resize"); addH("ne", rt, top, "Drag corner to resize");
+      addH("sw", r.x, r.y, "Drag corner to resize"); addH("se", rt, r.y, "Drag corner to resize");
+    }
+    return;
+  }
   const at = selectionBox();
-  if (!at || picking || preview) return;
+  if (!at) return;
   const { box, ov } = at;
   if (extra().length) { document.getElementById("cvStat")!.textContent = `${members().length} items selected`; dock.replaceChildren(multiBar()); over.hidden = false; return; } // a group: no handles, one toolbar
+  if (sel!.btn) {
+    const b = sel!.btn, compact = isCompactBox(box) ? " compact" : "", mx = box.x + box.w / 2, my = box.y + box.h / 2, rt = box.x + box.w, top = box.y + box.h;
+    const addH = (edge: Edge, x: number, y: number, say: string) => { const el = hit(`cv-handle ${edge}${compact}`, x, y, 0, 0, { title: say, "aria-label": say }); el.onpointerdown = e => resizeButton(e, el, b, sel!.si, edge); ov.append(el); };
+    addH("w", box.x, my, "Drag the left edge to set width"); addH("e", rt, my, "Drag the right edge to set width");
+    addH("n", mx, top, "Drag the top edge to set height"); addH("s", mx, box.y, "Drag the bottom edge to set height");
+    addH("nw", box.x, top, "Drag corner to resize"); addH("ne", rt, top, "Drag corner to resize");
+    addH("sw", box.x, box.y, "Drag corner to resize"); addH("se", rt, box.y, "Drag corner to resize");
+    dock.replaceChildren(toolbar()); over.hidden = false; return;
+  }
   if (sel!.block || sel!.logo) { dock.replaceChildren(designBar()); over.hidden = false; return; } // a block or the logo has a toolbar, no handles
   if (sel!.qr) { dock.replaceChildren(toolbar()); over.hidden = false; return; } // the QR code section: no handles, it is not resized
   if (sel!.shape) { shapeHandles(box, ov); dock.replaceChildren(shapeBar()); over.hidden = false; return; } // a page item: 8 handles (2 end points for a line) unless locked
   const f = sel!.id ? locate(t(), sel!.id)?.field : undefined;
   const free = !isLocked(sel); // a locked item shows its box but no handles
+  const cardCls = isCard(sel!) ? " sec-handle" : "";
+  const compactCls = !isCard(sel!) && isCompactBox(box) ? " compact" : "";
   const handle = (edge: Edge, label: string) => {
     const a = edge === "b" || edge === "bs" ? answerRect(sel!.id!, box.page) : undefined, lb = edge === "l" ? partRects(box as never, f!).lb : undefined;
     const x = edge === "e" ? box.x + box.w : edge === "w" ? box.x : edge === "b" ? (a?.x ?? 0) + (a?.w ?? 0) : edge === "bs" ? (a?.x ?? 0) + (a?.w ?? 0) / 2 : edge === "l" ? (lb?.x ?? 0) + (lb?.w ?? 0) : box.x + box.w / 2;
     const y = edge === "e" || edge === "w" ? box.y + box.h / 2 : edge === "b" ? (a ? a.y + a.h * (part === "box" ? 0.5 : 0.2) : box.y) : edge === "bs" ? a?.y ?? box.y : edge === "l" ? (lb?.y ?? 0) + (lb?.h ?? 0) / 2 : box.y;
-    const el = hit(`cv-handle ${edge}`, x, y, 0, 0, { title: label, "aria-label": label }); // sized in CSS: the same at any zoom
+    const el = hit(`cv-handle ${edge}${cardCls}${compactCls}`, x, y, 0, 0, { title: label, "aria-label": label }); // sized in CSS: the same at any zoom
     el.onpointerdown = e => resize(e, el, edge);
     if (edge === "b" && part !== "box") el.classList.add("lo"); // beside the question's own right-edge handle: low and a little inside, so the two can be told apart
     ov.append(el);
   };
   if (isFixed(t())) { // placed by hand: every side and corner of a paragraph box, a text item or a section; the sides of a one-line question (its height is fixed); the label / box split of a question with its label beside its box
     if (free) {
-      const tall = !f || f.kind === "long" || hasBox(f), at = (edge: Edge, x: number, y: number, say: string) => { const el = hit(`cv-handle ${edge}`, x, y, 0, 0, { title: say, "aria-label": say }); el.onpointerdown = e => resize(e, el, edge); ov.append(el); };
+      const tall = !f || f.kind === "long" || hasBox(f), at = (edge: Edge, x: number, y: number, say: string) => { const el = hit(`cv-handle ${edge}${cardCls}${compactCls}`, x, y, 0, 0, { title: say, "aria-label": say }); el.onpointerdown = e => resize(e, el, edge); ov.append(el); };
       const mx = box.x + box.w / 2, my = box.y + box.h / 2, r = box.x + box.w, top = box.y + box.h;
       at("w", box.x, my, "Drag the left edge to set the width"); at("e", r, my, "Drag the right edge to set the width");
       if (tall) {
@@ -2086,7 +2166,14 @@ function drawHandles() {
         at("sw", box.x, box.y, "Drag the corner to set the width and height"); at("se", r, box.y, "Drag the corner to set the width and height");
       }
       const a = f && hasBox(f) && !f.at?.after && !f.at?.below ? answerRect(f.id, box.page) : undefined;
-      if (a && a.x - box.x > 1) at("l", a.x, a.y + a.h / 2, "Drag to set how wide the label is (the answer box keeps its right end)");
+      if (a && shouldShowLabelSplitHandle(f!, box.x, a.x)) at("l", a.x, a.y + a.h / 2, "Drag to set how wide the label is (the answer box keeps its right end)");
+      if (f && (f.kind === "radio" || f.kind === "checks")) {
+        for (const opt of optionRects(t(), laid!, f, sel!.si)) {
+          const opEl = hit("cv-opt", opt.x, opt.y, opt.w, opt.h, { "data-opt": String(opt.index), title: `Choice ${opt.index + 1} (${opt.label}): drag to move independently`, "aria-label": `Move choice ${opt.index + 1}: ${opt.label}` });
+          opEl.onpointerdown = e => dragOption(e, opEl, f.id, opt);
+          ov.append(opEl);
+        }
+      }
     }
   } else if (f) {
     if (!laid!.rows.some(r => r.ids.includes(gridOf(f).id))) { /* not in a row of the grid (the header's date): its size is the form's, no handles */ }
@@ -2094,7 +2181,7 @@ function drawHandles() {
       if (answerRect(f.id, box.page)) handle("b", "Drag the right edge to set how long the answer box is (the question keeps its width)");
       if (f.kind === "long" && answerRect(f.id, box.page)) handle("bs", "Drag the bottom edge to set the box's height");
     } else if (free && part === "label") {
-      if ((f.kind === "text" || f.kind === "date" || f.kind === "select") && answerRect(f.id, box.page) && !off("beside")) handle("l", "Drag to put the label beside an answer box of 1 to 12 columns (snaps to the 12-column grid)");
+      if (f.label.trim().length > 0 && (f.kind === "text" || f.kind === "date" || f.kind === "select") && answerRect(f.id, box.page) && !off("beside")) handle("l", "Drag to put the label beside an answer box of 1 to 12 columns (snaps to the 12-column grid)");
     } else if (free) {
       handle("w", "Drag the left edge to set the question's width (snaps to the 12-column grid)");
       handle("e", "Drag the right edge to set the question's width (snaps to the 12-column grid)");
@@ -2139,8 +2226,10 @@ function toolbar() {
   const num = (label: string, value: string, placeholder: string, set: (n: number) => void, extra: Record<string, string> = {}, shown = label) =>
     h("label", { className: "cv-tf" }, shown, h("input", { type: "number", value, placeholder, "aria-label": label, ...extra, onchange: (e: Event) => set(parseInt((e.target as HTMLInputElement).value, 10)) }));
   const parts: Node[] = [], fixed = isFixed(t()); // placed by hand: the grid's Width / Box (and a section's Width / Min height) do nothing, so they are not offered
-  if (sel!.qr || sel!.text !== undefined) { // printed words, the QR code section: only the lock and delete (the section toolbar below would rename section 1)
-    parts.push(lockBtn, btn("Delete", "Delete (Delete key)", deleteSelection, { className: "danger" }));
+  if (sel!.btn) {
+    parts.push(btn(sel!.btn.kind === "qr" ? "Hide" : "Remove", sel!.btn.kind === "qr" ? "Hide button" : "Remove button", deleteSelection, { className: "danger" }));
+  } else if (sel!.qr || sel!.text !== undefined) { // printed words, the QR code section
+    parts.push(...(sel!.text !== undefined ? [btn("Duplicate", "Duplicate (Ctrl/Cmd+D)", duplicate)] : []), lockBtn, btn("Delete", "Delete (Delete key)", deleteSelection, { className: "danger" }));
   } else if (f) {
     const g = gridOf(f), row = laid?.rows.find(r => r.ids.includes(g.id)), of = row?.of ?? 12, n = row?.cols[row.ids.indexOf(g.id)] ?? of;
     parts.push(
@@ -2206,27 +2295,44 @@ function resize(e: PointerEvent, el: HTMLElement, edge: Edge) {
   const guide = targets(others, secs);
   const lines = (xs: number[], ys: number[]) => showGuides(box.page, xs, ys);
 
-  // the grid of the question's row: columns from the row's left edge to the section's inner right edge
+  // the grid of the question's row: columns from the section's inner left edge to the section's inner right edge
   const row = f && laid!.rows.find(r => r.ids.includes(f.id));
   const sec = laid!.sections.find(x => x.si === sel!.si && x.page === box.page)!;
-  const rowLeft = row ? laid!.questions.find(q => q.id === row.ids[0] && q.page === box.page)?.x ?? box.x : box.x;
-  const of = row?.of ?? 12, colW = (sec.x + sec.w - styleOf(t(), t().sections[sel!.si]).pad - rowLeft - (of - 1) * COLUMN_GAP) / of;
+  const secPad = styleOf(t(), t().sections[sel!.si]).pad;
+  const innerLeft = sec.x + secPad, of = row?.of ?? 12;
+  const colW = (sec.x + sec.w - secPad - innerLeft - (of - 1) * COLUMN_GAP) / of;
+  const rowLeft = innerLeft;
   if (f && (edge === "e" || edge === "w")) ov.append(...Array.from({ length: of }, (_, i) => hit("cv-col", rowLeft + i * (colW + COLUMN_GAP), sec.y, colW, sec.h, {})));
   const contentH = () => contentHeight(sel!.si) ?? box.h;
-  const cellN = row ? row.cols[row.ids.indexOf(f!.id)] : of;
+  const rowIdx = row ? row.ids.indexOf(f!.id) : -1;
+  const cellN = row ? row.cols[rowIdx] : of;
+  const curStart = row?.starts ? row.starts[rowIdx] : Math.max(0, Math.min(of - cellN, Math.round((box.x - innerLeft) / (colW + COLUMN_GAP))));
+  const prevEnd = row && rowIdx > 0 ? (row.starts ? row.starts[rowIdx - 1] : 0) + row.cols[rowIdx - 1] - 1 : -1;
+  const minStart = rowIdx > 0 ? (row?.starts ? prevEnd + 1 : curStart - (f?.colsOffset ?? 0)) : 0;
   const maxSay = f && (f.kind === "text" || f.kind === "long") ? ` · ${charsSay(f)}` : "";
 
   let result: () => void = () => {};
   const x0 = e.clientX, y0 = e.clientY;
   track(e, el, ev => {
     const dx = (ev.clientX - x0) / scale(), dy = (ev.clientY - y0) / scale();
-    if (f && (edge === "e" || edge === "w")) {
-      const sign = edge === "e" ? 1 : -1;
+    if (f && edge === "w") {
+      const leftEdges = Array.from({ length: of }, (_, i) => innerLeft + i * (colW + COLUMN_GAP));
+      const wantedCol = pickEdge(leftEdges, box.x + dx, guide.xs);
+      const res = computeFlowingWestResize({ curStart, cellN, minStart, wantedStart: wantedCol, rowBaseOffset: f.colsOffset ?? 0 });
+      const newX = innerLeft + res.newStart * (colW + COLUMN_GAP), newW = GRID(colW, res.newCols);
+      place(newX, box.y, newW, box.h, `${widthSay(res.newCols, of)}${maxSay}`);
+      lines([newX].filter(x => alignedWith(x, guide.xs) !== undefined), []);
+      result = () => edit(() => {
+        f.cols = res.newCols;
+        if (res.newOffset > 0) f.colsOffset = res.newOffset; else delete f.colsOffset;
+        delete f.align;
+      });
+    } else if (f && edge === "e") {
       const edges = Array.from({ length: of }, (_, i) => box.x + GRID(colW, i + 1)); // where the right edge would be for 1..of columns
-      const wanted = pickEdge(edges, box.x + box.w + sign * dx, guide.xs) + 1;
-      const free = row?.max?.[row.ids.indexOf(f.id)] ?? cellN; // the most columns the neighbours leave it (a row the layout draws its own way, such as two tick boxes side by side, stays as it is)
+      const wanted = pickEdge(edges, box.x + box.w + dx, guide.xs) + 1;
+      const free = row?.max?.[rowIdx] ?? cellN; // the most columns the neighbours leave it
       const n = Math.max(1, Math.min(wanted, Math.max(free, cellN)));
-      const wide = row && row.ids.filter(i => i !== f.id).sort((a, b) => row.cols[row.ids.indexOf(b)] - row.cols[row.ids.indexOf(a)])[0], next = wide ? locate(t(), wide)?.field : undefined; // the widest neighbour is the one to narrow
+      const wide = row && row.ids.filter(i => i !== f.id).sort((a, b) => row.cols[row.ids.indexOf(b)] - row.cols[row.ids.indexOf(a)])[0], next = wide ? locate(t(), wide)?.field : undefined;
       place(box.x, box.y, GRID(colW, n), box.h, wanted > n ? `Row is full: make ${next ? `"${next.label}"` : "the other question"} narrower first (${n} of ${of} columns)` : `${widthSay(n, of)}${maxSay}`);
       lines([box.x + GRID(colW, n)].filter(x => alignedWith(x, guide.xs) !== undefined), []);
       result = () => edit(() => { f.cols = n; });
@@ -2385,26 +2491,19 @@ function fixedResize(e: PointerEvent, el: HTMLElement, edge: Edge) {
       tag.textContent = `Label ${lab} points, answer box ${Math.round(box.w - lab)} points`;
       return;
     }
-    x = box.x; w = box.w; bottom = box.y; hh = box.h;
-    if (R) w = Math.max(MINW, box.w + dx);
-    if (L) { w = Math.max(MINW, box.w - dx); x = box.x + box.w - w; }
-    if (T) hh = Math.max(MINH, box.h + dyUp);
-    if (B) { hh = Math.max(MINH, box.h - dyUp); bottom = box.y + box.h - hh; }
+    const raw = computeFixedResize(box, edge, dx, dyUp, { minW: MINW, minH: MINH, bounds: q && card ? card : undefined, aspectRatio: logoShape ? box.w / box.h : undefined });
+    let snapDx = 0, snapDy = 0;
     if (ev.altKey || ev.metaKey) showGuides(0, [], []);
     else { // the dragged edges are pulled onto other items' edges; dotted lines show them
       const g = pageTargets(box.page, skipOf(sel!.shape ? { kind: "shape", id: sel!.shape } : sel!.qr ? { kind: "qr" } : sel!.text !== undefined ? { kind: "text", ti: sel!.text } : sel!.id ? { kind: "field", id: sel!.id } : { kind: "section", si: sel!.si }));
       g.xs.push(...columnEdges(styleOf(t()).gap, card));
-      const r = snapBox({ x, y: bottom, w, h: hh }, g, { x: (L ? "l" : "") + (R ? "r" : ""), y: (B ? "b" : "") + (T ? "t" : "") });
-      if (R) w = Math.max(MINW, w + r.dx); if (L) { x += r.dx; w = Math.max(MINW, w - r.dx); }
-      if (T) hh = Math.max(MINH, hh + r.dy); if (B) { bottom += r.dy; hh = Math.max(MINH, hh - r.dy); }
+      const r = snapBox({ x: raw.x, y: raw.y, w: raw.w, h: raw.h }, g, { x: (L ? "l" : "") + (R ? "r" : ""), y: (B ? "b" : "") + (T ? "t" : "") });
+      snapDx = L && !R ? r.dx : R && !L ? r.dx : 0;
+      snapDy = B && !T ? r.dy : T && !B ? r.dy : 0;
       showGuides(box.page, r.xs, r.ys);
     }
-    if (logoShape) { const k = box.w / box.h; hh = w / k; x = L ? box.x + box.w - w : box.x; bottom = T ? box.y : box.y + box.h - hh; } // a logo keeps its proportions (the width leads)
-    if (q && card) { // a question's edges stay inside its card (unless they were already outside)
-      const lo = Math.min(card.x, box.x), hi = Math.max(card.x + card.w, box.x + box.w), low = Math.min(card.y, box.y), top = Math.max(card.y + card.h, box.y + box.h);
-      if (L && x < lo) { w -= lo - x; x = lo; } if (R && x + w > hi) w = hi - x;
-      if (B && bottom < low) { hh -= low - bottom; bottom = low; } if (T && bottom + hh > top) hh = top - bottom;
-    }
+    const fin = computeFixedResize(box, edge, dx, dyUp, { minW: MINW, minH: MINH, bounds: q && card ? card : undefined, aspectRatio: logoShape ? box.w / box.h : undefined, snapDx, snapDy });
+    x = fin.x; w = fin.w; bottom = fin.y; hh = fin.h;
     Object.assign(ghost.style, { left: pct(x, W), top: pct(H - bottom - hh, H), width: pct(w, W), height: pct(hh, H) });
     tag.textContent = T || B ? `${Math.round(w)} × ${Math.round(hh)} points` : `Width: ${Math.round(w)} points`;
   }, ok => {
@@ -2415,16 +2514,162 @@ function fixedResize(e: PointerEvent, el: HTMLElement, edge: Edge) {
     edit(f => {
       const p = placed(f, sel!);
       if (!p) return;
-      const { o, rel } = p;
+      const { o, rel } = p, oldX = o.x, oldY = o.y, oldW = o.w;
       if (edge === "l") { if (lab) locate(f, sel!.id!)!.field.at!.lab = lab; return; }
-      if ((L || R) && rel && sel!.id) for (const g of boxGroup(f, sel!.id).slice(1)) if (g.at) { g.at.x = half(g.at.x + (x - box.x)); g.at.w = half(g.at.w + (w - box.w)); } // (the lines of its box follow)
-      if (L || R) { o.x = half(o.x + (x - box.x)); o.w = half(rel ? o.w + (w - box.w) : w); }
+      if ((L || R) && rel && sel!.id) {
+        for (const g of boxGroup(f, sel!.id).slice(1)) if (g.at) {
+          if (L && !R) { const r0 = g.at.x + g.at.w, nx = half(g.at.x + (x - box.x)); g.at.x = nx; g.at.w = Math.max(MINW, Math.round((r0 - nx) * 100) / 100); }
+          else { g.at.x = half(g.at.x + (x - box.x)); g.at.w = half(g.at.w + (w - box.w)); }
+        }
+      }
+      if (L && !R) {
+        const right0 = oldX + oldW;
+        o.x = half(oldX + (x - box.x));
+        o.w = Math.max(MINW, Math.round((right0 - o.x) * 100) / 100);
+      } else if (L || R) {
+        o.x = half(oldX + (x - box.x));
+        o.w = half(rel ? oldW + (w - box.w) : w);
+      }
       if (T || B) {
         const dTop = bottom + hh - (box.y + box.h);
-        if (rel) { o.y = half(o.y - dTop); if (sized) o.h = half((o.h ?? cur) + (hh - box.h)); } else { o.y = half(o.y + dTop); o.h = half(hh); }
+        if (rel) { o.y = half(o.y - dTop); if (sized) o.h = half((o.h ?? cur) + (hh - box.h)); }
+        else { o.y = half(o.y + dTop); o.h = half(hh); }
+      }
+      if (!q && isCard(sel!)) { // resizing a card's left/top edge keeps its questions at their page coordinates
+        const dxCard = o.x - oldX, dyCard = o.y - oldY;
+        if (dxCard || dyCard) for (const cf of f.sections[sel!.si].fields) if (cf.at) { cf.at.x = half(cf.at.x - dxCard); cf.at.y = half(cf.at.y + dyCard); }
       }
       if (sel!.shape) fixShape(f, sel!.shape);
     });
+  });
+}
+/** Drags an individual choice of a radio or checks question on a hand-placed form, updating only q.spots[i] with snapping to siblings and columns. */
+function dragOption(e: PointerEvent, el: HTMLElement, id: string, opt: OptionRect) {
+  e.preventDefault();
+  e.stopPropagation();
+  const page = el.closest<HTMLElement>(".cv-page")!, ov = page.querySelector<HTMLElement>(".cv-ov")!, scale = () => page.getBoundingClientRect().width / W;
+  const f = locate(t(), id)?.field, si = locate(t(), id)?.si ?? 0;
+  if (!f || isLocked(sel)) return;
+  const card = laid!.sections.find(c => c.si === si && c.page === opt.page);
+  const siblings = optionRects(t(), laid!, f, si).filter(o => o.index !== opt.index);
+  let ghost: HTMLElement | undefined, tag: HTMLElement | undefined, dx = 0, dyUp = 0, moved = false;
+  setCols({ page: opt.page, card });
+  track(e, el, ev => {
+    const rdx = (ev.clientX - e.clientX) / scale(), rdyUp = -(ev.clientY - e.clientY) / scale();
+    if (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 4) return;
+    moved = true;
+    dx = rdx; dyUp = rdyUp;
+    if (ev.altKey || ev.metaKey) showGuides(0, [], []);
+    else {
+      const g = pageTargets(opt.page, { id });
+      for (const s of siblings) { g.xs.push(s.x, s.x + s.w / 2, s.x + s.w); g.ys.push(s.y, s.y + s.h / 2, s.y + s.h); }
+      g.xs.push(...columnEdges(styleOf(t()).gap, card));
+      const r = snapBox({ x: opt.x + dx, y: opt.y + dyUp, w: opt.w, h: opt.h }, g);
+      dx += r.dx; dyUp += r.dy;
+      showGuides(opt.page, r.xs, r.ys);
+    }
+    if (!ghost) { ghost = ov.appendChild(hit("cv-ghostbox", opt.x, opt.y, opt.w, opt.h, {})); tag = ghost.appendChild(h("span", { className: "cv-tag" })); }
+    Object.assign(ghost.style, { left: pct(opt.x + dx, W), top: pct(H - (opt.y + dyUp) - opt.h, H) });
+    if (tag) tag.textContent = `${opt.label}: ${Math.round(opt.dx + dx)}, ${Math.round(opt.dy - dyUp)}`;
+    autoScroll(ev);
+  }, ok => {
+    ghost?.remove();
+    showGuides(0, [], []);
+    setCols(undefined);
+    if (!ok || !moved) return;
+    edit(form => { moveOptionSpot(form, laid!, id, opt.index, dx, dyUp); });
+  });
+}
+/** Drags a QR or section action button on the canvas, updating dx/dy in its ButtonEdit. */
+function dragButton(e: PointerEvent, el: HTMLElement, btn: BtnTarget, si: number, click: () => void) {
+  if (e.button !== 0) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const box = buttonBox(btn, si);
+  const ov = box && document.querySelector<HTMLElement>(`.cv-page[data-page="${box.page}"] .cv-ov`);
+  if (!box || !ov) return click();
+  const page = ov.parentElement!, scale = () => page.getBoundingClientRect().width / W;
+  let ghost: HTMLElement | undefined, dx = 0, dyUp = 0, moved = false;
+  track(e, el, ev => {
+    const rdx = (ev.clientX - e.clientX) / scale(), rdyUp = -(ev.clientY - e.clientY) / scale();
+    if (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 4) return;
+    moved = true;
+    dx = Math.max(-box.x, Math.min(W - box.w - box.x, rdx));
+    dyUp = Math.max(-box.y, Math.min(H - box.h - box.y, rdyUp));
+    if (!(ev.altKey || ev.metaKey)) {
+      const g = pageTargets(box.page, {});
+      const r = snapBox({ x: box.x + dx, y: box.y + dyUp, w: box.w, h: box.h }, g);
+      dx += r.dx; dyUp += r.dy;
+      showGuides(box.page, r.xs, r.ys);
+    } else showGuides(0, [], []);
+    ghost ??= ov.appendChild(hit("cv-ghostbox", box.x, box.y, box.w, box.h, {}));
+    Object.assign(ghost.style, { left: pct(box.x + dx, W), top: pct(H - (box.y + dyUp) - box.h, H) });
+  }, ok => {
+    ghost?.remove();
+    showGuides(0, [], []);
+    if (!ok) return;
+    if (!moved) return click();
+    patchBtnEdit(btn, si, cur => ({ dx: Math.round((cur?.dx ?? 0) + dx), dy: Math.round((cur?.dy ?? 0) + dyUp) }));
+  });
+}
+/** Resizes a QR or section action button via its 8 handles. */
+function resizeButton(e: PointerEvent, el: HTMLElement, btn: BtnTarget, si: number, edge: Edge) {
+  e.preventDefault(); e.stopPropagation();
+  const box = buttonBox(btn, si), ov = box && document.querySelector<HTMLElement>(`.cv-page[data-page="${box.page}"] .cv-ov`);
+  if (!box || !ov) return;
+  const page = ov.parentElement!, scale = () => page.getBoundingClientRect().width / W;
+  const ghost = hit("cv-ghostbox", box.x, box.y, box.w, box.h, {}), tag = h("span", { className: "cv-tag" });
+  ghost.append(tag); ov.append(ghost);
+  let fin = { x: box.x, y: box.y, w: box.w, h: box.h };
+  track(e, el, ev => {
+    const dx = (ev.clientX - e.clientX) / scale(), dyUp = -(ev.clientY - e.clientY) / scale();
+    fin = computeFixedResize(box, edge, dx, dyUp, { minW: 20, minH: 10 });
+    Object.assign(ghost.style, { left: pct(fin.x, W), top: pct(H - fin.y - fin.h, H), width: pct(fin.w, W), height: pct(fin.h, H) });
+    tag.textContent = `${Math.round(fin.w)} × ${Math.round(fin.h)} pt`;
+  }, ok => {
+    ghost.remove();
+    if (!ok) return;
+    patchBtnEdit(btn, si, cur => ({
+      dx: Math.round((cur?.dx ?? 0) + (fin.x - box.x)),
+      dy: Math.round((cur?.dy ?? 0) + (fin.y - box.y)),
+      w: Math.round(fin.w * 2) / 2,
+      h: Math.round(fin.h * 2) / 2,
+    }));
+  });
+}
+/** Resizes a header button (Check form / Reset form) via its 8 handles. */
+function resizeHead(e: PointerEvent, el: HTMLElement, which: "check" | "reset", edge: Edge) {
+  e.preventDefault(); e.stopPropagation();
+  const r = moveRects(0).find(x => x.part === which), ov = r && document.querySelector<HTMLElement>('.cv-page[data-page="0"] .cv-ov');
+  if (!r || !ov) return;
+  const page = ov.parentElement!, scale = () => page.getBoundingClientRect().width / W;
+  const box = { x: r.x, y: r.y, w: r.w, h: r.h };
+  const ghost = hit("cv-ghostbox", box.x, box.y, box.w, box.h, {}), tag = h("span", { className: "cv-tag" });
+  ghost.append(tag); ov.append(ghost);
+  let fin = { ...box };
+  track(e, el, ev => {
+    const dx = (ev.clientX - e.clientX) / scale(), dyUp = -(ev.clientY - e.clientY) / scale();
+    fin = computeFixedResize(box, edge, dx, dyUp, { minW: 20, minH: 10 });
+    Object.assign(ghost.style, { left: pct(fin.x, W), top: pct(H - fin.y - fin.h, H), width: pct(fin.w, W), height: pct(fin.h, H) });
+    tag.textContent = `${Math.round(fin.w)} × ${Math.round(fin.h)} pt`;
+  }, ok => {
+    ghost.remove();
+    if (!ok) return;
+    const home = homeOf(which);
+    setButton(which, { dx: Math.round(fin.x - home.x), dy: Math.round(fin.y - home.y), w: Math.round(fin.w * 2) / 2, h: Math.round(fin.h * 2) / 2 });
+  });
+}
+function patchBtnEdit(btn: BtnTarget, si: number, make: (cur: ButtonEdit | undefined) => Record<string, unknown>) {
+  edit(f => {
+    if (btn.kind === "qr") {
+      const next = cleanQrButtons({ ...f.qrButtons, [btn.which]: { ...f.qrButtons?.[btn.which], ...make(f.qrButtons?.[btn.which]) } });
+      if (next) f.qrButtons = next; else delete f.qrButtons;
+    } else {
+      const s = f.sections[si];
+      if (!s) return;
+      const next = cleanButtonEdits({ ...s.buttonEdits, [btn.name]: { ...s.buttonEdits?.[btn.name], ...make(s.buttonEdits?.[btn.name]) } });
+      if (next) s.buttonEdits = next; else delete s.buttonEdits;
+    }
   });
 }
 /** Arrow keys on a form placed by hand: every selected question, text item, section or page item moves 1 point (Shift: 8). */
@@ -2591,12 +2836,23 @@ function inlineEdit(ov: HTMLElement, at: { x: number; top: number; right: number
   place();
   let done = false;
   const finish = (ok: boolean) => { if (done) return; done = true; inline = undefined; input.remove(); if (ok && input.value !== value) save(input.value); };
-  input.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter") { e.preventDefault(); finish(true); } else if (e.key === "Escape") finish(false); };
+  input.onkeydown = e => { e.stopPropagation(); if (e.key === "Enter" && (!rows || !e.shiftKey)) { e.preventDefault(); finish(true); } else if (e.key === "Escape") finish(false); };
   input.onblur = () => finish(true);
   input.onpointerdown = e => e.stopPropagation();
   ov.append(input);
   input.focus();
   input.select();
+}
+/** Types a printed TextItem in place on double-click. */
+function editTextItem(ti: number) {
+  const it = t().texts?.[ti], box = laid?.texts.find(x => x.ti === ti);
+  const ov = box && document.querySelector<HTMLElement>(`.cv-page[data-page="${box.page}"] .cv-ov`);
+  if (!it || !box || !ov || ov.querySelector(".cv-inline-edit")) return;
+  const size = it.frame.size ?? 7, bold = !!it.frame.bold, lead = size * 1.25;
+  const lines = Math.max(1, noteLines(it.frame, it.text).length);
+  inlineEdit(ov, { x: it.frame.x, top: it.frame.y, right: it.frame.x + Math.max(it.frame.w, 60), fixed: { size, bold, base: H - (it.frame.y - 1 - size), lines, lead } }, it.text, v => {
+    edit(f => { if (f.texts?.[ti]) f.texts[ti].text = v; });
+  });
 }
 /** Types the wording of a question in place over its label (a second call while the editor is open does nothing). */
 function editLabel(id: string) {
@@ -3028,7 +3284,7 @@ function drawPanel(issues: Issue[]) {
   const scrollTop = panel.scrollTop;
   const f = sel?.id ? locate(t(), sel.id)?.field : undefined;
   const blk = sel?.block ? blockAt(sel.block) : undefined;
-  panel.replaceChildren(...(tab === "review" ? reviewPanel(issues) : extra().length ? multiPanel() : sel?.logo ? logoPanel() : sel?.shape ? shapePanel(sel.shape) : sel?.qr ? qrPanel() : sel?.text !== undefined ? textPanel(sel.text) : blk ? blockPanel(blk.block, blk.si) : f ? questionPanel(f) : sel ? sectionPanel(t().sections[sel.si], sel.si) : headSel ? headPanel(headSel) : formPanel()));
+  panel.replaceChildren(...(tab === "review" ? reviewPanel(issues) : extra().length ? multiPanel() : sel?.btn ? buttonPanel(sel.btn, sel.si) : sel?.logo ? logoPanel() : sel?.shape ? shapePanel(sel.shape) : sel?.qr ? qrPanel() : sel?.text !== undefined ? textPanel(sel.text) : blk ? blockPanel(blk.block, blk.si) : f ? questionPanel(f) : sel ? sectionPanel(t().sections[sel.si], sel.si) : headSel ? headPanel(headSel) : formPanel()));
   panel.scrollTop = scrollTop;
 }
 
@@ -3197,24 +3453,79 @@ function sizeGroup(part: keyof HeaderSizes): Node {
       h("small", {}, `The default is ${dflt}. A long title wraps and the instructions and the form move down.`)));
 }
 
-/** A button's or the rule's settings: caption, shown or hidden, and its move (also: drag it on the page, or use the arrow keys). */
+function btnColorField(label: string, now: string | undefined, dflt: string, set: (v: string | undefined) => void) {
+  const hex = h("input", { type: "text", value: now ?? "", placeholder: dflt, maxLength: 7, spellcheck: false, "aria-label": `${label} as #RRGGBB`, className: "mono", onchange: (e: Event) => {
+    const v = (e.target as HTMLInputElement).value.trim();
+    if (!v) return set(undefined);
+    if (!hexRGB(v)) { toast(`${label} must be #RRGGBB.`); return refreshPanel(); }
+    if (tooRed(v)) { toast(`${label} ${v} is too close to the red that means mandatory, so it was ignored.`); return refreshPanel(); }
+    set(v.toLowerCase());
+  } });
+  const pick = h("input", { type: "color", value: now ?? dflt, "aria-label": `${label}: pick a colour`, onchange: (e: Event) => {
+    const v = (e.target as HTMLInputElement).value;
+    if (tooRed(v)) { toast(`${label} ${v} is too close to the red that means mandatory, so it was ignored.`); return refreshPanel(); }
+    set(v.toLowerCase());
+  } });
+  return h("label", { className: "cv-field" }, h("span", {}, label), h("div", { className: "cv-inline" }, pick, hex, ...(now ? [h("button", { type: "button", className: "cv-small", onclick: () => set(undefined) }, "Reset")] : [])));
+}
+/** A button's or the rule's settings: caption, shown or hidden, position, size, colours, corner radius. */
 function movablePanel(part: "check" | "reset" | "rule"): Node[] {
   const lock = off("form-header"), f = t(), isRule = part === "rule";
   const card = headCard(glyph(isRule ? "Divider" : "Button"), HEAD_NAMES[part], "page header · every page");
   const e = isRule ? f.rule : f.buttons?.[part], hidden = !!e?.hide, home = headerButtons(1, undefined, laid?.headerShift).find(b => b.which === part)?.caption;
   const go = (patch: Record<string, unknown>) => (isRule ? setRule(patch) : setButton(part as "check" | "reset", patch));
   const dy = e?.dy, dx = (e as { dx?: number } | undefined)?.dx;
-  const keys = isRule ? "Drag it, or press Up / Down to move it a point (Shift: ten)." : "Drag it on the page, or press the arrow keys to move it a point (Shift: ten).";
+  const be = isRule ? undefined : (e as ButtonEdit | undefined);
+  const keys = isRule ? "Drag it, or press Up / Down to move it a point (Shift: ten)." : "Drag it on the page, drag any corner/edge handle to resize, or press the arrow keys to move a point (Shift: ten).";
   return [card, ...designCountry(isRule ? "head:rule" : "head:buttons", isRule ? "header rule" : "header buttons"),
     group(isRule ? "Rule" : "Button",
-      ...(isRule ? [] : [textBox(`Caption (blank: ${home})`, (e as { caption?: string } | undefined)?.caption ?? "", v => { const b = cleanButtons({ ...f.buttons, [part]: { ...f.buttons?.[part as "check" | "reset"], caption: v } }); if (b) f.buttons = b; else delete f.buttons; }, { off: lock, max: CAPTION_MAX, hint: "Up to 30 characters. The button is 64 points wide, so keep it short." })]),
+      ...(isRule ? [] : [textBox(`Caption (blank: ${home})`, be?.caption ?? "", v => { const b = cleanButtons({ ...f.buttons, [part]: { ...f.buttons?.[part as "check" | "reset"], caption: v } }); if (b) f.buttons = b; else delete f.buttons; }, { off: lock, max: CAPTION_MAX, hint: "Up to 30 characters." })]),
       ...(isRule ? [segmented("Thickness", [["Thin", 0.5], ["Normal", 1], ["Medium", 1.5], ["Thick", 3]] as [string, number][], f.rule?.w ?? 1.5, v => go({ w: v }), "The same on every page.", lock)] : []),
       tickBox(isRule ? "Show the rule" : "Show this button", !hidden, v => go({ hide: !v }), undefined, lock),
-      ...(isRule ? [] : [moveNumber("Move right (points)", dx, n => go({ dx: n }))]),
-      moveNumber("Move up (points)", dy, n => go({ dy: n }), keys),
+      ...(isRule ? [] : [
+        moveNumber("Move right (points)", dx, n => go({ dx: n })),
+        moveNumber("Move up (points)", dy, n => go({ dy: n }), keys),
+        numberBox("Width (points, 20 to 595)", be?.w, be?.size ? "auto" : "64", 20, Math.round(W), v => go({ w: v })),
+        numberBox("Height (points, 10 to 120)", be?.h, be?.size ? String(be.size * 2) : "13", 10, 120, v => go({ h: v })),
+        numberField("Font size (points, 6 to 18)", be?.size ?? 8, 6, 18, v => go({ size: v })),
+        numberField("Corner radius (points, 0 to 20)", be?.r ?? (be?.size ? 3 : 0), 0, 20, v => go({ r: v })),
+        btnColorField("Fill colour", be?.bg, be?.size ? "#f4f5f7" : "#000000", v => go({ bg: v })),
+        btnColorField("Border colour", be?.border, be?.size ? "#c9cdd2" : "#000000", v => go({ border: v })),
+        btnColorField("Text colour", be?.color, be?.size ? "#333333" : "#ffffff", v => go({ color: v })),
+      ]),
+      ...(isRule ? [moveNumber("Move up (points)", dy, n => go({ dy: n }), keys)] : []),
       h("button", { type: "button", className: "cv-small", id: "cvHeadHome", disabled: lock || !e, onclick: () => edit(g => { if (isRule) delete g.rule; else { const bs = cleanButtons({ ...g.buttons, [part]: undefined }); if (bs) g.buttons = bs; else delete g.buttons; } }) }, "Put back as it was"),
       h("button", { type: "button", className: "cv-small danger", id: "cvHeadDelete", disabled: lock || hidden, onclick: () => deleteHead(part) }, "Delete"),
       resetHeaderButton()),
+  ];
+}
+function buttonPanel(btn: BtnTarget, si: number): Node[] {
+  const isQr = btn.kind === "qr";
+  const box = buttonBox(btn, si);
+  const ed = isQr ? t().qrButtons?.[btn.which] : t().sections[si]?.buttonEdits?.[btn.name];
+  const defCaption = isQr ? (btn.which === "save" ? "Save and Print" : btn.which === "generate" ? "Generate QR Code" : "Print Form") : BUTTONS[btn.name];
+  const defW = isQr ? (btn.which === "save" ? 300 : 150) : 110, defH = isQr ? 22 : 18, defSize = isQr ? 10 : 8;
+  const go = (patch: Record<string, unknown>) => patchBtnEdit(btn, si, () => patch);
+  return [
+    headCard(glyph("Button"), ed?.caption || defCaption, `${isQr ? "QR button" : `Section ${si + 1} button`}${box ? ` · page ${box.page + 1}` : ""}`),
+    group("Button",
+      textBox(`Caption (blank: ${defCaption})`, ed?.caption ?? "", v => go({ caption: v }), { max: CAPTION_MAX }),
+      moveNumber("Move right (points)", ed?.dx, n => go({ dx: n })),
+      moveNumber("Move up (points)", ed?.dy, n => go({ dy: n }), "Drag on the page, drag handles to resize, or use arrow keys (Shift: 8)."),
+      numberBox("Width (points, 20 to 595)", ed?.w, String(defW), 20, Math.round(W), v => go({ w: v })),
+      numberBox("Height (points, 10 to 120)", ed?.h, String(defH), 10, 120, v => go({ h: v })),
+      numberField("Font size (points, 6 to 18)", ed?.size ?? defSize, 6, 18, v => go({ size: v })),
+      numberField("Corner radius (points, 0 to 20)", ed?.r ?? 0, 0, 20, v => go({ r: v })),
+      btnColorField("Fill colour", ed?.bg, "#000000", v => go({ bg: v })),
+      btnColorField("Border colour", ed?.border, "#000000", v => go({ border: v })),
+      btnColorField("Text colour", ed?.color, "#ffffff", v => go({ color: v })),
+      h("div", { className: "cv-actions" },
+        h("button", { type: "button", className: "cv-small", disabled: !ed, onclick: () => edit(f => {
+          if (btn.kind === "qr" && f.qrButtons) { delete f.qrButtons[btn.which]; if (!Object.keys(f.qrButtons).length) delete f.qrButtons; }
+          else if (btn.kind === "sec" && f.sections[si]?.buttonEdits) { delete f.sections[si].buttonEdits![btn.name]; if (!Object.keys(f.sections[si].buttonEdits!).length) delete f.sections[si].buttonEdits; }
+        }) }, "Reset to default"),
+        h("button", { type: "button", className: "cv-small danger", onclick: () => deleteSelection() }, isQr ? "Hide button" : "Remove button")),
+    ),
   ];
 }
 
@@ -3223,6 +3534,7 @@ const cvTitle = (cv: { base: boolean; code: string; also: string[] }) => (cv.bas
 
 function formPanel(): Node[] {
   const cv = host.country?.();
+  const lockedShapes = (t().shapes ?? []).filter(s => s.locked).length;
   return [
     ...(cv ? [scopeGroup(cvTitle(cv),
       h("p", { className: "cv-lead" }, cv.base
@@ -3230,6 +3542,8 @@ function formPanel(): Node[] {
         : `Edits are recorded ${cv.also.length > 1 ? `in each selected country's changes (${cv.also.join(", ")})` : `as ${cv.code}'s changes`}; All stays as it is. A country can do the same: hide, move and add questions, and change wording, required, most characters, options, widths, answer box length, label beside the box, paragraph height, set a question's rules (mandatory when, locked until), change a section's title, note, width and minimum height, add, duplicate, move and delete whole sections, and set the header logo and the design blocks.`),
       ...cv.hidden.map(q => h("div", { className: "cv-inline" }, h("small", {}, `Hidden: ${q.label}`), backButton(q.id, "Show again"))))] : []),
     h("p", { className: "cv-lead" }, "Nothing selected: these are the form's own settings. Click a question or a section heading on the page to change it."),
+    ...(lockedShapes > 0 ? [group(`Locked page items (${lockedShapes})`, h("p", { className: "cv-lead" }, `${lockedShapes} page item${lockedShapes === 1 ? "" : "s"} (cards, lines, badges) ${lockedShapes === 1 ? "is" : "are"} locked. Unlock to move or resize them on the canvas.`),
+      h("button", { type: "button", className: "cv-small", id: "cvUnlockAllProps", onclick: () => edit(f => { for (const s of f.shapes ?? []) delete s.locked; }) }, `Unlock all locked items (${lockedShapes})`))] : []),
     formGroup(),
     attachGroup(),
     styleGroup(),
@@ -3408,14 +3722,35 @@ function logoControls(): Node[] {
   ];
 }
 const deleteLogo = () => edit(f => { delete f.logo; sel = undefined; });
-/** A fixed copy's printed words: the text is edited here (one undo step per edit). */
+/** A fixed copy's printed words: inline/panel text, font size, bold, colour, alignment, duplicate, and delete. */
 function textPanel(ti: number): Node[] {
   const it = t().texts![ti];
-  return [headCard(glyph("Heading"), `Printed text ${ti + 1}`, `page ${it.frame.page + 1}`), group("Text", textBox("Words", it.text, v => { it.text = v; }, { long: true, hint: "Printed on the page; it is not a question and does not appear in the Fill step." })), placeGroup()];
+  return [
+    headCard(glyph("Heading"), `Printed text ${ti + 1}`, `page ${it.frame.page + 1}`),
+    group("Text",
+      textBox("Words", it.text, v => { it.text = v; }, { long: true, hint: "Printed on the page; double-click on the page to edit in place." }),
+      numberField(`Font size (points, ${SHAPE_SIZE.min} to ${SHAPE_SIZE.max})`, it.frame.size ?? 7, SHAPE_SIZE.min, SHAPE_SIZE.max, v => edit(f => { f.texts![ti].frame.size = Math.min(SHAPE_SIZE.max, Math.max(SHAPE_SIZE.min, v)); })),
+      tickBox("Bold", !!it.frame.bold, v => edit(f => { if (v) f.texts![ti].frame.bold = true; else delete f.texts![ti].frame.bold; })),
+      btnColorField("Colour", it.color, "#000000", v => edit(f => { if (v) f.texts![ti].color = v; else delete f.texts![ti].color; })),
+      segmented("Align", ALIGN3, it.align ?? "left", v => edit(f => { if (v === "left") delete f.texts![ti].align; else f.texts![ti].align = v; })),
+    ),
+    placeGroup(),
+    h("div", { className: "cv-actions" },
+      h("button", { type: "button", id: "cvTextDup", onclick: () => duplicate() }, "Duplicate"),
+      h("button", { type: "button", className: "danger", onclick: () => deleteSelection() }, "Delete")),
+  ];
 }
 function qrPanel(): Node[] {
   const b = t().qrBlock!;
-  return [headCard(glyph("QR code section"), "QR code section", `page ${b.page + 1} · ${QR_BLOCK.w} × ${QR_BLOCK.h} points, the standard size`), group("QR code section", h("p", { className: "cv-lead" }, "The QR code and its Save and Print button. Its size is the same on every form, so it can be moved but not resized. Delete it and the form gets a QR code page of its own.")), placeGroup()];
+  const hiddenBtns = (["save", "generate", "print"] as const).filter(k => t().qrButtons?.[k]?.hide);
+  return [
+    headCard(glyph("QR code section"), "QR code section", `page ${b.page + 1} · ${QR_BLOCK.w} × ${QR_BLOCK.h} points, the standard size`),
+    group("QR code section",
+      h("p", { className: "cv-lead" }, "The QR code and its Save and Print button. Click the button inside to move, resize or style it. Delete the QR section and the form gets a QR code page of its own."),
+      ...(hiddenBtns.length ? [h("div", { className: "cv-inline" }, ...hiddenBtns.map(k => h("button", { type: "button", className: "cv-small", onclick: () => patchBtnEdit({ kind: "qr", which: k }, 0, () => ({ hide: undefined })) }, `Show ${k === "save" ? "Save and Print" : k === "generate" ? "Generate QR Code" : "Print Form"}`)))] : []),
+    ),
+    placeGroup(),
+  ];
 }
 function logoPanel(): Node[] {
   return [headCard(glyph("Logo"), "Header logo", "page 1 · every page"), ...designCountry("logo", "logo"), group("Header logo", ...logoControls())];
@@ -3604,6 +3939,17 @@ function questionPanel(f: Field): Node[] {
     "Left puts the words beside the box, Top above it. None hides the words on the form; the question keeps its name for Check form, Fill and the QR code.", v => (v === "none" ? false : off("beside"))));
   const kids = hasOptions(f.kind) ? allFields(t()).filter(q => q.optionsBy?.field === f.id) : [];
   const opts = kids.length ? parentOptions(f, kids) : hasOptions(f.kind) ? textBox("Options, one per line", (f.options ?? []).join("\n"), v => { f.options = v.split("\n").map(o => o.trim()).filter(Boolean); }, { long: true }) : "";
+  const optOrder = hasOptions(f.kind) && (f.options?.length ?? 0) > 1 ? h("div", { className: "cv-field" },
+    h("span", {}, "Option order"),
+    h("div", { className: "cv-opt-list" }, ...(f.options ?? []).map((o, i) => {
+      const cap = f.captions?.[i];
+      const lbl = cap && cap !== o ? `${o} (${cap})` : o;
+      return h("div", { className: "cv-opt-row", "data-opt-idx": String(i) },
+        h("span", { title: lbl }, lbl),
+        h("button", { type: "button", className: "cv-small", disabled: i === 0, "aria-label": `Move option ${i + 1} up`, title: "Move up", onclick: () => edit(form => { const ff = locate(form, f.id)?.field; if (ff) reorderFieldOption(ff, i, i - 1); }) }, "↑"),
+        h("button", { type: "button", className: "cv-small", disabled: i === (f.options?.length ?? 0) - 1, "aria-label": `Move option ${i + 1} down`, title: "Move down", onclick: () => edit(form => { const ff = locate(form, f.id)?.field; if (ff) reorderFieldOption(ff, i, i + 1); }) }, "↓"));
+    })),
+    h("small", {}, f.spots?.length ? "Reordering syncs options, captions, and canvas positions." : "Reorders the choices.")) : "";
   const answerType = h("label", { className: "cv-field" }, h("span", {}, "Answer type"),
     h("select", { ...no("question-type", qTarget(f.id)), onchange: (e: Event) => edit(() => {
       f.kind = (e.target as HTMLSelectElement).value as Kind;
@@ -3633,6 +3979,7 @@ function questionPanel(f: Field): Node[] {
       answerType,
       typeControl(f),
       opts,
+      optOrder,
       f.kind === "select" ? h("div", { className: "cv-inline" }, h("small", {}, "Fill with:"),
         ...Object.keys(LISTS).map(n => h("button", { type: "button", className: "cv-small", onclick: () => edit(() => { f.options = [...LISTS[n as keyof typeof LISTS]]; }) }, LIST_NAMES[n] ?? n))) : "",
       (f.kind === "select" || f.kind === "radio") && f.options?.length ? h("button", { type: "button", className: "cv-small", id: "cvAddChild", onclick: () => addChild(f) }, "+ Add a drop-down that depends on this") : "",
@@ -3645,6 +3992,7 @@ function questionPanel(f: Field): Node[] {
       ...(!free ? [h("p", { className: "cv-locknote" }, "Locked: unlock it (outline or toolbar) to change its width, height or place.")] : []),
       segmented("Width", WIDTHS, g.cols, v => edit(() => { if (v) g.cols = v; else delete g.cols; }),
         `Share of the row, out of ${of} columns${of < 12 ? " (a half-width section)" : ""}. ${g.cols ? "" : `Auto gives it ${autoCols ?? "?"} now, from its wording and most characters, and widens text boxes to fill the row.`}`, !free),
+      segmented("Alignment", ALIGN3, g.align ?? "left", v => edit(() => { if (v === "left") delete g.align; else g.align = v; delete g.colsOffset; }), "Aligns the question in its row when narrower than full width.", !free),
       hasBox(f) ? h("label", { className: "cv-field" }, h("span", {}, "Answer box"), h("select", { "aria-label": "Answer box width", disabled: !free, onchange: (e: Event) => { const v = parseInt((e.target as HTMLSelectElement).value, 10); edit(() => { if (v) g.box = v; else delete g.box; }); } },
         h("option", { value: "0", selected: !g.box }, "Full width"), ...Array.from({ length: Math.max(0, n - 1) }, (_, i) => h("option", { value: String(i + 1), selected: g.box === i + 1 }, `${i + 1} of ${n} columns`)))) : "",
       f.kind === "long" ? h("label", { className: "cv-field" }, h("span", {}, "Box height (points)"), h("input", { type: "number", min: "20", max: "600", value: f.height ?? 50, disabled: !free, onchange: (e: Event) => edit(() => {
@@ -3879,18 +4227,20 @@ function shapePanel(id: string): Node[] {
     const pick = h("input", { type: "color", value: now ?? dflt, "aria-label": `${label}: pick a colour`, onchange: (e: Event) => set({ [key]: (e.target as HTMLInputElement).value }) });
     return h("label", { className: "cv-field" }, h("span", {}, label), h("div", { className: "cv-inline" }, pick, hex, ...(none && now ? [h("button", { type: "button", className: "cv-small", onclick: () => set({ [key]: undefined }) }, "None")] : [])));
   };
+  const addbtn = it.kind === "addbtn";
   const groups: Node[] = [
     ...(box ? [group("Shape", segmented("Shape", [["Rectangle", "rect"], ["Rounded", "round"], ["Ellipse", "ellipse"], ...(text ? [["Text", "text"] as [string, ShapeKind]] : [])] as [string, ShapeKind][], it.kind, v => set({ kind: v }), undefined, !free))] : []),
     group("Position and size",
-      ...(!free ? [h("p", { className: "cv-locknote" }, "Locked: unlock it to change its place or size.")] : []),
+      ...(!free ? [h("div", { className: "cv-inline" }, h("p", { className: "cv-locknote" }, "Locked: unlock it to change its place or size."), h("button", { type: "button", className: "cv-small", id: "cvShapeUnlock", onclick: () => set({ locked: undefined }) }, "Unlock"))] : []),
       pos("X (points)", () => it.frame.x, n => ({ x: n })), pos("Y (points, down from the page top)", () => H - it.frame.y, n => ({ y: H - n })),
       pos("Width (points)", () => it.frame.w, n => (pic ? { w: n, h: n * ratio } : { w: n })), pos("Height (points)", () => it.frame.h, n => (pic ? { h: n, w: n / ratio } : { h: n })),
       ...(it.kind === "line" ? [segmented("Direction", [["Down to the right", false], ["Up to the right", true]] as [string, boolean][], !!it.flip, v => set({ flip: v ? true : undefined }), undefined, !free)] : []),
       h("small", {}, "Arrow keys move the selection 1 point (Shift: 8). Dragging snaps to the edges of other items (dotted lines); hold Alt or Cmd to drag freely.")),
     ...(pic ? [group("Picture", textBox("Description (alt text)", it.alt ?? "", v => { set({ alt: v }); }, { long: true, id: "cvShapeAlt", hint: "Read aloud by screen readers; say what the logo shows." }), h("small", {}, "Resizing keeps the picture's proportions."))] : [group(text ? "Box (optional)" : "Outline and fill",
       colour("Outline colour", "stroke", it.stroke, "#000000", false),
-      numberField("Outline width (points, 0 to 6)", it.sw ?? (text ? 0 : 1), SHAPE_SW.min, SHAPE_SW.max, v => set({ sw: v })),
-      ...(it.kind === "line" ? [] : [colour("Fill colour", "fill", it.fill, "#ffffff", true)]),
+      numberField("Outline width (points, 0 to 6)", it.sw ?? (text ? 0 : addbtn ? 0 : 1), SHAPE_SW.min, SHAPE_SW.max, v => set({ sw: v })),
+      ...(it.kind === "line" ? [] : [colour("Fill colour", "fill", it.fill, addbtn ? "#000000" : "#ffffff", !addbtn)]),
+      ...(addbtn ? [colour("Text colour", "color", it.color, "#ffffff", false), numberField("Font size (points, 6 to 36)", it.size ?? 9, SHAPE_SIZE.min, SHAPE_SIZE.max, v => set({ size: v })), numberField("Corner radius (points, 0 to 8)", it.r ?? 0, 0, 8, v => set({ r: v }))] : []),
       h("small", {}, "A colour near the mandatory red is refused: red keeps its meaning."))]),
     ...(text ? [group("Words",
       textBox("Words", it.text ?? "", v => { it.text = v.slice(0, SHAPE_MAX.text); }, { long: true, max: SHAPE_MAX.text, hint: "Printed on the page; it is not a question and does not appear in the Fill step." }),
@@ -3906,7 +4256,9 @@ function shapePanel(id: string): Node[] {
       tickBox("Locked", !!it.locked, v => set({ locked: v ? true : undefined }), "No dragging or resizing in the Studio"),
       tickBox("Hidden", !!it.hidden, v => set({ hidden: v ? true : undefined }), "Not drawn in Preview or the PDF; it stays in the list")),
   ];
-  return [headCard(glyph(SHAPE_NAME[it.kind]), shapeName(it), `${SHAPE_NAME[it.kind]} · page ${it.frame.page + 1}`), ...(it.kind === "addbtn" ? [...groups.slice(0, 1), h("small", {}, "The + button of an Add another question. The - of each added copy sits at the same place and size under it. Delete the rule to remove it.")] : groups),
+  return [headCard(glyph(SHAPE_NAME[it.kind]), shapeName(it), `${SHAPE_NAME[it.kind]} · page ${it.frame.page + 1}`),
+    ...groups,
+    ...(addbtn ? [h("small", {}, "The + button of an Add another question. The - of each added copy sits at the same place and size under it. Delete the rule to remove it.")] : []),
     h("div", { className: "cv-actions" }, h("button", { type: "button", onclick: () => duplicate() }, "Duplicate"), h("button", { type: "button", className: "danger", onclick: () => deleteSelection() }, "Delete"))];
 }
 /** A number box for a page item (kept in range by readShape too). */
@@ -3918,7 +4270,9 @@ function layersList(q: string): HTMLLIElement[] {
   if (!list.length || /^if:/i.test(q)) return [];
   const order = [...list].reverse(), rows = [...order.filter(s => !s.behind), ...order.filter(s => s.behind)].filter(s => !q || `${shapeName(s)} page ${s.frame.page + 1} page item layer`.toLowerCase().includes(q));
   if (!rows.length) return [];
+  const lockedCount = rows.filter(s => s.locked).length;
   return [h("li", { className: "cv-pg", id: "cvLayers" }, h("div", { className: "cv-pgname" }, "Page items (front first)"),
+    ...(lockedCount > 0 ? [h("div", { className: "cv-inline" }, h("button", { type: "button", className: "cv-small", id: "cvUnlockAllShapes", onclick: () => edit(f => { for (const s of f.shapes ?? []) delete s.locked; }) }, `Unlock all locked items (${lockedCount})`))] : []),
     ...rows.map(s => h("div", { className: `cv-row item shp${sel?.shape === s.id ? " on" : ""}${s.locked ? " is-locked" : ""}${s.hidden ? " is-hidden" : ""}`, "data-shape": s.id },
       h("button", { type: "button", className: "cv-rowbtn", title: "Click to select", onclick: () => { select({ si: 0, shape: s.id }); document.querySelector(`.cv-shp[data-shape="${CSS.escape(s.id)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }); } },
         glyph(SHAPE_NAME[s.kind]), h("span", { className: "cv-name" }, shapeName(s)), h("span", { className: "cv-n" }, `p${s.frame.page + 1}${s.behind ? " back" : ""}`)),
@@ -3970,10 +4324,10 @@ function deleteGroup() {
     sel = undefined;
   });
 }
-/** Duplicate on a group: copies of its questions, cards and page items, selected afterwards, in one undo step. Printed text and the QR code section are not copied. */
+/** Duplicate on a group: copies of its questions, cards, printed texts and page items, selected afterwards, in one undo step. The QR code section is not copied. */
 function duplicateGroup() {
   const ms = members(), cards = new Set(ms.filter(isCard).map(m => m.si)), made: NonNullable<Sel>[] = [];
-  const skipped = ms.some(m => m.qr || m.text !== undefined);
+  const skipped = ms.some(m => m.qr);
   edit(f => {
     for (const m of ms) if (m.id && !cards.has(m.si)) { // (a question in a copied card is copied with it)
       const at = locate(f, m.id);
@@ -3982,6 +4336,13 @@ function duplicateGroup() {
       f.sections[at.si].fields.splice(at.qi + group.length, 0, copy, ...rest);
       setBelow(f, f.sections[at.si], [copy, ...rest]);
       made.push({ si: at.si, id: copy.id });
+    }
+    for (const m of ms) if (m.text !== undefined && f.texts?.[m.text]) {
+      const copy = structuredClone(f.texts[m.text]);
+      copy.frame.x = half(Math.min(W - copy.frame.w, copy.frame.x + 10));
+      copy.frame.y = half(Math.max(copy.frame.h, copy.frame.y - 10));
+      f.texts.push(copy);
+      made.push({ si: 0, text: f.texts.length - 1 });
     }
     for (const m of ms) if (m.shape) {
       const it = f.shapes?.find(x => x.id === m.shape);
@@ -3995,7 +4356,7 @@ function duplicateGroup() {
     sel = undefined;
   }, false, true);
   if (made.length) setGroup(made.map(m => (m.id ? { si: locate(t(), m.id)?.si ?? m.si, id: m.id } : m)));
-  if (skipped) toast("Printed text and the QR code section can't be duplicated: the rest was.");
+  if (skipped) toast("The QR code section can't be duplicated: the rest was.");
 }
 /** Lock / Unlock on a group: all locked unless they all are already. (A page item's lock is saved in the form, in one step.) */
 function lockGroup() {
@@ -4092,6 +4453,18 @@ function multiPanel(): Node[] {
 }
 function deleteSelection() {
   if (extra().length) return deleteGroup();
+  if (sel?.btn) {
+    const b = sel.btn, si = sel.si;
+    if (b.kind === "qr") { patchBtnEdit(b, si, () => ({ hide: true })); sel = undefined; return; }
+    edit(f => {
+      const s = f.sections[si];
+      if (!s) return;
+      if (s.buttons) { s.buttons = s.buttons.filter(n => n !== b.name); if (!s.buttons.length) delete s.buttons; }
+      if (s.buttonEdits) { delete s.buttonEdits[b.name]; if (!Object.keys(s.buttonEdits).length) delete s.buttonEdits; }
+      sel = { si };
+    });
+    return;
+  }
   if (sel?.logo) return deleteLogo();
   if (sel?.shape) { const id = sel.shape; return edit(f => { f.shapes = f.shapes!.filter(x => x.id !== id); if (!f.shapes.length) delete f.shapes; sel = undefined; }); }
   if (sel?.qr) return edit(f => { delete f.qrBlock; sel = undefined; }); // the form falls back to its own QR code page
@@ -4117,7 +4490,20 @@ function duplicate() {
   if (s.logo) return toast("There is one logo: replace it instead.");
   if (s.shape) { const it = shapeOf(s.shape)!; return addShape({ ...structuredClone(it), id: "" }, { page: it.frame.page, x: it.frame.x + it.frame.w / 2 + 10, y: it.frame.y - it.frame.h / 2 - 10 }); }
   if (s.qr) return toast("There is one QR code section: it can't be duplicated.");
-  if (s.text !== undefined) return toast("Printed text can't be duplicated.");
+  if (s.btn) return toast("Action buttons can't be duplicated.");
+  if (s.text !== undefined) {
+    const ti = s.text;
+    edit(f => {
+      const src = f.texts?.[ti];
+      if (!src) return;
+      const copy = structuredClone(src);
+      copy.frame.x = half(Math.min(W - copy.frame.w, copy.frame.x + 10));
+      copy.frame.y = half(Math.max(copy.frame.h, copy.frame.y - 10));
+      f.texts!.push(copy);
+      sel = { si: 0, text: f.texts!.length - 1 };
+    });
+    return toast("Duplicated printed text");
+  }
   if (s.block) {
     const id = s.block;
     edit(f => {
@@ -4190,6 +4576,11 @@ function focusLabel() {
 /** Arrow keys on the selection: Left / Right one column narrower / wider (Shift: its answer box; a section: half / full), Up / Down one place earlier / later. A locked one stays. */
 function arrow(e: KeyboardEvent) {
   if (!sel) return;
+  if (sel.btn) {
+    const by = e.shiftKey ? 8 : 1, dx = e.key === "ArrowRight" ? by : e.key === "ArrowLeft" ? -by : 0, dy = e.key === "ArrowUp" ? by : e.key === "ArrowDown" ? -by : 0;
+    if (dx || dy) patchBtnEdit(sel.btn, sel.si, cur => ({ dx: (cur?.dx ?? 0) + dx, dy: (cur?.dy ?? 0) + dy }));
+    return;
+  }
   if (extra().length) return fixedNudge(e); // a group: all of it moves
   if (isLocked(sel)) return;
   if (sel.shape || (isFixed(t()) && !sel.block && !sel.logo)) return fixedNudge(e); // placed by hand: a nudge of 1 point (Shift: 8)
