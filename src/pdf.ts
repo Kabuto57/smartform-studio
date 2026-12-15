@@ -23,6 +23,7 @@ import {
   MENU_CODE, TODAY, SWIFT_BAD, SWIFT_BAD_ONE_LINE,
 } from "./model";
 import { isFixed, noteLines, headerButtons, layout, type RGB, type FixedFrame, type Look, type PdfField, type Shape, type Widget } from "./layout";
+import { resolveQrButtons } from "./editor-math";
 import { BUTTON_JS, DOCUMENT_JS, PIPE_JS, RULES_ON_CALC, RULES_ON_EVENT, FUNCTIONS, MENU, MENU_JS, TERMS_TEXT } from "./smartform/acrobat-js";
 import { CURRENCY_DECIMALS } from "./lists";
 import { tickSpec, withPayloadKeys } from "./smartform/payload-keys";
@@ -1656,17 +1657,29 @@ function addScripts(form: Template, answers: Values, laid: ReturnType<typeof lay
   // "Check form" and "Reset form" at the top right of every page (on screen only, never printed).
   // (where they sit, their captions and whether they show come from the form's edits, as the canvas draws them; a hidden one has no field)
   if (!embedded) {
-    const edited = headerButtons(nPages, form.buttons, laid.headerShift);
+    const edited = headerButtons(nPages, form.buttons, laid.headerShift) as (ReturnType<typeof headerButtons>[number] & { bg?: string; border?: string; color?: string; r?: number })[];
     ([["check", "__check_form", "check-form"], ["reset", "__reset_form", "reset-form"]] as const).forEach(([which, name, file]) => {
       const boxes = edited.filter(b => b.which === which && !b.hidden);
       if (!boxes.length) return;
       const button = addField(name, "button", { size: boxes[0].size ?? 8 });
-      for (const b of boxes) addWidget(button, b.page, b.x, b.y, b.w, b.h, { caption: b.caption, ...(b.size ? { ink: lay.SOFT_INK } : { border: lay.ACCENT, bg: lay.ACCENT }), bw: 0, action: js(forAttach(file, script(file) + (file === "reset-form" && groupsOf(form).length ? AFTER_RESET : ""), attach)), flags: 0 }); // (a small one: no fill or border, the rounded soft background is drawn on the page behind it)
+      for (const b of boxes) {
+        const hasSoft = !!b.size || (b.r !== undefined && b.r > 0);
+        const bg = b.bg ? lay.hexRGB(b.bg) : undefined, border = b.border ? lay.hexRGB(b.border) : undefined, ink = b.color ? lay.hexRGB(b.color) : undefined;
+        const look: Look = hasSoft
+          ? { ink: ink ?? (b.size ? lay.SOFT_INK : lay.WHITE), bw: 0 }
+          : { border: border ?? bg ?? lay.ACCENT, bg: bg ?? lay.ACCENT, bw: border ? 0.75 : 0, ...(ink && { ink }) };
+        addWidget(button, b.page, b.x, b.y, b.w, b.h, { caption: b.caption, ...look, action: js(forAttach(file, script(file) + (file === "reset-form" && groupsOf(form).length ? AFTER_RESET : ""), attach)), flags: 0 }); // (a small/rounded one: no fill or border, the rounded soft background is drawn on the page behind it)
+      }
     });
   }
   // "Generate QR Code" and "Print Form", under the QR code.
   const pipe = form.qrFormat === "pipe" ? "-pipe" : "";
-  if (qr.slots.length && qr.single) { // a copied form: one button, 300 pt wide (checks, makes the QR code, opens printing)
+  if (qr.slots.length && form.qrButtons) {
+    for (const rb of resolveQrButtons(qr, form.qrButtons)) {
+      const [name, file] = rb.which === "save" ? ["__save_print", "save-and-print"] : rb.which === "generate" ? ["__generate_qr", "generate-qr" + pipe] : ["__print_form", "print-form" + pipe];
+      addWidget(addField(name, "button", { size: rb.size }), rb.page, rb.x, rb.y, rb.w, rb.h, { caption: rb.caption, border: rb.border ?? rb.bg, bg: rb.bg, bw: rb.bw, ...(rb.ink && { ink: rb.ink }), ...(rb.r !== undefined && { r: rb.r }), action: js(forAttach(rb.which === "save" ? "save-and-print" : rb.which === "generate" ? "generate-qr" : "print-form", script(file), attach)), flags: rb.hidden ? 2 : 0 });
+    }
+  } else if (qr.slots.length && qr.single) { // a copied form: one button, 300 pt wide (checks, makes the QR code, opens printing)
     const [bx, by] = qr.button;
     addWidget(addField("__save_print", "button", { size: 10 }), qr.page, bx, by, 300, 22, { caption: "Save and Print", border: lay.ACCENT, bg: lay.ACCENT, bw: 0, action: js(forAttach("save-and-print", script("save-and-print"), attach)), flags: 0 });
   } else if (qr.slots.length) [["__generate_qr", "Generate QR Code", "generate-qr"], ["__print_form", "Print Form", "print-form"]].forEach(([name, caption, file], i) => {
@@ -1785,16 +1798,16 @@ export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: 
     return [c + r, c, "m", c + r, c + q, c + q, c + r, c, c + r, "c", c - q, c + r, c - r, c + q, c - r, c, "c", c - r, c - q, c - q, c - r, c, c - r, "c", c + q, c - r, c + r, c - q, c + r, c, "c"]
       .map(v => (typeof v === "number" ? fmt(v) : v)).join(" ");
   };
-  const textAt = (text: string, size: number, x: number, y: number) => lay.CJK.test(text)
-    ? `BT 0 g ${fmt(x)} ${fmt(y)} Td ${show(text, "Helv", size, opt.cjk)} ET `
-    : `BT /Helv ${fmt(size)} Tf 0 g ${fmt(x)} ${fmt(y)} Td (${pdfString(text)}) Tj ET `;
+  const textAt = (text: string, size: number, x: number, y: number, ink?: RGB) => lay.CJK.test(text)
+    ? `BT ${ink ? `${rgbText(ink)} rg` : "0 g"} ${fmt(x)} ${fmt(y)} Td ${show(text, "Helv", size, opt.cjk, ink ? rgbText(ink) : undefined)} ET `
+    : `BT /Helv ${fmt(size)} Tf ${ink ? `${rgbText(ink)} rg` : "0 g"} ${fmt(x)} ${fmt(y)} Td (${pdfString(text)}) Tj ET `;
   const widgetLook = (f: BField, w: BWidget, wd: number, ht: number) => {
     const base = frame(w, wd, ht), size = f.size ?? lay.TEXT;
     if (f.type === "text" || f.type === "choice") {
       const value = f.shown ?? (typeof f.value === "string" ? f.value : ""); // (a date shown as words: the words)
       const shownValue = f.name.endsWith("__list") && w.under && value === "Pick a date" ? "" : value; // a copied form's empty date line draws nothing (the old form's blank line), the list's own words only in a viewer that draws the field itself
       let body = "";
-      const draw = textAt; // (Latin in Helv, Chinese runs in the packed Noto)
+      const draw = (t: string, s: number, x: number, y: number) => textAt(t, s, x, y, f.readOnly ? w.ink : undefined); // (Latin in Helv, Chinese runs in the packed Noto)
       if (shownValue && !f.comb && f.type === "text" && takesChinese(f.name)) { // the packed font draws the whole answer, centred as Arial's line (the /DA font, so Acrobat redraws it the same)
         const anc = chineseFont(f), fn = anc === "ANC" ? "FSC" : "FTC", at = Math.min(12, (ht - 2) / LINE), put = (t: string, y: number) => `BT /${fn} ${fmt(at)} Tf 0 g 2 ${fmt(y)} Td ${gidHex(opt.cjk!, anc, t)} Tj ET `;
         if (f.multiline) lay.wrap(shownValue, at, wd - 4).forEach((line, i) => (body += put(line, ht - 2 - ASC * at - i * LINE * at)));

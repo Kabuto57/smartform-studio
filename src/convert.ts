@@ -79,7 +79,7 @@ export function convertToFreeform(form: Template): Template {
       const r0 = want.get(q.id)?.[0], limit = b.x + b.w - PAD;
       const r = r0 && SEEN.includes(q.kind) && r0[2] > limit ? [r0[0], r0[1], Math.max(r0[0] + 20, limit), r0[3]] as Rect : r0; // (a box must stay inside its card: the flowing "Amount in words" runs past it)
       if (r && r !== r0) want.set(q.id, [r, ...(want.get(q.id) ?? []).slice(1)]);
-      delete q.half; delete q.cols; delete q.box; delete q.beside; delete q.height;
+      delete q.half; delete q.cols; delete q.colsOffset; delete q.align; delete q.box; delete q.beside; delete q.height;
       if (q.showIf?.length && SEEN.includes(q.kind) && q.label.trim()) { // flowing prints this label always; hand-placed hides it with the question, so it is printed words and the question's own label is switched off (Show label off: the name stays as `ask`)
         const ink = laid.pages[qb.page].filter(x => x.t === "text" && !x.hint && x.x >= qb.x - 1 && x.x <= qb.x + qb.w + 1 && x.y >= qb.y - 1 && x.y <= qb.y + qb.h + 1);
         if (ink.length) {

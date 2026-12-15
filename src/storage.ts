@@ -12,7 +12,7 @@
 import { NS } from "./dom";
 import { H, HEADER_SIZE, PRESETS, PROFILE_COLORS, PROFILE_FLAGS, PROFILE_RANGE, PROFILE_SCOPE, STYLE_DEFAULT, STYLE_RANGE, W, hexRGB, readShapes, tooRed } from "./layout";
 import {
-  slug, validLines, followerIds, REPEAT_CAPTION_MAX, REPEAT_COLS, REPEAT_KINDS, REPEAT_MAX, type Repeat, type Template, type Block, type ButtonEdit, type Field, type HeaderButtons, type HeaderSizes, type Logo, type Rule, type RuleEdit, type Section,
+  BUTTONS, slug, validLines, followerIds, REPEAT_CAPTION_MAX, REPEAT_COLS, REPEAT_KINDS, REPEAT_MAX, type ButtonName, type QrButtons, type Repeat, type Template, type Block, type ButtonEdit, type Field, type HeaderButtons, type HeaderSizes, type Logo, type Rule, type RuleEdit, type Section,
   type Style, type Values,
 } from "./model";
 import type { Profile } from "./model";
@@ -326,16 +326,42 @@ export function cleanLogo(x: unknown): Logo | undefined {
 export const CAPTION_MAX = 30;
 const within = (x: unknown, lo: number, hi: number) => { const n = optNum(x); return n === undefined ? undefined : Math.min(hi, Math.max(lo, Math.round(n * 100) / 100)); };
 const nonZero = (n: number | undefined) => (n ? n : undefined);
-/** One header button's edit: the caption capped, the moves kept inside the page, unknown keys dropped, defaults (0, false, "") removed. */
-function cleanButton(x: unknown): ButtonEdit | undefined {
+const cleanColor = (v: unknown) => (hexRGB(v) && !tooRed(v) ? (v as string).toLowerCase() : undefined);
+/** One button's edit: caption capped, moves/sizes kept inside the page, #RRGGBB colours (never mandatory red), unknown keys dropped, defaults removed. */
+export function cleanButton(x: unknown): ButtonEdit | undefined {
   if (!isObj(x)) return undefined;
-  const o = put({} as ButtonEdit, { caption: typeof x.caption === "string" && x.caption.trim() ? x.caption.slice(0, CAPTION_MAX) : undefined, dx: nonZero(within(x.dx, -W, W)), dy: nonZero(within(x.dy, -H, H)), hide: x.hide === true ? true : undefined, size: within(x.size, 6, 10) });
+  const o = put({} as ButtonEdit, {
+    caption: typeof x.caption === "string" && x.caption.trim() ? x.caption.slice(0, CAPTION_MAX) : undefined,
+    dx: nonZero(within(x.dx, -W, W)),
+    dy: nonZero(within(x.dy, -H, H)),
+    hide: x.hide === true ? true : undefined,
+    size: within(x.size, 6, 18),
+    w: within(x.w, 20, W),
+    h: within(x.h, 10, 120),
+    bg: cleanColor(x.bg),
+    border: cleanColor(x.border),
+    color: cleanColor(x.color),
+    r: x.r !== undefined ? within(x.r, 0, 20) : undefined,
+  });
   return Object.keys(o).length ? o : undefined;
 }
 /** The header buttons' edits ("check", "reset"), or undefined when nothing is left. */
 export function cleanButtons(x: unknown): HeaderButtons | undefined {
   if (!isObj(x)) return undefined;
   const o = put({} as HeaderButtons, { check: cleanButton(x.check), reset: cleanButton(x.reset) });
+  return Object.keys(o).length ? o : undefined;
+}
+/** QR buttons' edits ("save", "generate", "print"), or undefined when nothing is left. */
+export function cleanQrButtons(x: unknown): QrButtons | undefined {
+  if (!isObj(x)) return undefined;
+  const o = put({} as QrButtons, { save: cleanButton(x.save), generate: cleanButton(x.generate), print: cleanButton(x.print) });
+  return Object.keys(o).length ? o : undefined;
+}
+/** Section action button edits, or undefined when nothing is left. */
+export function cleanButtonEdits(x: unknown): Section["buttonEdits"] {
+  if (!isObj(x)) return undefined;
+  const o: Partial<Record<ButtonName, ButtonEdit>> = {};
+  for (const k of Object.keys(BUTTONS) as ButtonName[]) { const b = cleanButton(x[k]); if (b) o[k] = b; }
   return Object.keys(o).length ? o : undefined;
 }
 /** The rule's edit: thickness 0.25 to 6 pt, a move inside the page, hidden; unknown keys dropped. */
@@ -438,6 +464,8 @@ export function cleanField(x: Obj, notes: string[] = []): Field {
     options: Array.isArray(x.options) ? x.options.map(str) : undefined,
     requiredIf: cleanRules(x.requiredIf), activeIf: cleanRules(x.activeIf),
     cols: optNum(x.cols), max: optNum(x.max), box: optNum(x.box), beside: optNum(x.beside), height: optNum(x.height), was: cleanWas(x.was),
+    colsOffset: (n => (n !== undefined && Number.isInteger(n) && n >= 1 && n <= 11 ? n : undefined))(optNum(x.colsOffset)),
+    align: oneOf(x.align, ["center", "right"] as const),
     lines: Array.isArray(x.lines) ? x.lines.filter((i): i is string => typeof i === "string") : undefined,
   });
 }
@@ -496,6 +524,7 @@ export function cleanForm(raw: unknown): Template {
     if ("note" in s) sec.note = str(s.note);
     sec.fields.forEach((f, i) => { const v = validLines(sec.fields, i); if (v.length) f.lines = v; else delete f.lines; }); // combined lines: only a real run right after the question (unknown ids and gaps dropped)
     put(sec, { cols: optNum(s.cols), min_height: optNum(s.min_height), width: oneOf(s.width, ["full", "half"] as const), span: oneOf(s.span, [3, 4, 5, 7, 8, 9, 10, 11] as const) });
+    { const be = "buttonEdits" in s ? cleanButtonEdits(s.buttonEdits) : undefined; if (be) sec.buttonEdits = be; else delete sec.buttonEdits; }
     { const st = cleanStyle(s.style, true); if (st) sec.style = st; else delete sec.style; }
     delete sec.repeatOf; // (made by expandRepeat, never read)
     { const r = readRepeat(s.repeat, notes, sec); if (r) sec.repeat = r; else delete sec.repeat; }
@@ -537,7 +566,7 @@ export function cleanForm(raw: unknown): Template {
         if (p === f) { notes.push(`${f.id}: "Choices depend on" goes round in a circle, so it was dropped`); delete f.optionsBy; break; }
     }
   }
-  for (const [k, clean] of [["buttons", cleanButtons], ["rule", cleanRule], ["sizes", cleanSizes]] as const) { const v = k in raw ? clean(raw[k]) : undefined; if (v) (out as unknown as Obj)[k] = v; else delete out[k]; }
+  for (const [k, clean] of [["buttons", cleanButtons], ["qrButtons", cleanQrButtons], ["rule", cleanRule], ["sizes", cleanSizes]] as const) { const v = k in raw ? clean(raw[k]) : undefined; if (v) (out as unknown as Obj)[k] = v; else delete out[k]; }
   { const st = cleanStyle(raw.style); if (st) out.style = st; else delete out.style; }
   { const r = isObj(raw.ring) ? raw.ring : undefined, n = (v: unknown, hi: number) => { const x = optNum(v); return x !== undefined && x >= 0 && x <= hi ? x : 0; }; if (r && n(r.r, 8) > 0) out.ring = { r: n(r.r, 8), x: n(r.x, 8), y: n(r.y, 8) }; else delete out.ring; } // a fixed copy's rounded mandatory outline: corner radius and how far it sticks out of the answer boxes, in points
   cleanLooks(out, raw);
@@ -548,8 +577,14 @@ export function cleanForm(raw: unknown): Template {
   } else delete out.payloadKeys;
   if (!(Array.isArray(raw.checkValue) && raw.checkValue.length === 2 && raw.checkValue.every(v => typeof v === "string" && /^\w{1,20}$/.test(v)) && raw.checkValue[0] !== raw.checkValue[1])) delete out.checkValue; // a tick box's two answers in the QR payload
   if ("logo" in raw) { const l = cleanLogo(raw.logo); if (l) out.logo = l; else delete out.logo; }
-  if ("texts" in raw) { // a fixed copy's printed words: only the well-formed ones
-    const ok = Array.isArray(raw.texts) ? raw.texts.filter((x): x is Obj => isObj(x) && typeof x.text === "string" && isObj(x.frame) && ["page", "x", "y", "w", "h"].every(k => optNum((x.frame as Obj)[k]) !== undefined)) : [];
+  if ("texts" in raw) { // a fixed copy's printed words: only the well-formed ones; validate optional color (#RRGGBB, not tooRed) and align ("center" | "right")
+    const ok = Array.isArray(raw.texts) ? raw.texts.filter((x): x is Obj => isObj(x) && typeof x.text === "string" && isObj(x.frame) && ["page", "x", "y", "w", "h"].every(k => optNum((x.frame as Obj)[k]) !== undefined)).map(x => {
+      if (!("color" in x) && !("align" in x)) return x;
+      const item: Obj = { ...x };
+      const c = cleanColor(x.color); if (c) item.color = c; else delete item.color;
+      const a = oneOf(x.align, ["center", "right"] as const); if (a) item.align = a; else delete item.align;
+      return item;
+    }) : [];
     if (ok.length) out.texts = ok as unknown as Template["texts"]; else delete out.texts;
   }
   if ("qrBlock" in raw) { // a fixed copy's QR code section: finite numbers (layout.ts sets its size), else dropped (the form gets its own QR page)

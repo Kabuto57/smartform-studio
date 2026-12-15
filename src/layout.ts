@@ -6,7 +6,7 @@
 // drawn (`sections`, `questions`), for the canvas to select and drag.
 import METRICS from "./metrics.json";
 import { ANOTHER_W, ANOTHER_H, expandRepeat, rowCount, rowsId, rowId, addName, removeName, repeatCols, ADD_TIP, REMOVE_TIP, HEAD_H, ROW_H, ROW_STEP, REM_W, ADD_W, ADD_H } from "./repeat";
-import { BUTTONS, LINES_MAX, choicesOf, allChoicesOf, validLines, activeRules, isActive, isRequired, type Block, type Field, type Frame, type HeaderButtons, type HeaderSizes, type Logo, type MoveRule, type PageShape, type Rule, type RuleEdit, type Section, type Style, type Template, type Values, type PresetName, type Profile, type RepeatOf, type ThemeName } from "./model";
+import { BUTTONS, LINES_MAX, choicesOf, allChoicesOf, validLines, activeRules, isActive, isRequired, type Block, type Field, type Frame, type HeaderButtons, type HeaderSizes, type Logo, type MoveRule, type PageShape, type QrButtons, type Rule, type RuleEdit, type Section, type Style, type Template, type Values, type PresetName, type Profile, type RepeatOf, type ThemeName } from "./model";
 
 // ---- 1. Settings (layout.py section 1)
 export const W = 595.28, H = 841.89, M = 42;
@@ -87,8 +87,9 @@ export interface Laid {
   deco: (Box & { id: string; hidden?: boolean; locked?: boolean })[]; // the page items (Template.shapes) in their stacking order, hidden ones too (they are not drawn), for hit-testing
   logo?: Box;                                    // the header logo on the first page
   buttons?: HeaderButtons;                       // the Check form / Reset form edits, only when the form has some (so an unedited form lays out as before)
+  qrButtons?: QrButtons;                         // QR button edits, only when set (so an unedited form lays out as before)
   leaders: Record<string, string>; // a later line of a combined box -> the question whose width and box it shares
-  rows: { si: number; ids: string[]; cols: number[]; max?: number[]; of: number }[]; // the grid: each row's questions and their columns
+  rows: { si: number; ids: string[]; cols: number[]; max?: number[]; of: number; starts?: number[] }[]; // the grid: each row's questions and their columns (starts: 0-based start columns when offset/aligned)
   qrExtra: Shape[];                            // the hidden page template for codes 3 and up (not one of `pages`)
   headerShift: number;                         // how far the Check form / Reset form buttons moved left to make room for the application date in the header
   lastQuestionPage: number;
@@ -118,7 +119,7 @@ const words = (t: string) => (t.toLowerCase().match(/[a-z0-9]+/g) ?? []);
 const STOP = new Set(["to", "the", "of", "a", "an", "and", "or", "for", "in", "on", "by", "with", "as", "is"]);
 
 /** One thing in a section: it is `h` tall and drawn with its top-left corner at (x, top), `w` wide. */
-interface Part { h: number; sep: "light" | "dark" | "none"; paint: (x: number, top: number, w: number) => void; ids?: string[]; cols?: number[]; max?: number[] }
+interface Part { h: number; sep: "light" | "dark" | "none"; paint: (x: number, top: number, w: number) => void; ids?: string[]; cols?: number[]; max?: number[]; starts?: number[] }
 /** A question in the list a section is made of: `items` is set for a box with lines (the first question holds the rest); `label` overrides the wording shown ("" = no label). */
 interface It { q: Field; items?: Field[]; label?: string }
 /** Something small on a row of choices: `flex` = it takes the room left on its line (at least that wide). */
@@ -167,8 +168,18 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
   const logo = form.logo, logoOk = !!logo && sizeOk(logo.pw, logo.ph), logoH = clamp(logo?.h, 12, 24, 24);
   const logoW = logo ? (logoOk ? (logoH * logo.pw) / logo.ph : logoH) : 0;
   const logoLeft = !!logo && logo.align !== "right", logoGap = logoLeft ? logoW + 8 : 0; // header text moves right of a left logo
-  /** A small button's rounded soft background on page 1 (the PDF button on top has no fill: Acrobat buttons cannot be rounded). */
-  const softBacks = () => { for (const b of headerButtons(1, form.buttons)) if (b.size && !b.hidden) out.pages[0].push({ t: "rect", x: b.x, y: b.y, w: b.w, h: b.h, fill: SOFT_FILL, border: SOFT_LINE, bw: 0.5, r: 3 }); };
+  /** A small or rounded header button's background shape (the PDF widget on top has no fill so Acrobat does not draw square corners over it). */
+  const softBacks = (p = 0) => {
+    for (const b of headerButtons(out.pages.length, form.buttons, out.headerShift)) {
+      if (b.page !== p || b.hidden) continue;
+      if (b.size || (b.r !== undefined && b.r > 0)) {
+        const fill = hexRGB(b.bg) ?? (b.size ? SOFT_FILL : ACCENT);
+        const border = hexRGB(b.border) ?? (b.size ? SOFT_LINE : undefined);
+        const r = b.r ?? 3;
+        out.pages[p].push({ t: "rect", x: b.x, y: b.y, w: b.w, h: b.h, fill, ...(border && { border }), bw: border ? 0.5 : 0, ...(r > 0 && { r }) });
+      }
+    }
+  };
   function newPage(first = false) {
     page = out.pages.push([]) - 1;
     const issuer = safe(form.issuer).toUpperCase();
@@ -185,7 +196,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     const rule = form.rule; // an edited rule: its own thickness, a move up or down, or hidden (the content below does not move)
     if (!rule?.hide) ln(M, ruleY(rule), W - M, ruleY(rule), rule ? clamp(rule.w, 0.25, 6, first ? 1.5 : 0.5) : first ? 1.5 : 0.5, ACCENT);
     top = H - 34;
-    if (first) softBacks();
+    softBacks(page);
   }
 
   const addField = (name: string, type: PdfField["type"], more: Partial<PdfField> = {}) => {
@@ -268,10 +279,12 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
   const itLabel = (it: It) => it.label ?? (it.items ? it.q.label.replace(LINE_RE, "") : it.q.label);
   /** A repeating group's hidden counter, read by the rules (`top`: the section's or the table's top). */
   const repeatCounter = (g: RepeatOf, x: number, top: number) => addWidget(addField(rowsId(g), "text", { value: String(rowCount(g, answers)), size: 8, tooltip: g.label }), x, top - 1, 1, 1, { bg: null, flags: 34 });
-  const repeatBtn = (g: RepeatOf, r: number, x: number, y: number, w: number, h: number) => { // "+" is row 1's (r = 0), "-" row r's: shown while the row is (the script shows and hides them)
-    const on = { border: ACCENT, bg: ACCENT, bw: 0, flags: (r === 0 ? rowCount(g, answers) < g.max : r <= rowCount(g, answers)) ? 0 : 2 };
-    if (r === 0) addWidget(addField(addName(g), "button", { size: 9, tooltip: ADD_TIP, script: "add-row" }), x, y, w, h, { caption: g.add ?? "+ Add row", ...on });
-    else addWidget(addField(removeName(g, r), "button", { size: 9, tooltip: REMOVE_TIP, script: "remove-row" }), x, y, w, h, { caption: g.remove ?? "-", ...on });
+  const repeatBtn = (g: RepeatOf, r: number, x: number, y: number, w: number, h: number, look?: { bg?: RGB; border?: RGB; bw?: number; ink?: RGB; size?: number; r?: number }) => { // "+" is row 1's (r = 0), "-" row r's: shown while the row is (the script shows and hides them)
+    const on = look
+      ? { border: look.border ?? look.bg ?? ACCENT, bg: look.bg ?? ACCENT, bw: look.bw ?? 0, ...(look.ink && { ink: look.ink }), ...(look.r !== undefined && { r: look.r }), flags: (r === 0 ? rowCount(g, answers) < g.max : r <= rowCount(g, answers)) ? 0 : 2 }
+      : { border: ACCENT, bg: ACCENT, bw: 0, flags: (r === 0 ? rowCount(g, answers) < g.max : r <= rowCount(g, answers)) ? 0 : 2 };
+    if (r === 0) addWidget(addField(addName(g), "button", { size: look?.size ?? 9, tooltip: ADD_TIP, script: "add-row" }), x, y, w, h, { caption: g.add ?? "+ Add row", ...on });
+    else addWidget(addField(removeName(g, r), "button", { size: look?.size ?? 9, tooltip: REMOVE_TIP, script: "remove-row" }), x, y, w, h, { caption: g.remove ?? "-", ...on });
   };
   /** A repeating group drawn as a table: the counter, the "+ Add row" under the table and the "-" of each row (at its left; `bh` is a box's height there). */
   function repeatBits(g: RepeatOf, x: number, top: number, w: number, bh: number) {
@@ -307,22 +320,24 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     const h = boxH(it), by = y - lh - h, lc = PF(undefined, it.q).labelColor;
     if (side) { // the label beside its box (the profile's label placement): one line, level with the box, the box after it
       const l = lines[0] ?? "", base = by + h / 2 - LABEL * 0.35, bw = capBox(it.q, w - side);
-      txt(l, x, base, LABEL, false, lc);
-      if (itStar(it) && l) txt("*", x + width(l, LABEL) + 1.5, base, 7.5, true, RED);
-      placeBox(it.q, x + side, by, bw, h); reg(it.q.id, x, by, side + bw, h);
+      const ax = bw < w - side && it.q.align === "right" ? x + w - side - bw : bw < w - side && it.q.align === "center" ? x + (w - side - bw) / 2 : x;
+      txt(l, ax, base, LABEL, false, lc);
+      if (itStar(it) && l) txt("*", ax + width(l, LABEL) + 1.5, base, 7.5, true, RED);
+      placeBox(it.q, ax + side, by, bw, h); reg(it.q.id, ax, by, side + bw, h);
       return;
     }
-    drawLabel(lines, x, y, itNeed(it), lc);
     const bw = capBox(it.q, w);
+    const ax = bw < w && it.q.align === "right" ? x + w - bw : bw < w && it.q.align === "center" ? x + (w - bw) / 2 : x;
+    drawLabel(lines, ax, y, itNeed(it), lc);
     if (it.items) {
       const grp = it.items, open = grp.some(g => need(g) && isBlank(answers[g.id])), off = !open && !!activeRules(grp[0]).length && !isActive(grp[0], answers);
       const one = boxLook(form, it.q);
-      if (one) softBox(it.q, one, x, by, bw, h, grp.slice(1).map((_, k) => by + h - (k + 1) * BOX)); // (one rounded box, light rules between the lines)
-      else { const pf = PF(undefined, it.q), rr = pf.boxRadius ? { r: pf.boxRadius } : {}; rc(x, by, bw, h, open ? { border: RED, bw: 1.25, ...rr } : off ? { border: OFF_LINE, bw: 0.75, ...rr } : { border: pf.boxBorder, bw: pf.boxBorderW, ...rr });
-        for (let k = 1; k < grp.length; k++) ln(x, by + h - k * BOX, x + bw, by + h - k * BOX, 0.4, off ? OFF_LINE : RULE); }
-      grp.forEach((g, k) => { placeBox(g, x, by + h - (k + 1) * BOX, bw, BOX, { bg: off ? OFF_FILL : null }, true); if (k) reg(g.id, x, by + h - (k + 1) * BOX, bw, BOX); });
-      reg(it.q.id, x, by + h - BOX, bw, BOX + lh);
-    } else { placeBox(it.q, x, by, bw, h); reg(it.q.id, x, by, bw, h + lh); }
+      if (one) softBox(it.q, one, ax, by, bw, h, grp.slice(1).map((_, k) => by + h - (k + 1) * BOX)); // (one rounded box, light rules between the lines)
+      else { const pf = PF(undefined, it.q), rr = pf.boxRadius ? { r: pf.boxRadius } : {}; rc(ax, by, bw, h, open ? { border: RED, bw: 1.25, ...rr } : off ? { border: OFF_LINE, bw: 0.75, ...rr } : { border: pf.boxBorder, bw: pf.boxBorderW, ...rr });
+        for (let k = 1; k < grp.length; k++) ln(ax, by + h - k * BOX, ax + bw, by + h - k * BOX, 0.4, off ? OFF_LINE : RULE); }
+      grp.forEach((g, k) => { placeBox(g, ax, by + h - (k + 1) * BOX, bw, BOX, { bg: off ? OFF_FILL : null }, true); if (k) reg(g.id, ax, by + h - (k + 1) * BOX, bw, BOX); });
+      reg(it.q.id, ax, by + h - BOX, bw, BOX + lh);
+    } else { placeBox(it.q, ax, by, bw, h); reg(it.q.id, ax, by, bw, h + lh); }
   }
 
   // ---- widths come from content (rule 6)
@@ -334,16 +349,64 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
   const autoCols = (w: number, gap = COLUMN_GAP) => Math.max(1, Math.ceil((40 + gap) / ((w - 11 * gap) / 12 + gap)));
   /** Cells side by side, widths in proportion to what each needs; labels in a row get the same height. */
   function rowOf(cells: { it: It; w: number }[], w: number, gap = COLUMN_GAP, minLab = 0, each = 0): Part {
-    const room = w - gap * (cells.length - 1), cw = (w - 11 * gap) / 12; // (a column of the 12-column grid)
-    const set = cells.map(c => (!each && c.it.q.cols ? Math.min(12, c.it.q.cols) : 0)); // cells whose columns were set by hand take exactly those; the others share what is left by need
-    const autoC = autoCols(w, gap), nAuto = set.filter(k => !k).length, used = () => set.reduce((a, k) => a + k, 0) + nAuto * autoC;
-    while (used() > 12 && Math.max(...set) > 1) set[set.indexOf(Math.max(...set))]--; // a row never has more than 12 columns (a cell without any takes at least its minimum): trim the widest hand-set cell
+    const hasShift = !each && cells.some(c => c.it.q.colsOffset || (c.it.q.align && c.it.q.align !== "left"));
+    if (!hasShift) {
+      const room = w - gap * (cells.length - 1), cw = (w - 11 * gap) / 12; // (a column of the 12-column grid)
+      const set = cells.map(c => (!each && c.it.q.cols ? Math.min(12, c.it.q.cols) : 0)); // cells whose columns were set by hand take exactly those; the others share what is left by need
+      const autoC = autoCols(w, gap), nAuto = set.filter(k => !k).length, used = () => set.reduce((a, k) => a + k, 0) + nAuto * autoC;
+      while (used() > 12 && Math.max(...set) > 1) set[set.indexOf(Math.max(...set))]--; // a row never has more than 12 columns (a cell without any takes at least its minimum): trim the widest hand-set cell
+      const left = room - set.reduce((a, k) => a + (k ? k * cw + (k - 1) * gap : 0), 0), total = cells.reduce((a, c, i) => a + (set[i] ? 0 : c.w), 0);
+      const ws = cells.map((c, i) => each || (set[i] ? set[i] * cw + (set[i] - 1) * gap : (Math.max(left, 40 * set.filter(k => !k).length) * c.w) / total));
+      const nCols = ws.map((x, i) => set[i] || Math.max(1, Math.round((x + gap) / (cw + gap))));
+      const lines = cells.map((c, i) => cellLines(c.it, ws[i])), sides = cells.map((c, i) => sideOf(c.it, ws[i])), lh = Math.max(minLab, ...lines.map((l, i) => (sides[i] ? 0 : labH(l))));
+      const h = lh + Math.max(...cells.map(c => boxH(c.it)));
+      return { h, sep: "light", ids: cells.map(c => c.it.q.id), cols: nCols, max: nCols.map((_, i) => 12 - nCols.reduce((a, c, j) => a + (j === i ? 0 : c), 0)), paint: (x, y) => { let cx = x; cells.forEach((c, i) => { drawCell(c.it, cx, y, ws[i], lines[i], lh, sides[i]); cx += ws[i] + gap; }); } };
+    }
+    const cw = (w - 11 * gap) / 12, autoC = autoCols(w, gap);
+    const set = cells.map(c => (c.it.q.cols ? Math.min(12, c.it.q.cols) : 0));
+    const offs = cells.map(c => Math.max(0, Math.min(11, Math.round(c.it.q.colsOffset ?? 0))));
+    const nAuto = set.filter(k => !k).length;
+    const used = () => set.reduce((a, k) => a + k, 0) + offs.reduce((a, k) => a + k, 0) + nAuto * autoC;
+    while (used() > 12 && Math.max(...offs) > 0) offs[offs.indexOf(Math.max(...offs))]--;
+    while (used() > 12 && Math.max(...set) > 1) set[set.indexOf(Math.max(...set))]--;
+    const offPts = offs.reduce((a, o) => a + o * (cw + gap), 0);
+    const room = w - gap * (cells.length - 1) - offPts;
     const left = room - set.reduce((a, k) => a + (k ? k * cw + (k - 1) * gap : 0), 0), total = cells.reduce((a, c, i) => a + (set[i] ? 0 : c.w), 0);
-    const ws = cells.map((c, i) => each || (set[i] ? set[i] * cw + (set[i] - 1) * gap : (Math.max(left, 40 * set.filter(k => !k).length) * c.w) / total));
+    const ws = cells.map((c, i) => (set[i] ? set[i] * cw + (set[i] - 1) * gap : (Math.max(left, 40 * set.filter(k => !k).length) * c.w) / total));
     const nCols = ws.map((x, i) => set[i] || Math.max(1, Math.round((x + gap) / (cw + gap))));
+    const spareCols = Math.max(0, 12 - nCols.reduce((a, k) => a + k, 0) - offs.reduce((a, k) => a + k, 0));
+    const starts: number[] = [];
+    let colCursor = 0;
+    cells.forEach((c, i) => {
+      colCursor += offs[i];
+      if (cells.length === 1 && !offs[0]) {
+        if (c.it.q.align === "right") colCursor = Math.max(0, 12 - nCols[0]);
+        else if (c.it.q.align === "center") colCursor = Math.max(0, Math.floor((12 - nCols[0]) / 2));
+      } else if (i === cells.length - 1 && !offs[i] && c.it.q.align === "right") colCursor += spareCols;
+      starts.push(colCursor);
+      colCursor += nCols[i];
+    });
     const lines = cells.map((c, i) => cellLines(c.it, ws[i])), sides = cells.map((c, i) => sideOf(c.it, ws[i])), lh = Math.max(minLab, ...lines.map((l, i) => (sides[i] ? 0 : labH(l))));
     const h = lh + Math.max(...cells.map(c => boxH(c.it)));
-    return { h, sep: "light", ids: cells.map(c => c.it.q.id), cols: nCols, max: nCols.map((_, i) => 12 - nCols.reduce((a, c, j) => a + (j === i ? 0 : c), 0)), paint: (x, y) => { let cx = x; cells.forEach((c, i) => { drawCell(c.it, cx, y, ws[i], lines[i], lh, sides[i]); cx += ws[i] + gap; }); } };
+    return {
+      h, sep: "light", ids: cells.map(c => c.it.q.id), cols: nCols,
+      max: nCols.map((_n, i) => 12 - nCols.reduce((a, c, j) => a + (j === i ? 0 : c), 0) - offs.reduce((a, k, j) => a + (j === i ? 0 : k), 0) - offs[i]),
+      starts,
+      paint: (x, y) => {
+        if (cells.length === 1 && !offs[0] && (cells[0].it.q.align === "right" || cells[0].it.q.align === "center")) {
+          const cx = cells[0].it.q.align === "right" ? x + w - ws[0] : x + (w - ws[0]) / 2;
+          drawCell(cells[0].it, cx, y, ws[0], lines[0], lh, sides[0]);
+          return;
+        }
+        let cx = x;
+        cells.forEach((c, i) => {
+          cx += offs[i] * (cw + gap);
+          if (i === cells.length - 1 && !offs[i] && c.it.q.align === "right") cx = Math.max(cx, x + w - ws[i]);
+          drawCell(c.it, cx, y, ws[i], lines[i], lh, sides[i]);
+          cx += ws[i] + gap;
+        });
+      },
+    };
   }
   /** Questions one under another in a column (the name / address blocks). */
   function stackOf(its: It[], w: number | number[], gap = 3) {
@@ -365,9 +428,9 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
   };
   /** Static words that must hide with their question (showIf): a read-only text box "<id>__lab" (k = 0, the label) or "<id>__lab<k>" (option k), no border, no fill. */
   const hideFlags = (q: Field) => (!q.showIf?.length || isActive({ ...q, activeIf: q.showIf }, answers) ? {} : { flags: 34 }); // hidden at open (F = 34: Hidden and NoView, so a viewer that ignores scripts or the Hidden bit still shows nothing) while its rule does not hold
-  function labBox(q: Field, k: number, text: string, x: number, base: number, size: number, bold = false, wd?: number) {
+  function labBox(q: Field, k: number, text: string, x: number, base: number, size: number, bold = false, wd?: number, ink?: RGB) {
     const w = wd ?? width(text, size, bold) + 5;
-    addWidget(addField(k ? `${q.id}__lab${k}` : `${q.id}__lab`, "text", { value: text, readOnly: true, size, tooltip: text }), x - 2, base - size * 0.3 - 1.5, w, size + 3, { bg: null, ...hideFlags(q) });
+    addWidget(addField(k ? `${q.id}__lab${k}` : `${q.id}__lab`, "text", { value: text, readOnly: true, size, tooltip: text }), x - 2, base - size * 0.3 - 1.5, w, size + 3, { bg: null, ...(ink && { ink }), ...hideFlags(q) });
   }
   /** One choice: its round (or square) box at (x, y) and its words (`lines`, one or more) beside it. */
   function drawOpt(q: Field, i: number, x: number, y: number, lines: string[]) {
@@ -625,7 +688,14 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
   function partsOf(fields: Field[], w: number, frac: number, minLab = 0): Part[] {
     const parts: Part[] = [];
     const span = (k: number) => (k * (w - 11 * COLUMN_GAP)) / 12 + (k - 1) * COLUMN_GAP, fw = (q: Field) => (q.cols && q.cols < 12 ? span(q.cols) : w); // choices and tick boxes are not in the grid's rows: the width they were given is the room they wrap in
-    const sized = (q: Field, p: Part): Part => ({ ...p, cols: (p.ids ?? []).map(() => q.cols ?? 12), max: (p.ids ?? []).map(() => 12) });
+    const cw = (w - 11 * COLUMN_GAP) / 12;
+    const sized = (q: Field, p: Part): Part => {
+      const cols = (p.ids ?? []).map(() => q.cols ?? 12);
+      if (!q.colsOffset && (!q.align || q.align === "left")) return { ...p, cols, max: (p.ids ?? []).map(() => 12) };
+      const qw = fw(q), ox = q.colsOffset ? Math.min(w - qw, q.colsOffset * (cw + COLUMN_GAP)) : q.align === "right" ? Math.max(0, w - qw) : Math.max(0, (w - qw) / 2);
+      const startCol = q.colsOffset ? Math.min(11, q.colsOffset) : q.align === "right" ? Math.max(0, 12 - (q.cols ?? 12)) : Math.max(0, Math.floor((12 - (q.cols ?? 12)) / 2));
+      return { ...p, cols, max: (p.ids ?? []).map(() => 12 - (q.colsOffset ?? 0)), starts: (p.ids ?? []).map(() => startCol), paint: (x, y, pw) => p.paint(x + ox, y, pw) };
+    };
     let its: It[] = fields.filter(q => !followers.has(q.id)).map(itemOf);
     const checks = its.filter(it => it.q.kind === "check").length, docList = checks >= 4;
     const nameCol = Math.max(148, ...its.filter(it => it.q.kind === "check" && 4.4 * it.q.label.length + 30 <= 210).map(it => 4.4 * it.q.label.length + 30)); // (the mockups' guess of a tick box's name)
@@ -636,15 +706,15 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
       let row: { it: It; w: number }[] = [], used = 0, fc = 0, au = 0; // fc: columns set by hand, au: cells without (each gets at least one column)
       for (const it of grid) {
         const nw = needW(it, frac);
-        const c = it.q.cols ?? 0; // columns set by hand: the row is full at 12 of them, whatever the words need
-        if (row.length && (it.q.newRow || (used + nw + 6 > room && !(c && fc)) || fc + au * ac + (c || ac) > 12)) { rows.push(row); row = []; used = 0; fc = 0; au = 0; }
+        const c = it.q.cols ?? 0, off = it.q.colsOffset ?? 0; // columns set by hand: the row is full at 12 of them, whatever the words need
+        if (row.length && (it.q.newRow || (used + nw + 6 > room && !(c && fc)) || fc + au * ac + off + (c || ac) > 12)) { rows.push(row); row = []; used = 0; fc = 0; au = 0; }
         row.push({ it, w: nw }); used += nw + 6;
-        if (c) fc += c; else au++;
+        if (c || off) fc += c + off; else au++;
       }
       if (row.length) rows.push(row);
       for (const r of rows) {
         const sum = r.reduce((a, c) => a + c.w + 6, 0);
-        if (r.every(c => isShort(c.it)) && sum <= room * 0.55 && grid.length <= 3 && !r.some(c => c.it.q.cols)) { // a short section: each label beside its box
+        if (r.every(c => isShort(c.it)) && sum <= room * 0.55 && grid.length <= 3 && !r.some(c => c.it.q.cols || c.it.q.colsOffset || (c.it.q.align && c.it.q.align !== "left"))) { // a short section: each label beside its box
           const f = nowrap(r.flatMap((c, i): Atom[] => [...(i ? [SPACE(10)] : []), ...split(c.it.q, itLabel(c.it), Math.max(inlineW(c.it.q) * 1.6, 90), { shrink: true })]), w);
           parts.push({ h: f.h, sep: "light", ids: r.map(c => c.it.q.id), paint: (x, y) => f.paint(x, y) });
         } else parts.push(rowOf(r, w, COLUMN_GAP, minLab));
@@ -851,7 +921,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
       if (g >= 6) ln(inner.x, top - 3, inner.x + inner.w, top - 3, p.sep === "dark" ? 0.75 : 0.5, p.sep === "dark" ? DARK : LIGHT);
       top -= g;
       p.paint(inner.x, top, inner.w);
-      out.rows.push({ si: index, ids: p.ids ?? [], cols: p.cols ?? (p.ids ?? []).map(() => Math.max(1, Math.round(12 / Math.max(1, (p.ids ?? []).length)))), max: p.max, of: 12 });
+      out.rows.push({ si: index, ids: p.ids ?? [], cols: p.cols ?? (p.ids ?? []).map(() => Math.max(1, Math.round(12 / Math.max(1, (p.ids ?? []).length)))), max: p.max, of: 12, ...(p.starts && { starts: p.starts }) });
       top -= p.h;
       first = false;
     }
@@ -860,8 +930,18 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
       if (mayBreak && top - BUTTON_ROW - BOT_PAD < BOTTOM) { outline(); newPage(); mark = out.pages[page].length; boxTop = top; drawHead(true); }
       const x0 = inner.x + inner.w - s.buttons.length * (BUTTON_W + 6) + 6;
       s.buttons.forEach((name, k) => {
-        const f = addField(`__s${index + 1}_${name.replace(/-/g, "_")}`, "button", { size: 8, script: name });
-        addWidget(f, x0 + k * (BUTTON_W + 6), top - 2 - BUTTON_H, BUTTON_W, BUTTON_H, { caption: BUTTONS[name], border: ACCENT, bg: ACCENT, bw: 0, flags: 0 });
+        const ed = s.buttonEdits?.[name];
+        if (!ed) {
+          const f = addField(`__s${index + 1}_${name.replace(/-/g, "_")}`, "button", { size: 8, script: name });
+          addWidget(f, x0 + k * (BUTTON_W + 6), top - 2 - BUTTON_H, BUTTON_W, BUTTON_H, { caption: BUTTONS[name], border: ACCENT, bg: ACCENT, bw: 0, flags: 0 });
+          return;
+        }
+        const bw = ed.w ?? BUTTON_W, bh = ed.h ?? BUTTON_H;
+        const bx = Math.max(0, Math.min(W - bw, x0 + k * (BUTTON_W + 6) + (ed.dx ?? 0)));
+        const by = Math.max(0, Math.min(H - bh, top - 2 - bh + (ed.dy ?? 0)));
+        const bg = hexRGB(ed.bg) ?? ACCENT, border = hexRGB(ed.border), ink = hexRGB(ed.color);
+        const f = addField(`__s${index + 1}_${name.replace(/-/g, "_")}`, "button", { size: ed.size ?? 8, script: name });
+        addWidget(f, bx, by, bw, bh, { caption: ed.caption ?? BUTTONS[name], border: border ?? bg, bg, bw: border ? 0.75 : 0, ...(ink && { ink }), ...(ed.r !== undefined && { r: ed.r }), flags: ed.hide ? 2 : 0 });
       });
       top -= BUTTON_ROW;
     }
@@ -1022,7 +1102,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     const FS = 7, BOXH = 10, texts = (f: FixedFrame | undefined) => ({ size: f?.size ?? FS, bold: !!f?.bold });
     const pages = Math.max(pageNo(form.pages ?? 1), ...form.sections.map(s => pageNo(s.frame?.page) + 1), ...(form.texts ?? []).map(x => pageNo(x.frame.page) + 1), qrFrame(form.qrBlock) ? pageNo(form.qrBlock!.page) + 1 : 0); // (the QR code section's page too)
     for (let i = 0; i < pages; i++) out.pages.push([]);
-    softBacks();
+    for (let i = 0; i < pages; i++) softBacks(i);
     for (const s of form.sections) {
       const f = s.frame as FixedFrame | undefined;
       if (!f || !(s.style?.bandColor || s.style?.bandText)) continue;
@@ -1048,13 +1128,19 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     };
     const moved = (m?: MoveRule) => (m?.when.length && isActive({ id: "", label: "", kind: "text", activeIf: m.when } as Field, answers) ? m.dy : 0); // up is +
     // printed words at `f`: with a showIf, one read-only box per line ("s<n>__note__lab", "s<n>__note__lab1" ...: the script shows and hides them with the block; a multi-line box would be drawn in a font of the viewer's choice), else plain text
-    const drawWords = (note: string, f: FixedFrame, showIf: Rule[] | undefined, move: MoveRule | undefined, n: number, x: number, ty: number, ink?: RGB) => {
+    const drawWords = (note: string, f: FixedFrame, showIf: Rule[] | undefined, move: MoveRule | undefined, n: number, x: number, ty: number, ink?: RGB, align?: "left" | "center" | "right", ownInk = false) => {
       const { size, bold } = texts(f), lines = noteLines(f, note);
-      if (!showIf?.length) { for (const l of lines) { txt(l, x + 2, ty - size, size, bold, ink); ty -= size * 1.25; } return; }
+      const lineX = (l: string) => {
+        if (!align || align === "left") return x + 2;
+        const lw = width(l, size, bold);
+        return align === "center" ? x + (f.w - lw) / 2 : x + f.w - 2 - lw;
+      };
+      if (!showIf?.length) { for (const l of lines) { txt(l, lineX(l), ty - size, size, bold, ink); ty -= size * 1.25; } return; }
       const shown = isActive({ id: "", label: "", kind: "text", activeIf: showIf } as Field, answers);
       lines.forEach((line, k) => {
         const base = ty - size * (1 + 1.25 * k) + moved(move);
-        addWidget(addField(k ? `s${n}__note__lab${k}` : `s${n}__note__lab`, "text", { value: line, readOnly: true, size, tooltip: line }), x, base - size * 0.3 - 1.5, width(line, size, bold) + 6, size + 3, { bg: null, ...(shown ? {} : { flags: 34 }) });
+        const lx = align && align !== "left" ? lineX(line) - 2 : x;
+        addWidget(addField(k ? `s${n}__note__lab${k}` : `s${n}__note__lab`, "text", { value: line, readOnly: true, size, tooltip: line }), lx, base - size * 0.3 - 1.5, width(line, size, bold) + 6, size + 3, { bg: null, ...(ownInk && ink ? { ink } : {}), ...(shown ? {} : { flags: 34 }) });
       });
     };
     const drawText = (ti: number) => { // the printed words: placed as a section's note was (their boxes are named s<n>__note after the sections: the script reads that name)
@@ -1062,7 +1148,8 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
       page = pageNo(f.page); curSi = 0;
       const h = f.h > 0 ? f.h : 24;
       out.texts.push({ ti, page, x: f.x, y: f.y - h, w: f.w, h });
-      drawWords(it.text, f, it.showIf, it.move, form.sections.length + ti, f.x, f.y - 1, headInk(page, f.x, f.y));
+      const ownColor = it.color ? hexRGB(it.color) : undefined;
+      drawWords(it.text, f, it.showIf, it.move, form.sections.length + ti, f.x, f.y - 1, ownColor ?? headInk(page, f.x, f.y), it.align, !!ownColor);
     };
     const placed = (form.texts ?? []).map((it, ti) => ({ ti, at: Math.min(it.layer ?? Infinity, form.sections.length) }));
     form.sections.forEach((s, si) => {
@@ -1190,10 +1277,14 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
       const p = Math.min(it.frame.page, n - 1), f = it.frame, b = { x: f.x, y: f.y - f.h, w: f.w, h: f.h };
       out.deco.push({ id: it.id, page: p, ...b, ...(it.hidden && { hidden: true }), ...(it.locked && { locked: true }) });
       const g = it.kind === "addbtn" ? form.sections.flatMap(s => (s.repeatOf?.item && s.repeatOf.addBtn === it.id ? [s.repeatOf] : []))[0] : undefined;
-      if (g) { // "Add another": "+" on row 1 where the item is, the "-" of each added copy the same place and size, one row step lower each
+      if (g && !it.hidden) { // "Add another": "+" on row 1 where the item is, the "-" of each added copy the same place and size, one row step lower each
+        const bg = hexRGB(it.fill), border = hexRGB(it.stroke), ink = hexRGB(it.color);
+        const look = (bg || border || ink || it.sw !== undefined || it.size !== undefined || it.r !== undefined)
+          ? { bg: bg ?? ACCENT, border: border ?? bg ?? ACCENT, bw: it.sw ?? (border ? 0.75 : 0), ...(ink && { ink }), ...(it.size !== undefined && { size: it.size }), ...(it.r !== undefined && { r: it.r }) }
+          : undefined;
         const was = page; page = p;
-        repeatBtn(g, 0, f.x, f.y - f.h, f.w, f.h);
-        for (let r = g.min + 1; r <= g.max; r++) repeatBtn(g, r, f.x, f.y - f.h - (r - 1) * (g.step ?? ROW_STEP), f.w, f.h);
+        repeatBtn(g, 0, f.x, f.y - f.h, f.w, f.h, look);
+        for (let r = g.min + 1; r <= g.max; r++) repeatBtn(g, r, f.x, f.y - f.h - (r - 1) * (g.step ?? ROW_STEP), f.w, f.h, look);
         page = was;
       }
       const ink = it.kind === "text" ? headInk(p, f.x, f.y) : undefined; // (words of a page item in a section's heading band take the heading ink)
@@ -1203,6 +1294,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
   }
 
   if (form.buttons) out.buttons = form.buttons;
+  if (form.qrButtons) out.qrButtons = form.qrButtons;
   if (isFixed(form)) { drawFixed(); putShapes(); out.pages = out.pages.map((pg, p) => [...(cardUnder[p] ?? []), ...pg]); if (!opt.noQr) { const qb = qrFrame(form.qrBlock); if (qb) drawQrBlock(qb); else drawQrPage(); drawQrExtra(); } return out; } // the copied pages, then the QR code page (the answers as JSON: Generate QR Code, Print Form) and its extra-codes template
   drawTitle();
   drawSections();
@@ -1299,9 +1391,10 @@ export function readShape(x: unknown, id = ""): { shape?: PageShape; notes: stri
     for (const k of ["behind", "locked", "hidden"] as const) if (x[k] === true) o[k] = true;
     return { shape: o, notes };
   }
-  colour("stroke"); if (kind !== "text" || x.fill !== undefined) colour("fill"); if (kind === "text") colour("color");
-  if (kind === "round" && x.r !== undefined) { const v = num(x.r); if (v !== undefined) o.r = round2(Math.min(8, Math.max(0, v))); }
+  colour("stroke"); if (kind !== "text" || x.fill !== undefined) colour("fill"); if (kind === "text" || kind === "addbtn") colour("color");
+  if ((kind === "round" || kind === "addbtn") && x.r !== undefined) { const v = num(x.r); if (v !== undefined) o.r = round2(Math.min(8, Math.max(0, v))); }
   if (x.sw !== undefined) { const v = num(x.sw); if (v === undefined) notes.push(`a ${kind} item's line width must be a number, so it was ignored`); else o.sw = round2(Math.min(SHAPE_SW.max, Math.max(SHAPE_SW.min, v))); }
+  if (kind === "addbtn" && x.size !== undefined) { const v = num(x.size); if (v !== undefined) o.size = round2(Math.min(SHAPE_SIZE.max, Math.max(SHAPE_SIZE.min, v))); }
   if (kind === "text") {
     if (typeof x.text === "string") o.text = x.text.slice(0, SHAPE_MAX.text); else if (x.text !== undefined) notes.push("a text item's words must be text, so they were ignored");
     if (x.size !== undefined) { const v = num(x.size); if (v === undefined) notes.push("a text item's size must be a number, so it was ignored"); else o.size = round2(Math.min(SHAPE_SIZE.max, Math.max(SHAPE_SIZE.min, v))); }
@@ -1437,12 +1530,16 @@ const smallW = (caption: string, size: number) => Math.ceil(width(caption, size)
 export const SOFT_FILL: RGB = [0.957, 0.961, 0.969], SOFT_LINE: RGB = [0.788, 0.804, 0.824], SOFT_INK: RGB = [0.2, 0.2, 0.2];
 export const headerButtons = (pages: number, edit?: HeaderButtons, shift = 0) =>
   ([["check", "Check form", W - M - 136 + 4], ["reset", "Reset form", W - M - 68 + 4]] as const).flatMap(([which, caption, x0]) => {
-    const e = edit?.[which], y = Math.min(H - 13, Math.max(0, H - 25 + clamp(e?.dy, -H, H, 0)));
+    const e = edit?.[which], hasStyle = e && (e.w !== undefined || e.h !== undefined || e.bg !== undefined || e.border !== undefined || e.color !== undefined || e.r !== undefined);
+    const styleFields = hasStyle ? { ...(e.bg !== undefined && { bg: e.bg }), ...(e.border !== undefined && { border: e.border }), ...(e.color !== undefined && { color: e.color }), ...(e.r !== undefined && { r: e.r }) } : {};
+    const bh = e?.h ?? (e?.size ? e.size * 2 : 13);
+    const y = Math.min(H - (e?.h ?? 13), Math.max(0, H - 25 + clamp(e?.dy, -H, H, 0)));
     if (e?.size) { // small: the Check form button at the left margin, Reset form after it; dx / dy move them
-      const cap = e.caption || caption as string, w = smallW(cap, e.size), h = e.size * 2, c = edit?.check;
-      const home = which === "check" ? M : M + smallW(c?.caption || "Check form", c?.size ?? e.size) + 4; // ponytail: Reset follows a small Check; a regular-size Check leaves it at the same spot
-      return [{ page: 0, which, caption: cap, x: Math.min(W - w, Math.max(0, home + clamp(e.dx, -W, W, 0))), y, w, h, size: e.size, ...(e.hide && { hidden: true }) }];
+      const cap = e.caption || caption as string, w = e.w ?? smallW(cap, e.size), h = e.h ?? e.size * 2, c = edit?.check;
+      const home = which === "check" ? M : M + (c?.w ?? smallW(c?.caption || "Check form", c?.size ?? e.size)) + 4; // ponytail: Reset follows a small Check; a regular-size Check leaves it at the same spot
+      return [{ page: 0, which, caption: cap, x: Math.min(W - w, Math.max(0, home + clamp(e.dx, -W, W, 0))), y, w, h, size: e.size, ...(e.hide && { hidden: true }), ...styleFields }];
     }
+    const w = e?.w ?? 64;
     // on page 1 the buttons sit left of the application date (`shift`); on the other pages they keep the right-hand edge
-    return Array.from({ length: pages }, (_, page) => ({ page, which, caption: e?.caption || caption as string, x: Math.min(W - 64, Math.max(0, x0 - (page === 0 ? shift : 0) + clamp(e?.dx, -W, W, 0))), y, w: 64, h: 13, size: undefined as number | undefined, ...(e?.hide && { hidden: true }) }));
+    return Array.from({ length: pages }, (_, page) => ({ page, which, caption: e?.caption || caption as string, x: Math.min(W - w, Math.max(0, x0 - (page === 0 ? shift : 0) + clamp(e?.dx, -W, W, 0))), y, w, h: bh, size: undefined as number | undefined, ...(e?.hide && { hidden: true }), ...styleFields }));
   });

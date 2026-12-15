@@ -48,6 +48,8 @@ export interface Field {
   at?: Spot;             // placed by hand in the studio's layout editor (otherwise arranged automatically)
   // The smart forms' layout options (lc-form's form files; the studio's canvas):
   cols?: number;         // how much of the row it takes, out of 12 (12 whole row, 6 half); otherwise from its label and max
+  colsOffset?: number;   // flowing forms: 1..11 empty grid columns skipped before this question in its row (omitted when 0)
+  align?: "left" | "center" | "right"; // flowing forms: horizontal alignment within its row or cell (omitted when "left")
   newRow?: true;         // flowing forms: starts a new row (set when dragged onto a line between rows; cleared when dragged beside a question)
   box?: number;          // text, long, date, select: the answer box is only this many grid columns wide (at most the question's width)
   beside?: number;       // label beside a box this wide, even when the label is long
@@ -124,6 +126,7 @@ export interface Section {
   new_page?: boolean;  // smart forms: starts on a new page (spelt as in lc-form's form files)
   min_height?: number; // smart forms: the section's box is at least this many points tall (blank space at the bottom)
   buttons?: ButtonName[]; // smart forms: a row of buttons at its bottom right
+  buttonEdits?: Partial<Record<ButtonName, ButtonEdit>>; // studio: position, size, caption and style overrides for section buttons (omitted when unset)
   blocks?: Block[];    // static design blocks (images, headings, dividers, spacers); NOT questions, so they stay out of `fields`
   style?: Style;       // this section's own header colours and spacing (see Style)
   look?: Profile;      // this section's overrides of the form's style profile (its container and answer boxes), by key; absent keys follow the profile
@@ -135,7 +138,7 @@ export interface Section {
 /** A fixed copy's printed words (a heading, a paragraph, a caption): drawn at `frame` (`size` points, `bold`), never a question and never listed
  *  in the Fill step. `showIf` / `move`: the words show with a block and move up with it, as a section's note does. */
 export interface TextItem { text: string; frame: Frame & { size?: number; bold?: boolean }; showIf?: Rule[]; move?: MoveRule;
-  layer?: number } // layer: drawn after this many sections of the list (so lines of later sections lie over it, as they did when the words were a section); absent = on top of all
+  layer?: number; color?: string; align?: "left" | "center" | "right" } // layer: drawn after this many sections of the list (so lines of later sections lie over it, as they did when the words were a section); absent = on top of all
 
 /** A free-placed item on a page of any form: a rectangle, rounded rectangle, ellipse, straight line or a box of words. `frame` is where it sits (page from 0; x from the left; y the TOP edge counted
  *  from the page's bottom; w, h in points). A line runs from the frame's top-left to its bottom-right corner, or with `flip` from the bottom-left to the top-right. Colours are "#RRGGBB" (never the mandatory red);
@@ -173,9 +176,10 @@ export type Check =
   | { t: "range"; a: string; lo: number; hi: number; m: string }
   | { t: "lengths"; a: string; b: string; by: Record<string, number[]>; m: string };
 
-/** How a header button (Check form, Reset form) differs from where lc-form puts it: a new caption, a move in points (right and up are +), or hidden. Unset: as lc-form has it. */
-export interface ButtonEdit { caption?: string; dx?: number; dy?: number; hide?: boolean; size?: number } // size: a small soft button (rounded, light grey, dark text) of that font size, top left of page 1 only
+/** How a button (Check form, Reset form, QR buttons, or section buttons) differs from its default: a new caption, move, size, colours, corner radius or hidden. Unset: default. */
+export interface ButtonEdit { caption?: string; dx?: number; dy?: number; hide?: boolean; size?: number; w?: number; h?: number; bg?: string; border?: string; color?: string; r?: number } // size: font size in pt (and for header buttons with no w/h, a small soft button on page 1 only)
 export interface HeaderButtons { check?: ButtonEdit; reset?: ButtonEdit }
+export interface QrButtons { save?: ButtonEdit; generate?: ButtonEdit; print?: ButtonEdit }
 /** The rule under the header row: its thickness in points (all pages), a move up or down in points (up is +), or hidden. */
 export interface RuleEdit { w?: number; dy?: number; hide?: boolean }
 /** The header texts' font sizes in points, when edited (no key: the size lc-form draws: title 14, issuer 9, note 7, code 7). Page 1 only. */
@@ -255,6 +259,7 @@ export interface Template {
   theme?: ThemeName;     // the form's theme: "soft-compact" (rounded cards, pill boxes, labels beside) or "classic" (boxed); absent = no theme (the look the form had before themes)
   profile?: Profile;     // the form's style profile (design tokens); absent = the Classic grid preset
   qrBlock?: Frame;       // a fixed copy: the QR codes and their two buttons sit in this block of a page (where the old form has its paper barcodes) instead of a page of their own
+  qrButtons?: QrButtons; // studio: overrides for Save and Print / Generate QR Code / Print Form buttons (omitted when unset)
   ring?: { r: number; x?: number; y?: number }; // a fixed copy: a blank or wrong mandatory text, long, date or drop-down box is outlined in red by a rounded read-only box "<id>__ring" (corner radius r, sticking out x / y points beyond the answer boxes; one outline around the whole box of a combined-lines group) instead of a red border; absent = the red border
   quiet?: boolean;       // a fixed copy: no red box on a blank mandatory question until Check form is pressed (as the old form shows it only on Confirm & Print)
   header?: { copy?: string; date?: boolean }; // a fixed copy's page header: a small label under the title block ("ORIGINAL COPY") and the application date box
