@@ -29,7 +29,7 @@ import { tickSpec, withPayloadKeys } from "./smartform/payload-keys";
 import { withQrObjects } from "./smartform/qr-objects";
 import { withRing } from "./smartform/ring";
 import { withOwnLook } from "./smartform/own-look";
-import { show, embedCjk, needsCjk, pick, code, ASC, DESC, LINE, type Cjk } from "./cjk";
+import { show, embedCjk, needsCjk, pick, gidHex, ASC, DESC, LINE, type Cjk } from "./cjk";
 import { AFTER_RESET, repeatLibrary, withRowCounts } from "./smartform/repeat";
 import { expandRepeat, groupsOf, rowsId } from "./repeat";
 import { MAX_PIXELS, claimedSize, imageBytes } from "./storage";
@@ -1457,7 +1457,7 @@ export function scriptData(form: Template, table: RulesTable) {
 }
 
 /** The one document-level script (DOCUMENT_JS), filled in for this form. A form with a `payloadKeys` table names its answers in the QR code by it (smartform/payload-keys.ts); every QR code is a complete JSON object (smartform/qr-objects.ts). */
-export function documentScript(form: Template, table: RulesTable, rewrite: (s: string) => string = s => s): string {
+export function documentScript(form: Template, table: RulesTable, rewrite: (s: string) => string = s => s, answers: Values = {}): string {
   const d = scriptData(form, table), tickAny = d.groups.map(([id, options]) => `${JSON.stringify(id)}: ${jsJson(options)}`).join(", ");
   // `rewrite` (scoped, for the joined menu PDF) is applied to the script templates BEFORE the form's own text is filled in, so a label or option is never rewritten
   // every QR code a complete JSON object (smartform/qr-objects.ts); a pipe-format form's codes hold pipe records, so its script is left as lc-form has it
@@ -1468,7 +1468,7 @@ export function documentScript(form: Template, table: RulesTable, rewrite: (s: s
     MODEL: jsJson(d.model), DEPS: jsJson(d.deps), DATES: jsJson(d.dates), GROUPS: tickAny, LONG: jsJson(d.long), CURDEC: jsJson(CURRENCY_DECIMALS),
     FORM: jsJson(d.form), VERSION: jsJson(d.version), CHECKS: jsJson(d.checks),
   });
-  if (needsCjk(form)) text = text.replace("%\\\\r\\\\n]\"", `%\\\\r\\\\n${CHINESE_RANGES}]"`); // a form with Chinese: its plain boxes take Chinese (the Fill engine does the same: scripts/fill-engine-plugin.ts)
+  if (needsCjk(form, answers)) text = text.replace("%\\\\r\\\\n]\"", `%\\\\r\\\\n${CHINESE_RANGES}]"`); // a form with Chinese: its plain boxes take Chinese (the Fill engine does the same: scripts/fill-engine-plugin.ts)
   const pipe = form.qrFormat === "pipe"; // a JSON-QR form always carries "sf_code" (empty when the form has no code); a pipe form's codes are pipe records
   if (!pipe || form.payloadKeys?.length || form.checkValue) text = withPayloadKeys(text, form.payloadKeys ?? [], tickSpec(form), pipe ? undefined : form.sfCode ?? "");
   if (form.qrFormat === "pipe") text += "\n" + fill(rewrite(PIPE_JS), { PIPE: jsJson(form.pipe), GROUPS: tickAny });
@@ -1587,7 +1587,7 @@ function addScripts(form: Template, answers: Values, laid: ReturnType<typeof lay
         // "Enforce SWIFT character set": no # & @ %, and the refused character is named; without it the box is as it always was
         const refuse = q.swiftSet
           ? `var bad = event.change.match(/${q.kind === "long" ? SWIFT_BAD : SWIFT_BAD_ONE_LINE}/g); if (bad) { var one = ""; for (var i = 0; i < bad.length; i++) if (one.indexOf(bad[i]) < 0) one += bad[i]; app.alert('"' + one + '"' + ${slot(jsJson(" is not allowed here: SWIFT messages carry only letters, digits, space and / - ? : ( ) . , ' +"))}); event.rc = false; }`
-          : `if (/${needsCjk(form) ? BAD_CHARS_ZH : acrobatJs.BAD_CHARS}/.test(event.change)) { event.rc = false; app.beep(0); }`;
+          : `if (/${needsCjk(form, answers) ? BAD_CHARS_ZH : acrobatJs.BAD_CHARS}/.test(event.change)) { event.rc = false; app.beep(0); }`;
         f.events = { K: `if (!event.willCommit) { event.change = event.change.toUpperCase(); ${refuse}${k} }` };
         if (v) f.events.V = v.trim();
         f.scoped = true;
@@ -1609,7 +1609,7 @@ function addScripts(form: Template, answers: Values, laid: ReturnType<typeof lay
 
   // The rules table and the document script
   const table = rulesTable(form);
-  const docScript = documentScript(form, table, js);
+  const docScript = documentScript(form, table, js, answers);
 
   // When the rules run: when a tick box, option or date list is clicked (U = mouse up), and when the person leaves any other box (Bl = blur).
   for (const [qid, item] of Object.entries(table)) {
@@ -1717,7 +1717,7 @@ export function pageFonts(doc: PDFDocument, cjk?: Cjk) {
     Type: "Font", Subtype: "TrueType", BaseFont: bold ? "Arial-BoldMT" : "ArialMT", Encoding: "WinAnsiEncoding", FirstChar: 32, LastChar: 255, Widths: widths(bold),
     FontDescriptor: ctx.obj({ Type: "FontDescriptor", FontName: bold ? "Arial-BoldMT" : "ArialMT", Flags: 32, FontBBox: [-665, -325, 2000, 1006], ItalicAngle: 0, Ascent: 905, Descent: -212, CapHeight: 716, StemV: bold ? 140 : 80 }),
   }));
-  return { helvetica: arial(false), bold: arial(true), cjk: cjk?.refs ?? {} };
+  return { helvetica: arial(false), bold: arial(true), cjk: cjk?.pageRefs ?? {} };
 }
 /** The built-in Helvetica the answer boxes name in their /DA (Acrobat draws it with its own Helvetica / Arial). */
 const fieldFont = (doc: PDFDocument) => doc.context.register(doc.context.obj({ Type: "Font", Subtype: "Type1", BaseFont: "Helvetica", Encoding: "WinAnsiEncoding" }));
@@ -1742,7 +1742,7 @@ export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: 
   const zapf = ctx.register(ctx.obj({ Type: "Font", Subtype: "Type1", BaseFont: "ZapfDingbats" }));
   // Every answer box has a Helvetica /DA (Arial), except a box that takes Chinese on a form with Chinese: its /DA is the packed Arimo + Noto font (src/cjk.ts), which Acrobat uses for typed text too
   const fontDict = ctx.obj({ Helvetica: helv, Helv: helv, ZaDb: zapf, ...opt.cjk?.refs });
-  const apFonts = fontDict;
+  const apFonts = ctx.obj({ Helvetica: helv, Helv: helv, ZaDb: zapf, ...opt.cjk?.pageRefs });
   const askable = new Map(form.sections.flatMap(x => x.fields).map(q => [q.id, q] as const));
   const takesChinese = (name: string) => { const q = askable.get(name); return !!opt.cjk && !!q && (q.kind === "text" || q.kind === "long") && !q.swiftSet && !q.format; }; // (a SWIFT or formatted box keeps refusing it)
   const chineseFont = (f: BField) => pick(opt.cjk!, JSON.stringify([askable.get(f.name), f.value])); // Traditional only when the box's own question or answer holds a character only it has
@@ -1796,7 +1796,7 @@ export function addForm(doc: PDFDocument, form: Template, answers: Values, opt: 
       let body = "";
       const draw = textAt; // (Latin in Helv, Chinese runs in the packed Noto)
       if (shownValue && !f.comb && f.type === "text" && takesChinese(f.name)) { // the packed font draws the whole answer, centred as Arial's line (the /DA font, so Acrobat redraws it the same)
-        const fn = chineseFont(f), at = Math.min(12, (ht - 2) / LINE), put = (t: string, y: number) => `BT /${fn} ${fmt(at)} Tf 0 g 2 ${fmt(y)} Td ${code(t)} Tj ET `;
+        const anc = chineseFont(f), fn = anc === "ANC" ? "FSC" : "FTC", at = Math.min(12, (ht - 2) / LINE), put = (t: string, y: number) => `BT /${fn} ${fmt(at)} Tf 0 g 2 ${fmt(y)} Td ${gidHex(opt.cjk!, anc, t)} Tj ET `;
         if (f.multiline) lay.wrap(shownValue, at, wd - 4).forEach((line, i) => (body += put(line, ht - 2 - ASC * at - i * LINE * at)));
         else body = put(shownValue, (ht - LINE * at) / 2 + DESC * at);
       } else if (shownValue && !f.comb) {
@@ -2106,7 +2106,8 @@ const textOp = (s: string, x: number, y: number, size: number, bold = false, col
 
 export async function buildMenuPdf(config: MenuConfig): Promise<Uint8Array> {
   const doc = await PDFDocument.create({ updateMetadata: false });
-  const ctx = doc.context, fonts = pageFonts(doc);
+  const cjk = needsCjk(config) ? await embedCjk(doc) : undefined;
+  const ctx = doc.context, fonts = pageFonts(doc, cjk);
   const menu = doc.addPage([lay.W, lay.H]);
   const menuPage: FormPage = { dict: menu.node, ref: menu.ref, ops: [], annots: [] };
   const zapf = ctx.register(ctx.obj({ Type: "Font", Subtype: "Type1", BaseFont: "ZapfDingbats" }));
@@ -2121,6 +2122,7 @@ export async function buildMenuPdf(config: MenuConfig): Promise<Uint8Array> {
       let before = 0;
       const { image, pictures } = await embedPictures(doc, form, answers);
       const parts = addForm(doc, form, answers, {
+        cjk,
         makePage: () => hiddenPage(doc), scriptLinks: true, image,
         js: pages => { before = pages - 1; return text => scoped(text, code, before); },
       });
@@ -2183,7 +2185,7 @@ export async function buildMenuPdf(config: MenuConfig): Promise<Uint8Array> {
 
   // one AcroForm for all, every form's document script, the menu's own script, bookmarks
   const helv = fonts.helvetica;
-  const dr = { Font: { Helv: helv, Helvetica: helv, ZaDb: zapf } };
+  const dr = { Font: { Helv: helv, Helvetica: helv, ZaDb: zapf, ...(cjk?.refs ?? {}) } };
   doc.catalog.set(PDFName.of("AcroForm"), ctx.register(ctx.obj({ Fields: [...parents, accept], DR: dr, DA: lit("/Helv 0 Tf 0 g"), CO: recalcs })));
   const menuJs = fill(MENU_JS, { PAGES: pyJson(pagesOf), TITLES: pyJson(Object.fromEntries(entries.map(e => [e.code, e.title]))) });
   if (/[^\n\t\x20-\x7e]/.test(menuJs)) throw new Error("the menu script has characters that break Acrobat");
