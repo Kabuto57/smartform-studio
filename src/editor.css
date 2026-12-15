@@ -142,7 +142,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .cv-hit.sel { box-shadow: 0 0 0 1.5px var(--blue); z-index: 4; }
 .cv-hit.sel.parted { box-shadow: none; }
 .cv-sec { z-index: 1; }
-.cv-sec.sel:not(.cv-text) { background: transparent; z-index: 1; } /* stays under its questions, so they can still be clicked */
+.cv-sec.sel:not(.cv-text) { box-shadow: 0 0 0 1.5px var(--blue); background: rgba(37, 99, 235, 0.04); z-index: 1; } /* stays under its questions, so they can still be clicked */
 .cv-q, .cv-text { z-index: 3; }
 .cv-hit.cv-text.sel { z-index: 4; }
 .cv-q.is-group, .cv-q.is-group.sel, .cv-qr { z-index: 2; } /* wide radio/checks spot bounds stay under sibling boxes nested inside them (e.g. DC_Tenor_Date) */
