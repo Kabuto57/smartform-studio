@@ -9,12 +9,13 @@ import { createServer } from "vite";
 
 const root = new URL("..", import.meta.url).pathname;
 const s = await createServer({ root, server: { middlewareMode: true }, appType: "custom", logLevel: "error" });
-const { DESIGNS } = await s.ssrLoadModule("/src/storage.ts");
+const { SMART_FORMS, DESIGNS } = await s.ssrLoadModule("/src/storage.ts");
 const { sampleFor } = await s.ssrLoadModule("/src/samples.ts");
 const { openEdited, color } = await s.ssrLoadModule("/src/fill.ts");
 const { expandRepeat } = await s.ssrLoadModule("/src/repeat.ts");
-const { choicesOf, FORMATS } = await s.ssrLoadModule("/src/model.ts");
+const { choicesOf, FORMATS, answerProblem } = await s.ssrLoadModule("/src/model.ts");
 const { safe } = await s.ssrLoadModule("/src/layout.ts");
+const { CURRENCIES, CURRENCY_DECIMALS, decimalsOf } = await s.ssrLoadModule("/src/lists.ts");
 
 const design = DESIGNS.find(d => d.file === "design:validation-test");
 assert.ok(design, "the Validation test form is registered"); // collect loosely, assert that something was collected
@@ -48,9 +49,9 @@ function say(eng, id, t = base) {
   const c = eng.check(), L = labelOf(t, id), hit = c.bad.find(b => b.startsWith(`${L}: `));
   return { missing: c.missing.includes(L), bad: hit ? hit.slice(L.length + 2) : "" };
 }
-const wrong = (eng, id, re) => { const r = say(eng, id); assert.match(r.bad, re, `${id}: expected a problem like ${re}`); assert.equal(r.missing, false); };
-const fine = (eng, id) => assert.deepEqual(say(eng, id), { missing: false, bad: "" }, `${id} should be fine`);
-const blankMissing = (eng, id) => assert.deepEqual(say(eng, id), { missing: true, bad: "" }, `${id} should be listed as missing`);
+const wrong = (eng, id, re, t = base) => { const r = say(eng, id, t); assert.match(r.bad, re, `${id}: expected a problem like ${re}`); assert.equal(r.missing, false); };
+const fine = (eng, id, t = base) => assert.deepEqual(say(eng, id, t), { missing: false, bad: "" }, `${id} should be fine`);
+const blankMissing = (eng, id, t = base) => assert.deepEqual(say(eng, id, t), { missing: true, bad: "" }, `${id} should be listed as missing`);
 
 test("baseline: the valid answers pass Check form", () => {
   const c = open().check();
@@ -234,6 +235,150 @@ test("currency: an amount has its currency's decimals (USD 2, JPY 0, KWD 3, none
   wrong(open({ cur_ccy: "", cur_amt: "1.234" }), "cur_amt", /too many decimals/); // no currency picked yet: 2
   fine(open({ cur_ccy: "", cur_amt: "1.23" }), "cur_amt");
   blankMissing(open({ cur_amt: "" }), "cur_amt");
+});
+test("ISO 4217 currency list: 177 codes across lists.ts, smartforms.json, and LC designs", () => {
+  assert.equal(CURRENCIES.length, 177);
+  assert.equal(new Set(CURRENCIES).size, 177);
+  for (const code of ["XAD", "XAU", "CLF", "UYW", "VED"]) assert.ok(CURRENCIES.includes(code), `CURRENCIES should include ${code}`);
+  for (const code of ["ANG", "BGN", "CUC", "HRK"]) assert.ok(!CURRENCIES.includes(code), `CURRENCIES should exclude ${code}`);
+  const smartformsJson = JSON.parse(readFileSync(new URL("../src/smartforms.json", import.meta.url), "utf8"));
+  assert.deepEqual(smartformsJson.lists.CURRENCIES, CURRENCIES, "smartforms.json lists.CURRENCIES matches CURRENCIES");
+  const dropdowns = [];
+  for (const sf of SMART_FORMS) {
+    for (const f of sf.form.sections.flatMap(sec => sec.fields)) {
+      if (f.kind === "select" && Array.isArray(f.options) && (f.options.includes("USD") || /currenc/i.test(f.id))) dropdowns.push([`${sf.file}:${f.id}`, f.options]);
+    }
+  }
+  for (const d of DESIGNS.filter(x => x.file !== "design:validation-test")) {
+    for (const f of d.form.sections.flatMap(sec => sec.fields)) {
+      if (f.kind === "select" && Array.isArray(f.options) && (f.options.includes("USD") || /currenc/i.test(f.id))) dropdowns.push([`${d.file}:${f.id}`, f.options]);
+    }
+  }
+  assert.ok(dropdowns.length >= 39, `collected ${dropdowns.length} currency dropdowns`);
+  for (const [name, opts] of dropdowns) assert.deepEqual(opts, CURRENCIES, `${name} matches the 177-code CURRENCIES array`);
+});
+test("ISO 4217 minor units: IDR 2, CLF/UYW 4, CLP/ISK/XOF/JPY 0, IQD/LYD/KWD 3 (decimalsOf, answerProblem, Fill engine open())", () => {
+  const t = structuredClone(base);
+  const ccyField = t.sections.flatMap(x => x.fields).find(f => f.id === "cur_ccy");
+  const amtField = t.sections.flatMap(x => x.fields).find(f => f.id === "cur_amt");
+  assert.ok(ccyField && amtField, "cur_ccy and cur_amt exist");
+  ccyField.options = CURRENCIES;
+
+  assert.equal(decimalsOf("IDR"), 2);
+  assert.equal(CURRENCY_DECIMALS.IDR, undefined);
+  for (const code of ["CLF", "UYW"]) assert.equal(decimalsOf(code), 4, `${code} has 4 decimals`);
+  for (const code of ["CLP", "ISK", "XOF", "JPY"]) assert.equal(decimalsOf(code), 0, `${code} has 0 decimals`);
+  for (const code of ["IQD", "LYD", "KWD"]) assert.equal(decimalsOf(code), 3, `${code} has 3 decimals`);
+  for (const code of ["XAU", "XDR", "XSU", "XXX"]) assert.equal(decimalsOf(code), 2, `${code} defaults to 2 decimals`);
+
+  // 2 decimals: IDR
+  assert.equal(answerProblem(amtField, "12.34", { cur_ccy: "IDR" }), "");
+  assert.match(answerProblem(amtField, "12.345", { cur_ccy: "IDR" }), /too many decimals: IDR has 2/);
+  fine(open({ cur_ccy: "IDR", cur_amt: "12.34" }, t), "cur_amt", t);
+  wrong(open({ cur_ccy: "IDR", cur_amt: "12.345" }, t), "cur_amt", /too many decimals: IDR has 2/, t);
+
+  // 4 decimals: CLF, UYW
+  for (const code of ["CLF", "UYW"]) {
+    assert.equal(answerProblem(amtField, "1.2345", { cur_ccy: code }), "");
+    assert.match(answerProblem(amtField, "1.23456", { cur_ccy: code }), new RegExp(`too many decimals: ${code} has 4`));
+    fine(open({ cur_ccy: code, cur_amt: "1.2345" }, t), "cur_amt", t);
+    wrong(open({ cur_ccy: code, cur_amt: "1.23456" }, t), "cur_amt", new RegExp(`too many decimals: ${code} has 4`), t);
+  }
+
+  // 0 decimals: CLP, ISK, XOF, JPY
+  for (const code of ["CLP", "ISK", "XOF", "JPY"]) {
+    assert.equal(answerProblem(amtField, "100", { cur_ccy: code }), "");
+    assert.match(answerProblem(amtField, "100.5", { cur_ccy: code }), new RegExp(`whole amount: ${code} has no decimals`));
+    fine(open({ cur_ccy: code, cur_amt: "100" }, t), "cur_amt", t);
+    wrong(open({ cur_ccy: code, cur_amt: "100.5" }, t), "cur_amt", new RegExp(`whole amount: ${code} has no decimals`), t);
+  }
+
+  // 3 decimals: IQD, LYD, KWD
+  for (const code of ["IQD", "LYD", "KWD"]) {
+    assert.equal(answerProblem(amtField, "1.234", { cur_ccy: code }), "");
+    assert.match(answerProblem(amtField, "1.2345", { cur_ccy: code }), new RegExp(`too many decimals: ${code} has 3`));
+    fine(open({ cur_ccy: code, cur_amt: "1.234" }, t), "cur_amt", t);
+    wrong(open({ cur_ccy: code, cur_amt: "1.2345" }, t), "cur_amt", new RegExp(`too many decimals: ${code} has 3`), t);
+  }
+});
+test("linked currency+amount fields on smartforms.json and LC designs enforce 0, 2, 3, 4 dp", () => {
+  const expectedLinks = {
+    "bg_form.py": [["amount", "currency"]],
+    "lc_form.py": [["amount", "currency"]],
+    "lc_pipe_form.py": [["amount", "currency"]],
+    "obc_form.py": [["amount", "currency"]],
+    "sblc_form.py": [["amount", "currency"]],
+    "eblc_form.py": [["amount", "currency"]],
+    "bill_of_exchange_form.py": [["exchange_amount", "currency"]],
+    "bill_of_exchange_eblc_form.py": [["exchange_amount", "currency"]],
+    "bill_of_exchange_obc_form.py": [["exchange_amount", "currency"]],
+    "bg_amendment_form.py": [["amount_change_amount", "amount_change_currency"], ["new_amount", "new_amount_currency"]],
+    "sblc_amendment_form.py": [["amount_change_amount", "amount_change_currency"], ["new_amount", "new_amount_currency"]],
+    "lc_amendment_form.py": [["amount_change_amount", "amount_change_currency"]],
+    "export_financing_form.py": [["amount", "currency"], ["financing_amount", "financing_amount_currency"], ["fx_amount_1", "fx_currency_1"], ["fx_amount_2", "fx_currency_2"], ["fx_amount_3", "fx_currency_3"]],
+    "import_financing_form.py": [["amount", "currency"], ["financing_amount", "financing_amount_currency"], ["fx_amount_1", "fx_currency_1"], ["fx_amount_2", "fx_currency_2"], ["fx_amount_3", "fx_currency_3"]],
+  };
+  for (const [file, pairs] of Object.entries(expectedLinks)) {
+    const sf = SMART_FORMS.find(x => x.file === file);
+    assert.ok(sf, `smartform ${file} exists`);
+    const byId = new Map(sf.form.sections.flatMap(sec => sec.fields).map(f => [f.id, f]));
+    for (const [amtId, ccyId] of pairs) assert.equal(byId.get(amtId)?.currency, ccyId, `${file}:${amtId} links to ${ccyId}`);
+    if (file === "eblc_form.py") {
+      assert.equal(byId.get("financing_rate")?.currency, undefined);
+      assert.equal(byId.get("haircut_percent")?.currency, undefined);
+    }
+  }
+  const lcCompact = DESIGNS.find(d => d.file === "design:lc-compact-a")?.form;
+  const lcOriginal = DESIGNS.find(d => d.file === "design:lc-original")?.form;
+  assert.ok(lcCompact && lcOriginal, "LC designs exist");
+  const compactAmt = lcCompact.sections.flatMap(s => s.fields).find(f => f.id === "Amount");
+  assert.equal(compactAmt?.currency, "Currency");
+  assert.equal(compactAmt?.decimals, undefined);
+  const origAmt = lcOriginal.sections.flatMap(s => s.fields).find(f => f.id === "amount");
+  assert.equal(origAmt?.currency, "currency");
+  assert.equal(origAmt?.decimals, undefined);
+
+  const openForm = (form, over = {}) => {
+    const t = structuredClone(form), values = { ...sampleFor(t), ...over }, eng = openEdited(t, values);
+    for (const q of expandRepeat(t).sections.flatMap(x => x.fields)) {
+      const v = q.auto ? values[q.id] ?? q.default : values[q.id], set = (n, x) => { const f = eng.doc.getField(n); if (f) f.value = x; };
+      if (q.kind === "check") set(q.id, v === true ? "Yes" : "Off");
+      else if (q.kind === "checks") (q.options ?? []).forEach((o, i) => set(`${q.id}__${i}`, Array.isArray(v) && v.includes(o) ? "Yes" : "Off"));
+      else if (q.kind === "radio") set(q.id, (q.options ?? []).map(safe).find(o => v !== undefined && o === safe(String(v))) ?? "Off");
+      else if (q.kind === "select") { const o = safe(String(v ?? "")); set(q.id, (q.optionsBy ? choicesOf(q, values).map(safe) : eng.doc.getField(q.id)?.options ?? []).includes(o) ? o : ""); }
+      else set(q.id, typeof v === "string" ? safe(v).slice(0, q.max || undefined) : "");
+    }
+    return { t, eng };
+  };
+
+  for (const [name, form, ccyId, amtId] of [
+    ["lc_form.py", SMART_FORMS.find(x => x.file === "lc_form.py").form, "currency", "amount"],
+    ["design:lc-compact-a", lcCompact, "Currency", "Amount"],
+    ["design:lc-original", lcOriginal, "currency", "amount"],
+  ]) {
+    for (const code of ["JPY", "CLP"]) {
+      const r = openForm(form, { [ccyId]: code, [amtId]: "1.5" });
+      wrong(r.eng, amtId, new RegExp(`whole amount: ${code} has no decimals`), r.t);
+    }
+    {
+      const ok = openForm(form, { [ccyId]: "IDR", [amtId]: "1.25" });
+      fine(ok.eng, amtId, ok.t);
+      const bad = openForm(form, { [ccyId]: "IDR", [amtId]: "1.255" });
+      wrong(bad.eng, amtId, /too many decimals: IDR has 2/, bad.t);
+    }
+    for (const code of ["KWD", "IQD"]) {
+      const ok = openForm(form, { [ccyId]: code, [amtId]: "1.234" });
+      fine(ok.eng, amtId, ok.t);
+      const bad = openForm(form, { [ccyId]: code, [amtId]: "1.2345" });
+      wrong(bad.eng, amtId, new RegExp(`too many decimals: ${code} has 3`), bad.t);
+    }
+    for (const code of ["CLF", "UYW"]) {
+      const ok = openForm(form, { [ccyId]: code, [amtId]: "1.2345" });
+      fine(ok.eng, amtId, ok.t);
+      const bad = openForm(form, { [ccyId]: code, [amtId]: "1.23456" });
+      wrong(bad.eng, amtId, new RegExp(`too many decimals: ${code} has 4`), bad.t);
+    }
+  }
 });
 test("currency in a repeating group: each row follows its own row's currency", () => {
   fine(open(), "buyer_val_2"); // JPY 250000
