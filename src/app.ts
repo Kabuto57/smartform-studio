@@ -271,7 +271,7 @@ const LINK = `${NS}studio-local-file`; // localStorage: which local/ file the st
 function linkLocal() { try { if (localFile) localStorage.setItem(LINK, localFile); else localStorage.removeItem(LINK); } catch { /* not remembered */ } }
 const download: typeof saveFile = (...a) => { if (localOpen) infoBox(LOCAL_WARNING); saveFile(...a); };
 const smartForm = (file: string) => SMART_FORMS.find(f => f.file === file)!;
-const SHOWCASE = smartForm("lc_form.py");
+const defaultForm = () => withLogo(clone(DESIGNS.find(d => d.file === "design:lc-compact-a")!.form));
 // ---- Base and country versions (src/countries/): the smart forms are lc-form's forms, plus the Base file's changes ("BASE" in countries.json), plus,
 // with countries selected (none: all countries, which is Base), theirs. Every edit on the canvas is recorded in each selected file (browser storage).
 /** The selected countries, in the list's order (by code); none means all countries: Base. With several, the canvas shows the first one's form. */
@@ -295,13 +295,12 @@ const baseVersions = () => (baseMerged ??= mergeCountry(SMART_FORMS, baseChanges
 /** The smart forms as the selected version has them (Base: lc-form + Base file; a country: + its own changes). */
 const versions = () => (merged ??= country ? mergeVersion(SMART_FORMS, baseChanges(), countryFile()) : baseVersions());
 /** A smart form as the studio holds it: the form, plus its file names for the export. */
-const opened = (f: typeof SHOWCASE): Template => ({ ...clone(f.form), file: f.file, pdfName: f.pdfName ?? undefined });
+const opened = (f: SmartForm): Template => ({ ...clone(f.form), file: f.file, pdfName: f.pdfName ?? undefined });
 const inCountry = (file: string) => versions().forms.find(f => f.file === file)!;
 /** The form the recorded changes are on top of: lc-form's own form in Base, Base's in a country. */
 const below = (file: string): Template => opened(country ? baseVersions().forms.find(f => f.file === file)! : smartForm(file));
-const first = inCountry(SHOWCASE.file);
-let t: Template = opened(first);
-let values: Values = clone(first.defaults);
+let t: Template;
+let values: Values = {};
 let view: View = "design";
 let pristine = ""; // the form as opened, to tell whether switching forms would lose edits
 // The copy saved in this browser. One that cannot be opened is never thrown away: nothing is saved over it until the person edits the sample
@@ -312,7 +311,9 @@ if (saved) {
   try {
     const c = withDesignCode(cleanForm(JSON.parse(saved))); dryRun(c); t = c; // (a draft of a built-in design saved before it had a code gets the code)
     try { const f = localStorage.getItem(LINK); if (f && LOCAL_FILES.includes(f)) { localFile = f; localOpen = true; } } catch { /* no link */ } // (dev server only: LOCAL_FILES is empty in the built site)
-  } catch (err) { unreadableForm = { why: (err as Error).message }; held = true; }
+  } catch (err) { unreadableForm = { why: (err as Error).message }; held = true; t = await defaultForm(); }
+} else {
+  t = await defaultForm();
 }
 pristine = saved ? "" : JSON.stringify(t); // a restored draft is the person's own work: it counts as edited, so opening another form asks first (else the first pick after a reload silently replaced it)
 const KEEP = `${NS}pdf-template-studio-unreadable`;
@@ -1610,9 +1611,10 @@ try {
 } catch (err) { // a saved form the studio cannot draw even after the dry run: show the sample, keep the saved one
   unreadableForm ??= { why: (err as Error).message };
   held = true;
-  t = opened(first);
-  values = clone(first.defaults);
+  t = await defaultForm();
+  values = {};
   pristine = JSON.stringify(t);
+  paintCountries();
   go("design");
 }
 if (storeStatus().sessionOnly) infoBox("Images are kept only until this tab closes");
