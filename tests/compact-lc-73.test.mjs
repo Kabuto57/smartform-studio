@@ -22,7 +22,7 @@ const load = async () => ({
   ...(await server.ssrLoadModule("/src/smartform/payload-rename.js")),
 });
 
-const EXPECTED_128_KEYS = [
+const EXPECTED_129_KEYS = [
   "application_date", "mode_of_advising",
   "applicant_name", "applicant_name_2", "applicant_name_3", "applicant_name_4",
   "Applicant_Address_1", "Applicant_Address_2", "Applicant_Address_3", "Applicant_Address_4",
@@ -52,7 +52,7 @@ const EXPECTED_128_KEYS = [
   "Special_Paragraph_Packing_List", "Special_Paragraph_Packing_List_Originals", "Special_Paragraph_Packing_List_Copies",
   "Special_Paragraph_Weight_Note", "Special_Paragraph_Weight_Note_Originals", "Special_Paragraph_Weight_Note_Copies",
   "Special_Paragraph_Certificate_of_Origin", "Special_Paragraph_Certificate_of_Origin_Originals", "Special_Paragraph_Certificate_of_Origin_Copies",
-  "Special_Paragraph_Other_Documents", "doc_other", "other_documents_1", "other_documents_2",
+  "Special_Paragraph_Other_Documents", "doc_other", "other_documents_1", "other_documents_2", "hs_code",
   "Goods_Description", "Special_Instructions",
   "bank_charges", "Checkbox_All_Bank_Charges_Outside_Issuing", "All_Bank_Charges_Outside_Issuing",
   "Confirmation_Required", "confirmation_charges",
@@ -61,13 +61,12 @@ const EXPECTED_128_KEYS = [
   "debit_issuance_charges", "issuance_charges_account", "authorised_person",
 ];
 
-const DROPPED_6 = [
+const DROPPED_5 = [
   "Checkbox_Beneficiary_Certificate_Faxed",
   "Checkbox_Beneficiary_Certificate_Mailed",
   "Checkbox_Beneficiary_Certificate_Couriered",
   "Special_Paragraph_Commercial_Invoice_Originals",
   "Special_Paragraph_Certificate_Of_Origin_Country",
-  "HS_Code",
 ];
 
 const overlaps = (a, b, eps = 0.05) =>
@@ -173,12 +172,12 @@ test("Section 10 (09 DRAFTS) stacks Sight/Term/Date vertically inside 273x88 car
   }
 });
 
-test("design:lc-compact-a emits exact 128 JSON payload keys in exact order and embeds table in documentScript/PDF", async () => {
+test("design:lc-compact-a emits exact 129 JSON payload keys in exact order and embeds table in documentScript/PDF", async () => {
   const L = await load();
   const form = structuredClone(L.DESIGNS.find(d => d.file === "design:lc-compact-a").form);
   assert.equal(form.sfCode, "SG-LC");
   assert.deepEqual(form.checkValue, ["checked", "unchecked"]);
-  assert.equal(EXPECTED_128_KEYS.length, 128);
+  assert.equal(EXPECTED_129_KEYS.length, 129);
 
   const ticks = L.tickSpec(form);
   assert.ok(ticks && ticks.ids.length > 0);
@@ -191,11 +190,13 @@ test("design:lc-compact-a emits exact 128 JSON payload keys in exact order and e
   L.lcPayloadChecks(data, ticks.ids, ticks.cv);
   L.lcPayloadKeys(data, form.payloadKeys);
   const out = L.lcPayloadCode(data, form.sfCode);
-  assert.deepEqual(Object.keys(out), ["sf_code", ...EXPECTED_128_KEYS]);
+  assert.deepEqual(Object.keys(out), ["sf_code", ...EXPECTED_129_KEYS]);
   assert.equal(out.sf_code, "SG-LC");
-  for (const dropped of DROPPED_6) {
+  for (const dropped of DROPPED_5) {
     assert.equal(dropped in out, false, `${dropped} must be dropped from payload`);
   }
+  assert.equal(out.hs_code, "x");
+  assert.equal("HS_Code" in out, false);
 
   // documentScript and buildFormPdf embed the exact payloadKeys table
   const docJs = L.documentScript(form, L.rulesTable(form));
