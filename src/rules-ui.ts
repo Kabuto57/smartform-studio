@@ -1011,6 +1011,7 @@ export function review(t: Template, laid?: Laid): Issue[] {
   });
 
   // ---- tips: reading and filling in
+  if (t.qrFormat !== "pipe" && !t.sfCode) tip(0, "This form has no sf_code: set Form code in QR (sf_code) in the Form panel.", undefined, undefined); // (every JSON QR code opens its data with "sf_code"; without a code it says "")
   t.sections.forEach((s, si) => s.fields.forEach((q, qi) => {
     // a condition on a question further down: the person meets the follow-up before what switches it on
     const later = rulesOf(q).map(r => locate(t, r.field)).find(at => at && (at.si > si || (at.si === si && at.qi > qi)));

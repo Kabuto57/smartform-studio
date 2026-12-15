@@ -614,10 +614,11 @@ export const DESIGNS: { file: string; label: string; form: Template }[] = [
   { file: "design:lc-compact-a", label: `${LC_COMPACT_A_FORM.title} (LC compact, design A: soft cards)`, form: LC_COMPACT_A_FORM },
   { file: "design:validation-test", label: "Validation test form (every rule)", form: VALIDATION_TEST_FORM },
 ];
-/** A restored draft of a built-in design that has no `sfCode` (saved before the design had one) takes it from the design with the same title. */
+/** A restored draft of a built-in form (a stock bank form or a design) that has no `sfCode` (saved before it had one) takes it from the built-in: by its file key (`lc_form.py`, `design:lc-original`), else, for a design, by the same title. */
 export function withDesignCode(t: Template): Template {
-  const d = !t.sfCode && DESIGNS.find(x => x.form.sfCode && x.form.title === t.title);
-  return d ? { ...t, sfCode: d.form.sfCode } : t;
+  if (t.sfCode) return t;
+  const f = typeof t.file === "string" ? t.file : "", code = SMART_FORMS.find(x => x.file === f)?.form.sfCode ?? DESIGNS.find(x => x.file === f)?.form.sfCode ?? DESIGNS.find(x => x.form.title === t.title)?.form.sfCode;
+  return code ? { ...t, sfCode: code } : t;
 }
 /** The bank logo the compact LC carries, put in the picture store (so it has the hash that form's header logo has): what the palette's Image / Logo tile places on a form placed by hand. */
 export async function bankLogo() {
