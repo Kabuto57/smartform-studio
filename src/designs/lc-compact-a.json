@@ -5814,6 +5814,7 @@
   { "key": "doc_other", "from": ["Checkbox_Other_Documents"] },
   { "key": "other_documents_1", "from": ["Other_Documents_1"] },
   { "key": "other_documents_2", "from": ["Other_Documents_2"] },
+  { "key": "hs_code", "from": ["HS_Code"] },
   { "key": "Goods_Description", "from": ["Goods_Description"] },
   { "key": "Special_Instructions", "from": ["Special_Instructions"] },
   { "key": "bank_charges", "from": ["Checkbox_All_Bank_Charges_Outside_Issuing"] },
