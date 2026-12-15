@@ -92,13 +92,13 @@ test("design:lc-compact-a qrBlock and card25 match section 23 (x=24, w=547) and 
   assert.equal(authSec.frame.x, 24);
   assert.equal(authSec.frame.w, 547);
 
-  assert.deepEqual(form.qrBlock, { page: 1, x: 24, y: 492.49, w: 547, h: 445 });
+  assert.deepEqual(form.qrBlock, { page: 1, x: 24, y: 474.49, w: 547, h: 445 });
   const card25 = form.shapes.find(s => s.id === "card25");
   assert.ok(card25, "card25 exists");
-  assert.deepEqual(card25.frame, { page: 1, x: 24, y: 492.49, w: 547, h: 445 });
+  assert.deepEqual(card25.frame, { page: 1, x: 24, y: 474.49, w: 547, h: 445 });
 
   const laid = L.layout(form, {});
-  assert.deepEqual(laid.qrBox, { page: 1, x: 24, y: 492.49 - 445, w: 547, h: 445 });
+  assert.deepEqual(laid.qrBox, { page: 1, x: 24, y: 474.49 - 445, w: 547, h: 445 });
   assert.equal(laid.qr.page, 1);
   assert.equal(laid.qr.slots.length, 1);
   const [sx, sy, sz] = laid.qr.slots[0];
@@ -214,4 +214,75 @@ test("design:lc-compact-a emits exact 128 JSON payload keys in exact order and e
   const pdfDocJs = scripts.find(t => t.includes("function lcPayloadKeys"));
   assert.ok(pdfDocJs, "PDF embeds lcPayloadKeys");
   assert.ok(pdfDocJs.includes(JSON.stringify(form.payloadKeys)), "built PDF embeds exact payloadKeys table");
+});
+
+test("Section 18 (Other documents) hosts full-width HS_Code below divider with zero overlaps and clean Page 2 stack above footer", async () => {
+  const L = await load();
+  const form = structuredClone(L.DESIGNS.find(d => d.file === "design:lc-compact-a").form);
+  const s18 = form.sections[18];
+  const s19 = form.sections[19];
+  assert.ok(s18.fields.some(f => f.id === "Checkbox_Other_Documents"), "sections[18] is Other documents");
+  assert.ok(s18.fields.some(f => f.id === "HS_Code"), "HS_Code is in Section 18");
+  assert.deepEqual(s19.fields.map(f => f.id), ["Goods_Description"], "Section 19 contains only Goods_Description");
+
+  const laid = L.layout(form, {});
+  const boxOf = id => {
+    const pf = laid.fields.find(f => f.name === id);
+    assert.ok(pf && pf.widgets.length === 1, `single widget for ${id}`);
+    const [x1, y1, x2, y2] = pf.widgets[0].rect;
+    return { name: id, page: pf.widgets[0].page, x: x1, y: y1, w: x2 - x1, h: y2 - y1 };
+  };
+
+  const cb = boxOf("Checkbox_Other_Documents");
+  const od1 = boxOf("Other_Documents_1");
+  const od2 = boxOf("Other_Documents_2");
+  const hs = boxOf("HS_Code");
+  assert.equal(hs.page, 1);
+  assert.ok(Math.abs(hs.x - od1.x) < 0.01 && Math.abs(hs.x - od2.x) < 0.01, `HS_Code x (${hs.x}) aligns with Other_Documents (${od1.x})`);
+  assert.ok(Math.abs((hs.x + hs.w) - (od1.x + od1.w)) < 0.01, `HS_Code right edge (${hs.x + hs.w}) aligns with Other_Documents (${od1.x + od1.w})`);
+  assert.ok(hs.y + hs.h < od2.y, `HS_Code (${hs.y + hs.h}) sits strictly below Other_Documents_2 (${od2.y})`);
+
+  // Divider line sits strictly between Other_Documents_2 and HS_Code across Section 18 width
+  const div = form.shapes.find(s => s.kind === "line" && s.frame.page === 1 && s.frame.x === s18.frame.x && s.frame.w === s18.frame.w && s.frame.y < s18.frame.y && s.frame.y > s18.frame.y - s18.frame.h);
+  assert.ok(div, "Section 18 has full-width divider line");
+  assert.ok(div.frame.y < od2.y && div.frame.y > hs.y + hs.h, `divider y (${div.frame.y}) sits between Other_Documents_2 (${od2.y}) and HS_Code (${hs.y + hs.h})`);
+
+  // All Section 18 widgets and question boxes (including label) fit inside Section 18 and do not overlap
+  const sec18Box = laid.sections.find(s => s.si === 18);
+  assert.ok(sec18Box, "laid section 18 exists");
+  const hsQ = laid.questions.find(q => q.id === "HS_Code");
+  assert.ok(hsQ, "HS_Code question box exists");
+  const text69 = laid.texts.find(t => t.ti === 69);
+  assert.ok(text69 && text69.page === 1, "text 69 (Other documents) exists on page 1");
+  for (const b of [cb, od1, od2, hs, hsQ]) {
+    assert.ok(b.x >= sec18Box.x - 0.01 && b.x + b.w <= sec18Box.x + sec18Box.w + 0.01, `${b.id ?? b.name} fits Section 18 horizontally`);
+    assert.ok(b.y >= sec18Box.y - 0.01 && b.y + b.h <= sec18Box.y + sec18Box.h + 0.01, `${b.id ?? b.name} fits Section 18 vertically`);
+  }
+  const s18Items = [cb, od1, od2, hs, text69];
+  for (let i = 0; i < s18Items.length; i++) {
+    for (let j = i + 1; j < s18Items.length; j++) {
+      assert.equal(overlaps(s18Items[i], s18Items[j]), false, `Section 18 item ${i} must not overlap item ${j}`);
+    }
+  }
+  assert.equal(overlaps(hsQ, od1), false, "HS_Code question (with label) must not overlap Other_Documents_1");
+  assert.equal(overlaps(hsQ, od2), false, "HS_Code question (with label) must not overlap Other_Documents_2");
+  assert.equal(overlaps(hsQ, cb), false, "HS_Code question (with label) must not overlap Checkbox_Other_Documents");
+  assert.equal(overlaps(hsQ, text69), false, "HS_Code question (with label) must not overlap Other documents heading");
+
+  // Page 2 sections 18..23 and qrBlock are strictly stacked top-to-bottom with zero overlaps and clear footer
+  const sBox = si => laid.sections.find(s => s.si === si);
+  const [b18, b19, b20, b21, b22, b23] = [18, 19, 20, 21, 22, 23].map(sBox);
+  assert.ok(b18.y > b19.y + b19.h, `sec18 bottom (${b18.y}) > sec19 top (${b19.y + b19.h})`);
+  assert.ok(b19.y > b20.y + b20.h, `sec19 bottom (${b19.y}) > sec20 top (${b20.y + b20.h})`);
+  assert.ok(b20.y > b21.y + b21.h, `sec20 bottom (${b20.y}) > sec21 top (${b21.y + b21.h})`);
+  assert.ok(b20.y > b22.y + b22.h, `sec20 bottom (${b20.y}) > sec22 top (${b22.y + b22.h})`);
+  assert.equal(overlaps(b21, b22), false, "sec21 and sec22 do not overlap");
+  assert.ok(b21.y > b23.y + b23.h && b22.y > b23.y + b23.h, "sec21/22 sit strictly above sec23");
+  assert.ok(b23.y > laid.qrBox.y + laid.qrBox.h, `sec23 bottom (${b23.y}) > qrBlock top (${laid.qrBox.y + laid.qrBox.h})`);
+
+  const foot1a = laid.deco.find(d => d.id === "foot1a");
+  const foot1b = laid.deco.find(d => d.id === "foot1b");
+  assert.ok(foot1a && foot1b, "Page 2 footers exist");
+  assert.ok(laid.qrBox.y > foot1a.y + foot1a.h && laid.qrBox.y > foot1b.y + foot1b.h,
+    `qrBlock bottom (${laid.qrBox.y}) stays strictly above footers (${foot1a.y + foot1a.h})`);
 });
