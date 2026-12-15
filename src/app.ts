@@ -141,7 +141,7 @@ export async function generateQr(t: Template, values: Values): Promise<Result> {
     const ticks = tickSpec(t);
     if (ticks) lcPayloadChecks(payload.data, ticks.ids, ticks.cv);
     if (t.payloadKeys?.length) lcPayloadKeys(payload.data, t.payloadKeys);
-    if (t.sfCode) payload.data = lcPayloadCode(payload.data, t.sfCode); // the form's own code first (the PDF script does the same)
+    payload.data = lcPayloadCode(payload.data, t.sfCode ?? ""); // the form's own code first (the PDF script does the same)
     text = JSON.stringify(payload);
     const parts = lcPackQr(text, 2300);
     if (parts.length > 16) return { message: `The answers are too long for 16 QR codes (${parts.length} needed).` };

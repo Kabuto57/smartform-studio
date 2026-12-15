@@ -17,6 +17,6 @@ export const tickSpec = (form: Template) => form.checkValue && { ids: expandRepe
 export const withPayloadKeys = (script: string, table: PayloadKey[], ticks?: ReturnType<typeof tickSpec>, sfCode?: string): string => {
   if (!PAYLOAD_LINE.test(script)) throw new Error("lcPayload changed: the payload keys patch (src/smartform/payload-keys.ts) no longer fits");
   const checks = ticks ? `${CHECKS_JS.replace(/^export /m, "").trimEnd()}\n  data = lcPayloadChecks(data, ${JSON.stringify(ticks.ids)}, ${JSON.stringify(ticks.cv)});\n  ` : "";
-  const code = `${checks}${RENAME_JS.replace(/^export /gm, "").trimEnd()}\n  data = lcPayloadKeys(data, ${JSON.stringify(table)});${sfCode ? `\n  data = lcPayloadCode(data, ${JSON.stringify(sfCode)});` : ""}`;
+  const code = `${checks}${RENAME_JS.replace(/^export /gm, "").trimEnd()}\n  data = lcPayloadKeys(data, ${JSON.stringify(table)});${sfCode !== undefined ? `\n  data = lcPayloadCode(data, ${JSON.stringify(sfCode)});` : ""}`;
   return script.replace(PAYLOAD_LINE, line => code + "\n  " + line);
 };

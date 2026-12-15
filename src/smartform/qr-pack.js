@@ -4,6 +4,7 @@
 // Packing: walk the data's pairs in order. Before a pair is added the candidate code is serialised and measured (envelope included); if it fits the pair
 // goes in, if not the code is finished and a new one starts with that pair whole. A pair is never split, except one VALUE that cannot fit an empty code
 // (a very long paragraph): its text is cut into consecutive pieces, each filling a code, all under the SAME key.
+// "sf_code" (the form's own code, first in `data`) is not packed like a pair: it is repeated at the start of the data of EVERY code, and counted in the cap.
 // THE MERGE RULE (how a reader puts the codes back together): take the codes in "part" order; every key of "data" is copied; a key that appears in several
 // codes is one split value: its string pieces are joined in code order. Keys of the payload outside "data" (an attached form's answers) are packed and merged the same way.
 // "part" is "i/n": code i of n (n is right in every code: the codes are packed first, numbered after). The QR structured-append header is NOT used: a reader that
@@ -12,11 +13,11 @@
 export function lcPackQr(text, cap) {
   if (!text || !/\S/.test(text)) return [];
   var p = JSON.parse(text), data = p.data || {}, SKIP = {form: 1, version: 1, saved: 1, complete: 1, truncated: 1, part: 1, data: 1};
-  var items = [], codes = [], cur, it, k, i, rest, lo, hi, mid, n;
-  for (k in data) items.push({d: 1, k: k, v: data[k]});
+  var SC = "sf_code" in data, items = [], codes = [], cur, it, k, i, rest, lo, hi, mid, n;
+  for (k in data) if (!SC || k != "sf_code") items.push({d: 1, k: k, v: data[k]});
   for (k in p) if (!SKIP[k]) items.push({d: 0, k: k, v: p[k]});
   function bytes(s) { return unescape(encodeURIComponent(s)).length; }
-  function fresh() { return {d: {}, x: {}, n: 0}; }
+  function fresh() { var d = {}; if (SC) d.sf_code = data.sf_code; return {d: d, x: {}, n: 0}; } // sf_code opens the data of EVERY code
   function make(part, o) {
     var r = {}, key;
     r.form = p.form; r.version = p.version; r.saved = p.saved; r.complete = p.complete;

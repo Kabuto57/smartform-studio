@@ -1,5 +1,6 @@
 {
  "title": "Validation test form",
+ "sfCode": "TEST",
  "note": "Every rule Check form can enforce, one per card. Each card says how to trigger it. Demo data only.",
  "issuer": "Demo Bank Ltd · Trade Services",
  "formCode": "Form VAL-01 · v1.0 · Dec 2026",
