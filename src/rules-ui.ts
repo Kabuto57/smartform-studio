@@ -571,7 +571,7 @@ function editorOf(f: Field, c: RulesCtx, d: Draft): { body: Node[]; save(): stri
       const cands = others.filter(q => (q.kind === "select" || q.kind === "radio" || q.kind === "text") && (/currenc/i.test(`${q.id} ${q.label}`) || (q.options ?? []).includes("USD")));
       return { body: [sentence("Amount:", pickOf("How the decimals are set", [["follow", "decimals follow the currency"], ["fixed", "always show this many decimals"]], v.mode, m => { v.mode = m; c.redraw(); }),
         ...(v.mode === "follow" ? [qDrop(c, "Currency question", cands, v.field, id => { v.field = id; })] : [numIn("Decimals shown", v.n, n => { v.n = n; }, 0, 4)])),
-        h("small", {}, v.mode === "follow" ? (cands.length ? "JPY KRW VND IDR have none, KWD BHD OMR JOD TND three, others two; too many is wrong." : "Add a currency question (a drop-down of currency codes) first.") : "Shown with this many decimals when the person leaves the box.")],
+        h("small", {}, v.mode === "follow" ? (cands.length ? "0 decimals (JPY, KRW, VND, CLP, ...), 3 (BHD, IQD, JOD, KWD, LYD, OMR, TND), 4 (CLF, UYW), others 2; too many is wrong." : "Add a currency question (a drop-down of currency codes) first.") : "Shown with this many decimals when the person leaves the box.")],
       save: () => {
         if (v.mode === "follow") { if (!v.field) return "Choose the currency question."; c.edit(() => { f.currency = v.field; if (!f.format) f.format = "amount"; delete f.decimals; }); return; }
         if (!(v.n >= 0)) return "Say how many decimals.";
