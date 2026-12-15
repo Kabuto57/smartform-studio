@@ -236,11 +236,11 @@ test("currency: an amount has its currency's decimals (USD 2, JPY 0, KWD 3, none
   fine(open({ cur_ccy: "", cur_amt: "1.23" }), "cur_amt");
   blankMissing(open({ cur_amt: "" }), "cur_amt");
 });
-test("ISO 4217 currency list: 177 codes across lists.ts, smartforms.json, and LC designs", () => {
-  assert.equal(CURRENCIES.length, 177);
-  assert.equal(new Set(CURRENCIES).size, 177);
-  for (const code of ["XAD", "XAU", "CLF", "UYW", "VED"]) assert.ok(CURRENCIES.includes(code), `CURRENCIES should include ${code}`);
-  for (const code of ["ANG", "BGN", "CUC", "HRK"]) assert.ok(!CURRENCIES.includes(code), `CURRENCIES should exclude ${code}`);
+test("ISO 4217 currency list: 165 codes across lists.ts, smartforms.json, and LC designs", () => {
+  assert.equal(CURRENCIES.length, 165);
+  assert.equal(new Set(CURRENCIES).size, 165);
+  for (const code of ["XAD", "CLF", "UYW", "VED"]) assert.ok(CURRENCIES.includes(code), `CURRENCIES should include ${code}`);
+  for (const code of ["ANG", "BGN", "CUC", "HRK", "XAU", "XBA", "XBB", "XBC", "XBD", "XDR", "XPD", "XPT", "XSU", "XTS", "XUA", "XXX"]) assert.ok(!CURRENCIES.includes(code), `CURRENCIES should exclude ${code}`);
   const smartformsJson = JSON.parse(readFileSync(new URL("../src/smartforms.json", import.meta.url), "utf8"));
   assert.deepEqual(smartformsJson.lists.CURRENCIES, CURRENCIES, "smartforms.json lists.CURRENCIES matches CURRENCIES");
   const dropdowns = [];
@@ -255,7 +255,7 @@ test("ISO 4217 currency list: 177 codes across lists.ts, smartforms.json, and LC
     }
   }
   assert.ok(dropdowns.length >= 39, `collected ${dropdowns.length} currency dropdowns`);
-  for (const [name, opts] of dropdowns) assert.deepEqual(opts, CURRENCIES, `${name} matches the 177-code CURRENCIES array`);
+  for (const [name, opts] of dropdowns) assert.deepEqual(opts, CURRENCIES, `${name} matches the 165-code CURRENCIES array`);
 });
 test("ISO 4217 minor units: IDR 2, CLF/UYW 4, CLP/ISK/XOF/JPY 0, IQD/LYD/KWD 3 (decimalsOf, answerProblem, Fill engine open())", () => {
   const t = structuredClone(base);
@@ -269,7 +269,7 @@ test("ISO 4217 minor units: IDR 2, CLF/UYW 4, CLP/ISK/XOF/JPY 0, IQD/LYD/KWD 3 (
   for (const code of ["CLF", "UYW"]) assert.equal(decimalsOf(code), 4, `${code} has 4 decimals`);
   for (const code of ["CLP", "ISK", "XOF", "JPY"]) assert.equal(decimalsOf(code), 0, `${code} has 0 decimals`);
   for (const code of ["IQD", "LYD", "KWD"]) assert.equal(decimalsOf(code), 3, `${code} has 3 decimals`);
-  for (const code of ["XAU", "XDR", "XSU", "XXX"]) assert.equal(decimalsOf(code), 2, `${code} defaults to 2 decimals`);
+  for (const code of ["", "ZZZ"]) assert.equal(decimalsOf(code), 2, `${code || "<empty>"} defaults to 2 decimals`);
 
   // 2 decimals: IDR
   assert.equal(answerProblem(amtField, "12.34", { cur_ccy: "IDR" }), "");
