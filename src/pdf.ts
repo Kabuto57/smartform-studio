@@ -489,9 +489,8 @@ ${qrScript}` : script, c => c.charCodeAt(0) & 0xff)));
       row.enableCombing();
       row.enableReadOnly();
       row.addToPage(qr.page, { x: qr.x + 4 * m, y: qr.y + qr.size - (5 + y) * m, width: 177 * m, height: m, font: zapf, borderWidth: 0 });
-      // The square is 0.692 em: one module. /ZaDb is the form's own ZapfDingbats entry (finishForm puts it in /DR);
-      // with any other font name Acrobat falls back to Helvetica and draws the letter "n".
-      const da = PDFString.of(`/ZaDb ${Math.round(m / 0.692 * 1000) / 1000} Tf 0 g`);
+      // The square is 0.692 em: using 0.685 slightly overlaps adjacent squares to prevent subpixel hairlines.
+      const da = PDFString.of(`/ZaDb ${Math.round(m / 0.685 * 1000) / 1000} Tf 0 g`);
       row.acroField.dict.set(PDFName.of("DA"), da);
       row.acroField.getWidgets()[0].dict.set(PDFName.of("DA"), da);
       row.acroField.getWidgets()[0].dict.delete(PDFName.of("MK")); // no background, no border
@@ -675,15 +674,16 @@ async function layoutPdf(t: Template, values: Values, mode: Mode, flowExtra: Map
 
     // Pick one / tick any whose label and options fit on one line: "Confirmation charges: *  ( ) Applicant  ( ) Beneficiary".
     const no = number.get(f.id) ?? "", noW = no ? bold.widthOfTextAtSize(no, LABEL) + 4 : 0;
-    const inlineW = noW + font.widthOfTextAtSize(`${safe(f.label)}:`, TEXT) + (required ? 8 : 0) + 10;
+    const inlineSaid = safe(f.label).replace(/\n/g, " ");
+    const inlineW = noW + font.widthOfTextAtSize(`${inlineSaid}:`, TEXT) + (required ? 8 : 0) + 10;
     const choices = f.kind === "radio" || f.kind === "checks"; // (a drop-down list has options too, but is one box)
     if (choices && inlineW + (f.options ?? []).reduce((sum, o) => sum + optionWidth(o), 0) <= w) {
       const options = f.options ?? [], ox = x + inlineW;
       if (draw) {
         if (no) page.drawText(no, { x, y: top - 9, size: LABEL, font: bold, color: ACCENT });
-        blocks.set(f.id, { page, label: { x: x + noW, y: top - 9, text: `${safe(f.label)}:` } });
-        page.drawText(`${safe(f.label)}:`, { x: x + noW, y: top - 9, size: TEXT, font, color: INK });
-        if (required) page.drawText("*", { x: x + noW + font.widthOfTextAtSize(`${safe(f.label)}:`, TEXT) + 2, y: top - 9, size: 8.5, font: bold, color: RED });
+        blocks.set(f.id, { page, label: { x: x + noW, y: top - 9, text: `${inlineSaid}:` } });
+        page.drawText(`${inlineSaid}:`, { x: x + noW, y: top - 9, size: TEXT, font, color: INK });
+        if (required) page.drawText("*", { x: x + noW + font.widthOfTextAtSize(`${inlineSaid}:`, TEXT) + 2, y: top - 9, size: 8.5, font: bold, color: RED });
         const group = f.kind === "radio" ? form.createRadioGroup(f.id) : undefined;
         if (group) { tip(group, f.label); if (flag) group.enableRequired(); }
         let cx = ox;
@@ -720,19 +720,20 @@ async function layoutPdf(t: Template, values: Values, mode: Mode, flowExtra: Map
     }
 
     // Everything else: the label on top (with a red * if mandatory), the box(es) below.
+    const labLines = said.split("\n"), labDrop = 10 + (labLines.length - 1) * 9;
     if (draw) {
       const lx = x + noW;
       if (no) page.drawText(no, { x, y: top - 7, size: LABEL, font: bold, color: ACCENT });
-      blocks.set(f.id, { page, label: { x: lx, y: top - 7, text: said } });
-      page.drawText(said, { x: lx, y: top - 7, size: LABEL, font, color: INK });
-      if (required) page.drawText("*", { x: lx + font.widthOfTextAtSize(said, LABEL) + 2, y: top - 7, size: 8.5, font: bold, color: RED });
+      blocks.set(f.id, { page, label: { x: lx, y: top - 7, text: labLines[0] ?? "" } });
+      labLines.forEach((l, k) => page.drawText(l, { x: lx, y: top - 7 - k * 9, size: LABEL, font, color: INK }));
+      if (required) page.drawText("*", { x: lx + font.widthOfTextAtSize(labLines[labLines.length - 1] ?? "", LABEL) + 2, y: top - 7 - (labLines.length - 1) * 9, size: 8.5, font: bold, color: RED });
     }
-    let y = top - 10;
+    let y = top - labDrop;
 
     // A drop-down list.
     if (f.kind === "select") {
       if (draw) drawBox(f, x, y - BOX, w, BOX, answer, look, flag);
-      return 10 + BOX;
+      return labDrop + BOX;
     }
 
     // Pick one (radio buttons) or tick any (one tick box per option), wrapping onto more lines when needed.
@@ -768,7 +769,7 @@ async function layoutPdf(t: Template, values: Values, mode: Mode, flowExtra: Map
     const h = f.kind === "long" ? 50 + (longExtra.get(f.id) ?? 0) : BOX;
     if (draw && f.kind === "long") longsOn.set(f.id, page);
     if (draw) drawBox(f, x, y - h, w, h, answer, look, flag);
-    return 10 + h;
+    return labDrop + h;
   }
 
   /** The answer box itself: a drop-down list, a date, or a text box (one line or a paragraph), at (x, y) w by h. */
@@ -802,10 +803,12 @@ async function layoutPdf(t: Template, values: Values, mode: Mode, flowExtra: Map
   }
   const optionWidth = (option: string) => 12 + font.widthOfTextAtSize(safe(option), TEXT) + 10;
   // The label as shown: the question's full wording, as on the bank's form.
+  const maxLineW = (text: string, size: number, f = font) => Math.max(0, ...text.split("\n").map(l => f.widthOfTextAtSize(l, size)));
   const shown = (f: Field) => safe(f.label);
   // A label beside its box ("Name: [   ]"), and whether a question can be set that way at width w.
-  const inlineLabelW = (f: Field) => (number.has(f.id) ? bold.widthOfTextAtSize(number.get(f.id)!, LABEL) + 4 : 0) + font.widthOfTextAtSize(`${shown(f)}:`, LABEL) + (f.required || f.requiredIf ? 7 : 0) + 6;
+  const inlineLabelW = (f: Field) => (number.has(f.id) ? bold.widthOfTextAtSize(number.get(f.id)!, LABEL) + 4 : 0) + maxLineW(`${shown(f)}:`, LABEL) + (f.required || f.requiredIf ? 7 : 0) + 6;
   const canInline = (f: Field, w: number, lw = inlineLabelW(f)) =>
+    !shown(f).includes("\n") &&
     (f.kind === "text" || f.kind === "date" || f.kind === "select") && (f.max ?? 35) <= 70 && // a very long line keeps its full width
     lw <= w * 0.65 && w - lw >= Math.min(boxNeed(f), 110);
   /** How wide a question's box(es) need to be. */
@@ -827,7 +830,7 @@ async function layoutPdf(t: Template, values: Values, mode: Mode, flowExtra: Map
   const spanWidth = (n: number) => n * colW + (n - 1) * CGAP;
   const triggers = new Set(t.sections.flatMap(s => s.fields).flatMap(f => [...(f.requiredIf ?? []), ...(f.activeIf ?? [])]).map(r => r.field));
   const span = (f: Field, above = false) => {
-    const label = font.widthOfTextAtSize(safe(f.label), f.kind === "check" ? TEXT : LABEL) + (f.kind === "check" ? 16 : 10) + 18; // + its number
+    const label = maxLineW(safe(f.label), f.kind === "check" ? TEXT : LABEL) + (f.kind === "check" ? 16 : 10) + 18; // + its number
     const box = boxNeed(f);
     // A tick box that switches on other boxes takes at least a third of the line, so the boxes after it line up
     // from one row to the next (originals, copies, ...).
@@ -1643,7 +1646,7 @@ function addScripts(form: Template, answers: Values, laid: ReturnType<typeof lay
       addWidget(addField(`__${tag}_label`, "text", { readOnly: true, size: 8 }), page, x, y0 + size + 1, size, 10);
       if (frame) addWidget(addField(`__${tag}_frame`, "text", { readOnly: true }), page, x, y0, size, size, { hidden: true, border: lay.RULE, bw: 0.5 });
       const module = size / 185; // 177 squares + 4 squares of white margin on each side
-      const appearance = `/ZaDb ${fmt(Math.round((module / 0.692) * 1000) / 1000)} Tf 0 g`; // the square is 0.692 of the font size
+      const appearance = `/ZaDb ${fmt(Math.round((module / 0.685) * 1000) / 1000)} Tf 0 g`; // slight overlap prevents subpixel hairlines
       for (let y = 0; y < 177; y++)
         addWidget(addField(`__${tag}_${y}`, "text", { max: 177, comb: true, appearance }), page, x + 4 * module, y0 + size - (5 + y) * module, 177 * module, module);
     };

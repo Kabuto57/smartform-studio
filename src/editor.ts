@@ -11,7 +11,7 @@ import {
   titleDrop, titleLead, safe, QR_BLOCK, qrFrame, width, wrap, STYLE_DEFAULT, STYLE_RANGE, styleOf, readShape, SHAPE_MAX, SHAPE_SIZE, SHAPE_SW, type Box, type Laid, type RGB, type Widget,
 } from "./layout";
 import {
-  BUTTONS, DATE_OPS, KINDS, TODAY, hasOptions, locate, allFields, rulesOf, dependents, wouldCycle, uniqueId, moveField, renameField, removeField, uniqueBlockId, removeBlock,
+  BUTTONS, DATE_OPS, KINDS, TODAY, hasOptions, locate, allFields, rulesOf, dependents, wouldCycle, uniqueId, moveField, renameField, removeField, removeSection, uniqueBlockId, removeBlock,
   cloneFields, cloneSections, pruneRepeat, lineRun, joinWith, joinBoxes, setLineCount, lineLoss, leadOf, validLines, LINES_MAX, boxGroup, outsideLines, followerIds, type ButtonEdit, type Field, type Block, type Rule, type Section, type AttachRow, type Template, type ButtonName, type Check, type DateOp,
   type HeaderSizes, type Repeat, type Spot, type Kind, type PageShape, type ShapeKind, type Values,
 } from "./model";
@@ -543,8 +543,8 @@ function restore(from: string[], to: string[]) {
   const form = t() as unknown as Record<string, unknown>; // changed in place: the studio holds this object
   for (const k of Object.keys(form)) delete form[k];
   Object.assign(form, JSON.parse(prev));
-  if (sel && !t().sections[sel.si]) sel = undefined;
-  if (sel?.id && !locate(t(), sel.id)) sel = { si: sel.si };
+  if (sel) sel = alive(sel);
+  more = []; moreFor = undefined; hoverId = undefined; picking = undefined;
   host.changed();
   render();
 }
@@ -907,8 +907,8 @@ function applyCode(code: string) {
   for (const k of Object.keys(form)) delete form[k];
   Object.assign(form, read.template, keep, read.pdfName ? { pdfName: read.pdfName } : {});
   host.setValues(read.defaults);
-  if (sel && !t().sections[sel.si]) sel = undefined;
-  if (sel?.id && !locate(t(), sel.id)) sel = { si: sel.si };
+  if (sel) sel = alive(sel);
+  more = []; moreFor = undefined; hoverId = undefined; picking = undefined;
   host.changed();
   render();
 }
@@ -1019,6 +1019,7 @@ function build() {
         // floats over the pages' top right corner: showing it moves nothing
         h("div", { className: "cv-toast", id: "cvToast", role: "status", "aria-live": "polite" }),
         h("div", { className: "cv-tools" },
+          h("span", { className: "cv-page-pill", id: "cvPagePill", title: "Live A4 page count in Design mode" }, "1 page (A4)"),
           h("label", { className: "cv-tool", id: "cvColsTool", title: "Faint guides for the page's 12 columns (and a card's own 12 inside it); editor only, never in the PDF" }, h("input", { type: "checkbox", id: "cvShowCols", checked: showCols, onchange: (e: Event) => { showCols = (e.target as HTMLInputElement).checked; drawColumns(); } }), "Show columns"),
           h("label", { className: "cv-tool" }, h("input", { type: "checkbox", id: "cvShowAll", checked: showAllLogic, onchange: (e: Event) => { showAllLogic = (e.target as HTMLInputElement).checked; drawLogic(); } }), "Show all conditions")),
       ),
@@ -1563,7 +1564,7 @@ function drawPages() {
   endDrag?.(); // a drag holds boxes this replaces: it ends here, cleaned up, not left half-drawn
   const scroll = document.getElementById("cvScroll")!;
   const svgs = pagesSvg(laid!);
-  scroll.replaceChildren(...svgs.map((svg, p) => {
+  scroll.replaceChildren(...svgs.flatMap((svg, p) => {
     const page = h("div", { className: "cv-page", "data-page": String(p) });
     page.innerHTML = svg;
     const ov = h("div", { className: "cv-ov" });
@@ -1687,9 +1688,15 @@ function drawPages() {
     }
     if (p >= laid!.lastQuestionPage + 1) page.classList.add("cv-qr");
     page.append(ov);
-    return page;
+    if (p < svgs.length - 1) {
+      const brk = h("div", { className: "cv-page-break", "aria-hidden": "true" }, h("span", {}, `A4 Page ${p + 1} / Page ${p + 2}`));
+      return [page, brk];
+    }
+    return [page];
   }));
   document.getElementById("cvPages")!.textContent = `${laid!.pages.length} pages, the last for the QR code`;
+  const pill = document.getElementById("cvPagePill");
+  if (pill) pill.textContent = `${svgs.length} ${svgs.length === 1 ? "page" : "pages"} (A4)`;
   drawThumbs(svgs);
   root.classList.toggle("picking", !!picking);
   markPick();
@@ -1699,10 +1706,13 @@ function drawPages() {
 
 /** The page header's parts on page 1 (PDF points, y up), read from what layout() drew (layout.ts is not changed): the issuer, title, form code and note, and the two buttons.
  *  A part the form does not have yet (no issuer, no code) gets a small box where it would go, so it can be added. */
-function headRects(p = 0) {
-  const f = t(), texts = laid!.pages[p].flatMap(x => (x.t === "text" && !x.d ? [x] : []));
+type HeadRect = { part: HeadPart; x: number; y: number; w: number; h: number; size: number; bold: boolean; base: number; tip: string; lines?: number; lead?: number; gone?: boolean };
+function headRects(p = 0): HeadRect[] {
+  const f = t();
+  if (isFixed(f)) return moveRects(p); // fixed forms draw their own header via texts/logo/shapes, not drawTitle()
+  const texts = laid!.pages[p].flatMap(x => (x.t === "text" && !x.d ? [x] : []));
   const logo = laid!.logo, gap = logo && logo.x <= M + 1 ? logo.w + 8 : 0;
-  const out: { part: HeadPart; x: number; y: number; w: number; h: number; size: number; bold: boolean; base: number; tip: string; lines?: number; lead?: number; gone?: boolean }[] = [];
+  const out: HeadRect[] = [];
   const one = (part: Exclude<HeadPart, "note" | "check" | "reset" | "rule">, s: { s: string; x: number; y: number; size: number; bold: boolean } | undefined, dflt: { x: number; y: number; size: number; bold: boolean; w: number }, tip: string) => {
     const size = s?.size ?? dflt.size, bold = s?.bold ?? dflt.bold, x = s?.x ?? dflt.x, base = s?.y ?? dflt.y, w = s ? width(s.s, size, bold) : dflt.w;
     out.push({ part, x, y: base - 0.25 * size, w: Math.min(Math.max(w, 24), W - M - x), h: 1.25 * size, size, bold, base, tip });
@@ -1730,10 +1740,10 @@ function headRects(p = 0) {
   return out;
 }
 /** The two buttons and the rule on page `p` as header hit boxes (a deleted one has none). */
-function moveRects(p: number) {
-  const f = t(), out: { part: HeadPart; x: number; y: number; w: number; h: number; size: number; bold: boolean; base: number; tip: string; gone?: boolean }[] = [];
+function moveRects(p: number): HeadRect[] {
+  const f = t(), out: HeadRect[] = [];
   const y = ruleY(f.rule);
-  if (!f.rule?.hide) out.push({ part: "rule", x: M, y: y - 3, w: W - 2 * M, h: 6, size: 7, bold: false, base: y, tip: "The line under the header. Click to select it; drag it up or down. Delete removes it." });
+  if (!isFixed(f) && !f.rule?.hide) out.push({ part: "rule", x: M, y: y - 3, w: W - 2 * M, h: 6, size: 7, bold: false, base: y, tip: "The line under the header. Click to select it; drag it up or down. Delete removes it." });
   for (const b of headerButtons(laid!.pages.length, laid!.buttons, laid!.headerShift).filter(b => b.page === p && !b.hidden)) // a deleted part has no box; Reset header or the Layout tab brings it back
     out.push({ part: b.which, x: b.x, y: b.y, w: b.w, h: b.h, size: 7, bold: false, base: b.y, tip: `${b.caption}. Click to select it; drag it to move it. Delete removes it.` });
   return out;
@@ -2813,7 +2823,7 @@ function drawnText(ov: HTMLElement, from: number, to: number, ok: (s: string, bo
 /** A box typed in on the page, over a label or a title: Enter (or clicking away) saves, Esc cancels. Changes go through edit(), so Undo works.
  *  `at` is the question's or the section's box (PDF points, `top` the edge nearest the page top); the editor takes the size, weight and place of the text it covers,
  *  at the page's scale now (it follows the zoom), so the words do not change size while they are edited. */
-function inlineEdit(ov: HTMLElement, at: { x: number; top: number; right: number; section?: number; fixed?: { size: number; bold: boolean; base: number; lines?: number; lead?: number; max?: number } }, value: string, save: (v: string) => void) {
+function inlineEdit(ov: HTMLElement, at: { x: number; top: number; right: number; section?: number; align?: "left" | "center" | "right"; fixed?: { size: number; bold: boolean; base: number; lines?: number; lead?: number; max?: number } }, value: string, save: (v: string) => void) {
   inline = undefined;
   ov.querySelectorAll(".cv-inline-edit").forEach(el => el.remove());
   const page = ov.parentElement!, top = H - at.top; // the box's top edge, y down
@@ -2827,8 +2837,9 @@ function inlineEdit(ov: HTMLElement, at: { x: number; top: number; right: number
   const lead = fx?.lead ?? 1.25 * size, rows = fx?.lines ?? 0;
   const input = h(rows ? "textarea" : "input", { className: "cv-inline-edit", value, "aria-label": "Edit in place", ...(fx?.max ? { maxLength: fx.max } : {}) }) as HTMLInputElement;
   Object.assign(input.style, {
-    left: pct(x, W), top: pct(base - 0.9715 * size - (lead - 1.25 * size) / 2, H), width: pct(Math.max(at.right - x, 20), W), height: pct(rows ? lead * rows + 2 : 1.25 * size, H),
+    left: pct(x, W), top: pct(base - 0.9715 * size - (lead - 1.25 * size) / 2, H), width: pct(Math.max(Math.min(W, at.right) - x, 20), W), height: pct(rows ? lead * rows + 2 : 1.25 * size, H),
     fontWeight: look?.bold ? "700" : "400", textTransform: section !== undefined ? "uppercase" : "none",
+    ...(at.align ? { textAlign: at.align } : {}),
   });
   const place = () => { const k = page.getBoundingClientRect().width / W; input.style.fontSize = `${size * k}px`; if (rows) input.style.lineHeight = `${lead * k}px`; };
   inline = place;
@@ -2849,7 +2860,9 @@ function editTextItem(ti: number) {
   if (!it || !box || !ov || ov.querySelector(".cv-inline-edit")) return;
   const size = it.frame.size ?? 7, bold = !!it.frame.bold, lead = size * 1.25;
   const lines = Math.max(1, noteLines(it.frame, it.text).length);
-  inlineEdit(ov, { x: it.frame.x, top: it.frame.y, right: it.frame.x + Math.max(it.frame.w, 60), fixed: { size, bold, base: H - (it.frame.y - 1 - size), lines, lead } }, it.text, v => {
+  const x = it.align === "center" || it.align === "right" ? it.frame.x : it.frame.x + 2;
+  const right = Math.min(W - M, Math.max(it.frame.x + it.frame.w, x + (lines === 1 ? width(it.text, size, bold) + 8 : 60)));
+  inlineEdit(ov, { x, top: it.frame.y, right, align: it.align, fixed: { size, bold, base: H - (it.frame.y - 1 - size), lines, lead } }, it.text, v => {
     edit(f => { if (f.texts?.[ti]) f.texts[ti].text = v; });
   });
 }
@@ -4333,8 +4346,8 @@ function deleteGroup() {
     if (ms.some(m => m.qr)) delete f.qrBlock;
     for (const i of texts) f.texts!.splice(i, 1); // (highest first, so the numbers still match)
     if (f.texts && !f.texts.length) delete f.texts;
-    for (const si of cards) f.sections.splice(si, 1);
-    sel = undefined;
+    for (const si of cards) removeSection(f, si);
+    sel = undefined; more = []; moreFor = undefined; hoverId = undefined; picking = undefined; closeRuleEditor();
   });
 }
 /** Duplicate on a group: copies of its questions, cards, printed texts and page items, selected afterwards, in one undo step. The QR code section is not copied. */
@@ -4498,8 +4511,9 @@ function deleteSelection() {
   const s = sel;
   edit(f => {
     if (s.id) for (const g of boxGroup(f, s.id)) removeField(f, g.id); // (a box with lines: its lines go with it)
-    else f.sections.splice(s.si, 1);
+    else removeSection(f, s.si);
     sel = s.id && f.sections[s.si] ? { si: s.si } : undefined;
+    more = []; moreFor = undefined; hoverId = undefined; picking = undefined; closeRuleEditor();
   });
 }
 function duplicate() {

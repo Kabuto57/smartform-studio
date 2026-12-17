@@ -580,21 +580,89 @@ export function renameField(t: Template, field: Field, id: string) {
   }
 }
 
-/** Deletes a question, and the rules and checks that named it (they would point at nothing). */
+const pruneRuleList = (rules: Rule[] | undefined, id: string): Rule[] | undefined => {
+  if (!rules) return undefined;
+  const next = rules.filter(r => r.field !== id);
+  return next.length ? next : undefined;
+};
+
+/** Cleans every rule, check, lookup, payload, and attach reference pointing at a deleted question id. */
+export function cleanupFieldRefs(t: Template, id: string) {
+  for (const s of t.sections) {
+    if (s.showIf) { s.showIf = pruneRuleList(s.showIf, id); if (!s.showIf) delete s.showIf; }
+    if (s.move) { const w = pruneRuleList(s.move.when, id); if (w) s.move.when = w; else delete s.move; }
+    for (const f of s.fields) {
+      if (f.requiredIf) { f.requiredIf = pruneRuleList(f.requiredIf, id); if (!f.requiredIf) delete f.requiredIf; }
+      if (f.activeIf) { f.activeIf = pruneRuleList(f.activeIf, id); if (!f.activeIf && !f.requiredIf) delete f.activeIf; }
+      if (f.showIf) { f.showIf = pruneRuleList(f.showIf, id); if (!f.showIf) delete f.showIf; }
+      if (f.move) { const w = pruneRuleList(f.move.when, id); if (w) f.move.when = w; else delete f.move; }
+      if (f.words) { f.words = f.words.filter(w => w !== id); if (!f.words.length) delete f.words; }
+      if (f.lines) { f.lines = f.lines.filter(l => l !== id); if (!f.lines.length) delete f.lines; }
+      if (f.currency === id) delete f.currency;
+      if (f.needs === id) delete f.needs;
+      if (f.with === id) { delete f.with; delete f.total; }
+      if (f.optionsBy?.field === id) delete f.optionsBy;
+      if (f.oneOf?.includes(id)) { f.oneOf = f.oneOf.filter(x => x !== id); if (f.oneOf.length < 2) delete f.oneOf; }
+      if (f.set) {
+        f.set = f.set.flatMap(r => {
+          if (r.from === id) return [];
+          if (!r.when.length) return [r];
+          const w = pruneRuleList(r.when, id);
+          return w ? [{ ...r, when: w }] : [];
+        });
+        if (!f.set.length) delete f.set;
+      }
+    }
+  }
+  for (const it of t.texts ?? []) {
+    if (it.showIf) { it.showIf = pruneRuleList(it.showIf, id); if (!it.showIf) delete it.showIf; }
+    if (it.move) { const w = pruneRuleList(it.move.when, id); if (w) it.move.when = w; else delete it.move; }
+  }
+  if (t.checks) {
+    t.checks = t.checks.filter(c => c.a !== id && !("b" in c && c.b === id));
+    if (!t.checks.length) delete t.checks;
+  }
+  if (t.payloadKeys) {
+    t.payloadKeys = t.payloadKeys
+      .map(pk => ({ ...pk, from: pk.from.filter(k => k !== id) }))
+      .filter(pk => pk.from.length > 0);
+    if (!t.payloadKeys.length) delete t.payloadKeys;
+  }
+  if (t.attach?.map) {
+    t.attach.map = t.attach.map
+      .filter(r => r.from !== id)
+      .map(r => (r.need ? { ...r, need: r.need.filter(k => k !== id) } : r));
+  }
+}
+
+/** Deletes a question, and all rules, checks, and references that named it (they would point at nothing). */
 export function removeField(t: Template, id: string) {
   const at = locate(t, id);
   if (!at) return;
   const next = t.sections[at.si].fields[at.qi + 1]?.id;
   for (const b of t.sections[at.si].blocks ?? []) if (b.before === id) b.before = next;
+  const prevBtn = t.sections[at.si].repeat?.addBtn;
   t.sections[at.si].fields.splice(at.qi, 1);
   pruneRepeat(t);
-  for (const f of allFields(t)) {
-    if (f.requiredIf) { f.requiredIf = f.requiredIf.filter(r => r.field !== id); if (!f.requiredIf.length) delete f.requiredIf; }
-    if (f.activeIf) { f.activeIf = f.activeIf.filter(r => r.field !== id); if (!f.activeIf.length && !f.requiredIf) delete f.activeIf; }
-    if (f.words) f.words = f.words.filter(w => w !== id);
-    if (f.set?.some(r => r.from === id)) { f.set = f.set.filter(r => r.from !== id); if (!f.set.length) delete f.set; } // (a fill-in that copied it has nothing to copy)
+  if (prevBtn && !t.sections[at.si].repeat && t.shapes) {
+    t.shapes = t.shapes.filter(x => x.id !== prevBtn);
+    if (!t.shapes.length) delete t.shapes;
   }
-  if (t.checks) t.checks = t.checks.filter(c => c.a !== id && !("b" in c && c.b === id));
+  cleanupFieldRefs(t, id);
+}
+
+/** Deletes a section and atomically cleans up every question in it plus any repeat addBtn shape. */
+export function removeSection(t: Template, si: number) {
+  const sec = t.sections[si];
+  if (!sec) return;
+  const ids = sec.fields.map(f => f.id);
+  const addBtn = sec.repeat?.addBtn;
+  t.sections.splice(si, 1);
+  for (const id of ids) cleanupFieldRefs(t, id);
+  if (addBtn && t.shapes) {
+    t.shapes = t.shapes.filter(x => x.id !== addBtn);
+    if (!t.shapes.length) delete t.shapes;
+  }
 }
 
 const allBlocks = (t: Template) => t.sections.flatMap(s => s.blocks ?? []);

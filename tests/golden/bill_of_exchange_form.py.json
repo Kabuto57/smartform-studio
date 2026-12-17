@@ -1,7 +1,7 @@
 {
  "form": "bill_of_exchange_form.py",
- "layout": "044826bbe3a1d573b41f4ec6c64b4a3f0c4550c6ac19e79916b381dd0665b869",
- "page": "1cc8b9dbca8179e8bd6bfb812b9e423c77f6573e54c37aebf4faec73aed3a348",
- "widgets": "d58be25e60dc4c82bfdca36e51ba59e3b851c68cdb91fa5ecef91a5b335c78f1",
- "scripts": "da4f9634bd049f80c134967a4ab1f2a49a115f843d6acfa06880668783a126fc"
+ "layout": "d014ce7eaf56205d0ac0ed1131064774c4fa747fd8ffab1ef7bd5da20c2b39cc",
+ "page": "d4912a2a7e7db1faf8810ce34a6961b6b5539c2b8a58b077e4db70f0d8f98b74",
+ "widgets": "abb8ad4c2a1484e117ccecc3339e90e73f015f48456f56cd5afed830e0dfed75",
+ "scripts": "af4c11be294affd94435b053f3d08ff59d592ef23ec530359e026a9fa6dcb6fc"
 }

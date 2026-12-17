@@ -20,6 +20,18 @@ import { rowKeys } from "./repeat";
 import DATA from "./smartforms.json";
 import LC_ORIGINAL from "./designs/lc-original.json";
 import LC_COMPACT_A from "./designs/lc-compact-a.json";
+import LC_AMENDMENT_A from "./designs/lc-amendment-a.json";
+import EBLC_A from "./designs/eblc-a.json";
+import OBC_A from "./designs/obc-a.json";
+import BE_OBC_A from "./designs/be-obc-a.json";
+import BE_EBLC_A from "./designs/be-eblc-a.json";
+import BE_GENERIC_A from "./designs/be-generic-a.json";
+import DBRP_A from "./designs/dbrp-a.json";
+import SBLC_A from "./designs/sblc-a.json";
+import SBLCA_A from "./designs/sblca-a.json";
+import BG_A from "./designs/bg-a.json";
+import BGA_A from "./designs/bga-a.json";
+import EXPORT_A from "./designs/export-a.json";
 import VALIDATION_TEST from "./designs/validation-test.json";
 
 // ===== from src/canvas/versions.ts ==============================================================================
@@ -497,6 +509,49 @@ export function readRepeat(x: unknown, notes: string[], sec: Section): Repeat | 
   return put({ id: x.id, label: str(x.label).slice(0, 200), cols, min, max } as Repeat, { add: cap(x.add), remove: cap(x.remove), addBtn: typeof x.addBtn === "string" && /^[A-Za-z0-9_-]{1,60}$/.test(x.addBtn) ? x.addBtn : undefined, another: x.another === true || typeof x.addBtn === "string" ? true : undefined });
 }
 
+/** Reconciles a fixed/hand-placed form so every section and field has valid coordinates within page bounds. */
+export function reconcileCanvas(t: Template): Template {
+  if (!t.sections.some(s => s.frame)) return t;
+  const M_DEFAULT = 24;
+  for (const s of t.sections) {
+    if (!s.frame) {
+      const prev = t.sections.find(x => x.frame)?.frame;
+      const w = Math.min(280, W - 2 * M_DEFAULT), h = Math.max(24, 18 + s.fields.length * 16);
+      s.frame = { page: prev?.page ?? 0, x: M_DEFAULT, y: H - 40, w, h };
+    }
+    const f = s.frame;
+    if (!Number.isFinite(f.page) || f.page < 0 || f.page > 49) f.page = Math.max(0, Math.min(49, Math.trunc(Number.isFinite(f.page) ? f.page : 0)));
+    if (!Number.isFinite(f.w) || f.w < 20 || f.w > W) f.w = Math.max(20, Math.min(W, Number.isFinite(f.w) ? f.w : 200));
+    if (!Number.isFinite(f.x) || f.x < 0 || f.x + f.w > W) f.x = Math.max(0, Math.min(W - f.w, Number.isFinite(f.x) ? f.x : M_DEFAULT));
+    if (!Number.isFinite(f.h) || f.h < 0) f.h = 0;
+    const minH = Math.max(20, f.h);
+    if (!Number.isFinite(f.y) || f.y > H) f.y = H;
+    if (f.y - minH < 0) f.y = Math.min(H, minH);
+    for (const q of s.fields) {
+      if (!q.at) continue;
+      if (!Number.isFinite(q.at.w) || q.at.w < 1) q.at.w = 80;
+      if (q.at.w > W) q.at.w = W;
+      if (!Number.isFinite(q.at.x) || f.x + q.at.x < 0 || f.x + q.at.x >= W) q.at.x = Math.max(0, Math.min(W - f.x - Math.min(q.at.w, 40), Number.isFinite(q.at.x) ? q.at.x : 0));
+      const qh = q.at.h ?? 10;
+      if (!Number.isFinite(q.at.y) || f.y - q.at.y > H || f.y - q.at.y - qh < 0) q.at.y = Math.max(0, Math.floor(Math.min(f.y - qh, Number.isFinite(q.at.y) ? q.at.y : 0)));
+    }
+    for (const q of s.fields) {
+      if (q.at) continue;
+      const low = s.fields.reduce((a, o) => (o.at ? Math.max(a, o.at.y + (o.at.h ?? 10) + 4) : a), 16);
+      const hh = q.kind === "long" ? 50 : 12;
+      q.at = { x: 4, y: Math.min(low, Math.max(0, Math.floor(f.y - hh))), w: Math.min(180, Math.max(40, f.w - 8)), ...(q.kind === "long" ? { h: 50 } : {}) };
+      if (f.h > 0 && q.at.y + hh + 4 > f.h) f.h = Math.min(H, q.at.y + hh + 4);
+    }
+  }
+  for (const it of t.texts ?? []) {
+    const fr = it.frame;
+    if (fr.page < 0 || fr.page > 49) fr.page = Math.max(0, Math.min(49, Math.trunc(fr.page)));
+    if (fr.x < 0 || fr.x > W) fr.x = Math.max(0, Math.min(W - Math.min(fr.w, W), fr.x));
+    if (fr.y < 0 || fr.y > H) fr.y = Math.max(Math.min(H, Math.max(8, fr.h)), Math.min(H, fr.y));
+  }
+  return t;
+}
+
 /** What cleanForm dropped from the form it returned (a setting that was not valid), in words: the Review list shows them. */
 export const READ_NOTES = new WeakMap<object, string[]>();
 export function cleanForm(raw: unknown): Template {
@@ -591,7 +646,7 @@ export function cleanForm(raw: unknown): Template {
     const b = raw.qrBlock;
     if (isObj(b) && ["page", "x", "y", "w", "h"].every(k => optNum(b[k]) !== undefined) && (b.page as number) >= 0 && (b.page as number) <= 49 && [b.x, b.y].every(v => Math.abs(v as number) <= 10000)) out.qrBlock = { page: b.page as number, x: b.x as number, y: b.y as number, w: b.w as number, h: b.h as number }; else delete out.qrBlock;
   }
-  const done = migrateCopy(out);
+  const done = reconcileCanvas(migrateCopy(out));
   if (notes.length) READ_NOTES.set(done, notes.slice(0, 50));
   return done;
 }
@@ -644,9 +699,27 @@ export const LOCAL_WARNING = "This form holds bank content: keep it on this comp
 const LC_ORIGINAL_FORM = cleanForm(LC_ORIGINAL); // cleaned once at load, so the menu path and the picker both use the cleaned form
 const LC_COMPACT_A_FORM = cleanForm(LC_COMPACT_A);
 const VALIDATION_TEST_FORM = cleanForm(VALIDATION_TEST);
+const EXTRA_DESIGNS = ([
+  ["be-eblc-a", BE_EBLC_A],
+  ["be-generic-a", BE_GENERIC_A],
+  ["be-obc-a", BE_OBC_A],
+  ["bg-a", BG_A],
+  ["bga-a", BGA_A],
+  ["dbrp-a", DBRP_A],
+  ["eblc-a", EBLC_A],
+  ["export-a", EXPORT_A],
+  ["lc-amendment-a", LC_AMENDMENT_A],
+  ["obc-a", OBC_A],
+  ["sblc-a", SBLC_A],
+  ["sblca-a", SBLCA_A],
+] as const).map(([slugName, raw]) => {
+  const form = cleanForm(raw);
+  return { file: `design:${slugName}`, label: `${form.title} (Design A: soft cards)`, form };
+});
 export const DESIGNS: { file: string; label: string; form: Template }[] = [
   { file: "design:lc-original", label: `${LC_ORIGINAL_FORM.title} (Original Design but with QR Code)`, form: LC_ORIGINAL_FORM },
   { file: "design:lc-compact-a", label: `${LC_COMPACT_A_FORM.title} (LC compact, design A: soft cards)`, form: LC_COMPACT_A_FORM },
+  ...EXTRA_DESIGNS,
   { file: "design:validation-test", label: "Validation test form (every rule)", form: VALIDATION_TEST_FORM },
 ];
 /** A restored draft of a built-in form (a stock bank form or a design) that has no `sfCode` (saved before it had one) takes it from the built-in: by its file key (`lc_form.py`, `design:lc-original`), else, for a design, by the same title. */

@@ -118,7 +118,7 @@ const GAP_X = 9, GAP_Y = 2;                       // inside a row of choices
 const SEP_GAP = 7;                                // a divider and the room around it
 const LIGHT: RGB = [0.89, 0.89, 0.89], DARK: RGB = [0.5, 0.5, 0.5], HINT: RGB = [0.6, 0.6, 0.6];
 const TINT_BLUE: RGB = [0.8, 0.84, 1], OLD_GREY: RGB = [0.831, 0.816, 0.784]; // a fixed copy's field tint, and the old form's grey for a locked box
-const OFF_FILL: RGB = [0.86, 0.86, 0.86], OFF_LINE: RGB = [0.6, 0.6, 0.6]; // a box that does not apply yet (the same greys the form's script paints)
+const OFF_FILL: RGB = [0.86, 0.86, 0.86], OFF_LINE: RGB = [0.6, 0.6, 0.6], RECESSED_FILL: RGB = [229 / 255, 231 / 255, 235 / 255]; // a box that does not apply yet (the same greys the form's script paints) and #E5E7EB recessed fill for Soft-Card locked/read-only boxes
 const words = (t: string) => (t.toLowerCase().match(/[a-z0-9]+/g) ?? []);
 const STOP = new Set(["to", "the", "of", "a", "an", "and", "or", "for", "in", "on", "by", "with", "as", "is"]);
 
@@ -231,7 +231,8 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
    *  while a mandatory answer is wrong (Acrobat cannot round a field's own border, and redraws a field's own fill and border square). (x, y, w, h): the box; `rules`: the y of each inner rule. */
   function softBox(q: Field, pf: NonNullable<ReturnType<typeof boxLook>>, x: number, y: number, w: number, h: number, rules: number[] = []) {
     const r = Math.min(pf.boxRadius, w / 2, h / 2);
-    rc(x, y, w, h, { fill: pf.boxFill, border: pf.boxBorder, bw: pf.boxBorderW, r });
+    const locked = (activeRules(q).length > 0 && !isActive(q, answers)) || !!q.words?.length;
+    rc(x, y, w, h, { fill: locked ? RECESSED_FILL : pf.boxFill, border: pf.boxBorder, bw: pf.boxBorderW, r });
     for (const ry of rules) ln(x, ry, x + w, ry, 0.5, pf.boxRule);
     if (!ringed(form, q)) return;
     addWidget(addField(`${q.id}__ring`, "text", { readOnly: true, value: "" }), x, y, w, h, { border: RED, bw: 0.75, bg: null, r, ...(need(q) && isBlank(answers[q.id]) && !(q.row && hideFlags(q).flags) ? {} : { flags: 34 }) }); // (a row of a repeating group that is not shown has no outline)
@@ -1036,7 +1037,7 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
     }
   }
 
-  const QR = 300;
+  const QR = 320;
   function drawQrPage() {
     newPage();
     curSi = 0;
@@ -1230,7 +1231,22 @@ function layOnce(form: Template, given: Values, opt: { noQr?: boolean } = {}): L
             if (lab) txt(lab, ax + aw - width(lab, FS), by - 7.5, FS);
           } else if (beside && at.after) { bw = aw - lw; if (lab) { const wx = ax + bw + 1; if (q.showIf?.length) labBox(q, 0, lab, wx, ay - 7.2, FS); else txt(lab, wx, ay - 7.2, FS); } } // the words after the box (the old caption sits at the right)
           else if (beside) { if (lab) drawLab(ax, ay - 7.2); bx = ax + lw; bw = aw - lw; }
-          else if (lab0) { if (lab) drawLab(ax, ay - 6.2); by = ay - 8 - full; }
+          else if (lab0) {
+            const lines = lab ? (lab.includes("\n") ? lab.split("\n") : at.above && width(lab, FS) > aw ? wrap(lab, FS, Math.max(20, aw)) : [lab]) : [];
+            const lh = 8.4;
+            if (lines.length > 1) {
+              lines.forEach((l, k) => {
+                const base = ay - 6.2 - k * lh;
+                if (q.showIf?.length) labBox(q, k, l, ax, base, FS);
+                else txt(l, ax, base, FS);
+              });
+              if (starFor(q)) txt("*", ax + width(lines[lines.length - 1], FS) + 1.5, ay - 6.2 - (lines.length - 1) * lh, 7.5, true, RED);
+              by = ay - (lines.length * lh + 1) - full;
+            } else {
+              if (lab) drawLab(ax, ay - 6.2);
+              by = ay - 8 - full;
+            }
+          }
           placeBox(q, bx, by, bw, bh, { ...fieldLook(q), ...hideFlags(q) });
           const g = s.repeatOf;
           if (g && !g.item && q.row && q.id === rowId(g.cols[0].id, q.row) && g.max > g.min) { if (q.row === g.max) repeatBtn(g, 0, x + g.bx, by - ADD_H, ADD_W, ADD_H - 2); if (q.row > g.min) repeatBtn(g, q.row, x + g.bx, by, REM_W, bh); } // ("+ Add row" under the last row, "-" at the start of each row past the least)

@@ -112,8 +112,11 @@ body.resizing { cursor: col-resize; user-select: none; }
 .cv-pickbar[hidden] { display: none; }
 .cv-pickbar button { min-height: 30px; margin-left: auto; flex: none; border: 1px solid var(--hair); border-radius: var(--r-ctl); background: var(--veil); color: var(--ink); }
 .cv-pickbar button:hover { background: var(--hover); }
-.cv-scroll { flex: 1; min-height: 0; overflow: auto; padding: 140px 24px 24px; scroll-padding-top: 140px; display: flex; flex-direction: column; align-items: safe center; gap: 20px; }
+.cv-scroll { flex: 1; min-height: 0; overflow: auto; padding: 140px 24px 24px; scroll-padding-top: 140px; display: flex; flex-direction: column; align-items: safe center; gap: 12px; }
 .cv-page { position: relative; flex: none; width: var(--page-w, 700px); aspect-ratio: 595.28 / 841.89; background: var(--bg); box-shadow: var(--shadow-sm); }
+.cv-page-break { width: var(--page-w, 700px); flex: none; display: flex; align-items: center; gap: 10px; color: var(--muted, #6b7280); font-size: 11px; font-weight: 600; letter-spacing: .02em; pointer-events: none; user-select: none; }
+.cv-page-break::before, .cv-page-break::after { content: ""; flex: 1; border-top: 1.5px dashed rgba(107, 114, 128, 0.45); }
+.cv-page-pill { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--ink); background: var(--veil); border: 1px solid var(--hair); }
 .cv-svg, .cv-ov { position: absolute; inset: 0; width: 100%; height: 100%; }
 .cv-qr .cv-svg { opacity: .5; } /* filled in by Acrobat, nothing to design */
 /* condition highlights (and arrows from the IF chip to each THEN box, drawn by drawLogic): one red (rgb(204,0,0), the required-field red) for the questions on both sides of a rule; the tag's words (IF / THEN) tell them apart. The tag is placed by drawLogic just outside the box. */

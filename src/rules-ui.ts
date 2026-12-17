@@ -467,7 +467,7 @@ const MENU: { group: 0 | 1; kind: RuleKind; label: string; fits(f: Field, c: Rul
   { group: 1, kind: "currency", label: "Currency amount", fits: f => f.kind === "text" && f.currency === undefined && f.decimals === undefined },
   { group: 1, kind: "dates", label: "Date order", fits: (f, c) => f.kind === "date" && !c.checksOff },
   { group: 1, kind: "bic", label: "SWIFT BIC", fits: (f, c) => f.kind === "text" && !f.format && !c.formatOff },
-  { group: 1, kind: "oneof", label: "At least one of", fits: f => f.kind !== "check" && f.kind !== "checks" && !f.oneOf?.length },
+  { group: 1, kind: "oneof", label: "At least one of", fits: f => f.kind !== "checks" && !f.oneOf?.length },
   { group: 1, kind: "share", label: "Shared limit", fits: f => f.kind === "text" && !f.with },
   { group: 1, kind: "first", label: "Answer another first", fits: f => f.kind === "text" && !f.needs },
 ];

@@ -440,6 +440,7 @@ function input(f: Field): HTMLElement {
         rows: 3,
         value: (v as string) ?? "",
         ...(f.max ? { maxLength: f.max } : {}),
+        ...(f.words?.length ? { readOnly: true } : {}),
         oninput: (e: Event) => {
           const el = e.target as HTMLTextAreaElement;
           if (f.swiftSet) { // "Enforce SWIFT character set": line breaks are fine in a paragraph box; the refused characters are named
@@ -504,6 +505,7 @@ function input(f: Field): HTMLElement {
         type: f.id.includes("email") ? "email" : "text",
         value: (v as string) ?? "",
         ...(f.max ? { maxLength: f.max } : {}),
+        ...(f.words?.length ? { readOnly: true } : {}),
         ...(f.format
           ? { inputMode: f.format === "amount" ? "decimal" : f.format === "phone" ? "tel" : ["swift", "letters", "alnum"].includes(f.format) ? "text" : "numeric" }
           : {}),
@@ -519,6 +521,9 @@ function input(f: Field): HTMLElement {
             if (bad.length) { el.value = el.value.replace(new RegExp(SWIFT_BAD_ONE_LINE, "g"), ""); flag(f, swiftSay(bad)); }
           }
           if (ruled()) el.value = copyTyping(f, el.value); // a copied form: capitals, the SWIFT set, nothing before the answer it needs, the shared length limit
+          if (f.format === "cif" && /^\d{7}$/.test(el.value)) {
+            try { localStorage.setItem(`${NS}global-cif`, el.value); } catch { /* storage blocked */ }
+          }
           set(el.value);
         },
         // and a whole answer in the right shape (no "1..5" amounts), said when leaving the box
@@ -563,6 +568,12 @@ function showQr(message?: string) {
 function clearAnswers() { values = {}; qr = undefined; renderFill(); refresh(true); }
 function renderFill() {
   if (ruled()) seedCopy(); // a copied form starts with its own answers (Full Swift, 21, today ...)
+  try {
+    const savedCif = localStorage.getItem(`${NS}global-cif`);
+    if (savedCif && /^\d{7}$/.test(savedCif)) {
+      for (const f of allFields()) if (f.format === "cif" && !values[f.id]) values[f.id] = savedCif;
+    }
+  } catch { /* storage blocked */ }
   buildCtl();
   $("#panel").replaceChildren(
     h("p", { className: "lead" }, "Click a box on the form and type your answer. Press Tab or Enter to go to the next box."),

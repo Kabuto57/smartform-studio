@@ -1,7 +1,7 @@
 {
  "form": "bill_of_exchange_eblc_form.py",
- "layout": "2c8072dbb8eb61003fc9e801a486a0b20085ca4dc8664d33e2565e902f2334a4",
- "page": "0eaca34c98475c956495b59536503c9b18b5a8f7a7ed8f846b1b774bfb1f8d72",
- "widgets": "d58be25e60dc4c82bfdca36e51ba59e3b851c68cdb91fa5ecef91a5b335c78f1",
- "scripts": "0c91656f6d939ea283abb7bb66ddb3f39ab427160bba89662f6e2b6da99ed65a"
+ "layout": "120aadc1f42e8ea0e235593a0b48d7baf41d35b05f0ab939ffb03e170e5a41d0",
+ "page": "b7c3f77092575d6ef12b506c17d302377dbee1271d17369e396a0e47c74e5349",
+ "widgets": "abb8ad4c2a1484e117ccecc3339e90e73f015f48456f56cd5afed830e0dfed75",
+ "scripts": "d778c44eb2cb49af712d57b78baf660f1a6f7d3ab1c4c4b3ba72dad601f49334"
 }

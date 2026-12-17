@@ -835,10 +835,10 @@ function lcPayload(d) {
 // The maths below must not be changed, or the codes will not scan.
 // =====================================================================================================================
 function lcQrMatrix(text, part) {
-  var SIZE = 177;                    // squares across (and down) of a version 40 code
-  var DATA_CODEWORDS = 2334;         // bytes of answers a version 40 / level M code holds (a "codeword" is one byte)
-  var BLOCKS = 49;                   // the data is cut into 49 blocks, each with its own error correction
-  var SHORT_BLOCKS = 18;             // the first 18 blocks have 47 data bytes; the other 31 have 48
+  var SIZE = 177;
+  var DATA_CODEWORDS = 2334;
+  var BLOCKS = 49;
+  var SHORT_BLOCKS = 18;
   var ECC_PER_BLOCK = 28;            // error correction bytes added to each block
   var bytes = [];                    // the text as numbers 0 to 255
   var grid = [];                     // grid[y][x]: is this square dark?

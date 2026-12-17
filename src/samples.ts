@@ -496,9 +496,12 @@ export function sampleFor(t: Template): Values {
       case "long":
         out[f.id] = /address/i.test(f.label) ? "12 Marina Boulevard\n#20-01 Tower 3" : (guess ?? STORY);
         break;
-      default:
-        out[f.id] =
-          guess ?? (/purpose|goods|descri|instruction|remark|service|detail/i.test(f.label) ? STORY : "SAMPLE");
+      default: {
+        const byFormat: Record<string, string> = { number: "2", amount: "250,000.00", phone: "+65 6123 4567", account: "072-123456-7", cif: "1234567", ref12: "553010012345", fx8: "12345678", fx2: "01", swift: "EXBKSGSG", letters: "TANENG", alnum: "REF2026" };
+        let val = (f.format && byFormat[f.format]) ?? guess ?? (/purpose|goods|descri|instruction|remark|service|detail/i.test(f.label) ? STORY : "SAMPLE");
+        if (f.swiftSet) val = val.replace(/[#&@%~]/g, "");
+        out[f.id] = val;
+      }
     }
   }
   // Answers that only apply after another choice stay blank unless that choice was made.
